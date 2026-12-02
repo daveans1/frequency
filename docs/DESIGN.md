@@ -21,6 +21,30 @@ Frequency uses the **Stack** look: heavy black-and-white type, rounded cards, an
 - **No blur, glass or animated gradients**, which keeps drawing cheap on mid-range phones.
 - **Player tint:** worked out once per track, on a background thread, from a tiny copy of the cover.
 
+## Brand and app icon
+
+The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-to-green gradient on a navy rounded square. Current file: [brand/logo-mockup.png](brand/logo-mockup.png) (a mockup on a grey background, not yet a production file).
+
+**Brand colours (sampled from the logo):**
+
+| Token | Hex | Use |
+|---|---|---|
+| Brand navy | `#10182D` | Icon background, splash background |
+| Brand cyan | `#1EC3F5` | Start of the gradient |
+| Brand green | `#1CF0A0` | End of the gradient |
+
+**How the brand fits the Stack look:** the app itself stays black, white and album art. The brand gradient appears only where it marks "this is Frequency": the app icon, the splash screen, the first-run and sign-in screens, and the README. Inside the app, the only brand touch is the small dot under the active tab (cyan in dark mode; a deeper teal `#0B8FB8` in light mode so it stays visible on white). This keeps the logo special and the music the focus.
+
+**Turning the mockup into production files (phase 0):**
+
+1. **Redraw as a vector (SVG):** the "f" and wave as one smooth stroke path with round caps, a linear gradient from cyan to green, on a navy square. The neon glow is dropped or kept very faint, because glows turn blurry at small icon sizes.
+2. **Android adaptive icon:** background layer = flat navy; foreground layer = the stroke, kept inside the central 66 % safe zone so no launcher shape (circle, squircle, teardrop) cuts it.
+3. **Themed (monochrome) icon:** the same stroke as a single flat colour, for Android 13+ themed icons.
+4. **Splash screen:** Android 12+ splash API with the foreground on navy; no extra animation, so start-up stays fast.
+5. **Notification icon:** a white, single-colour simplified "f" wave for the status bar.
+6. **Small-size check:** test at 48 px and 24 px; if the wave's fine peaks merge, use fewer, wider peaks in the small versions.
+7. **README and store art:** a 512 px PNG export, plus a wide banner with the logo and wordmark.
+
 ## How the app is organised
 
 - **Three tabs:** Home, Search, Library, shown as icons in one floating dock at the bottom. The dock also holds the mini player, so the common actions sit within thumb reach.
@@ -92,7 +116,7 @@ These rules apply to every screen, in light and dark.
 - A light haptic tick on like, on a long press, and when a swipe-to-skip commits.
 
 **Icons without labels**
-- The active tab is shown by a filled icon **and** a small dot under it, never by colour alone, so it works for colour-blind users and in grayscale.
+- The active tab is shown by a filled icon **and** a small brand-coloured dot under it, never by colour alone, so it works for colour-blind users and in grayscale.
 - Every icon-only button has a screen-reader name and shows a tooltip on long press.
 - At very large text sizes (above 150%), the bottom tabs and the player's tool row show their labels under the icons, because icons alone get harder to scan.
 

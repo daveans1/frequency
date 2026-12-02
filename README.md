@@ -1,5 +1,7 @@
 # Frequency
 
+<img src="docs/brand/logo-mockup.png" alt="Frequency logo: a cyan-to-green f that flows into a sound wave, on a navy square" width="280">
+
 A light, fast music app for Android, streaming from YouTube Music, with song comments tied to moments in a track.
 
 > **Status: planning.** No app code yet. This repository holds the plan the app will be built from.
