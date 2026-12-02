@@ -83,7 +83,8 @@ class CommentsViewModel(
     val state: StateFlow<CommentsUiState> = combine(_state, hidden) { s, hiddenIds ->
         fun visible(list: List<Comment>) = list.filter { it.authorChannelId == null || it.authorChannelId !in hiddenIds }
         val shown = visible(s.comments).let { list ->
-            if (s.order == CommentsOrder.ByTime) list.sortedWith(compareBy(nullsLast<Long>()) { c: Comment -> c.momentMs }) else list
+            // "Song moments": only comments that mention a time in the song, in song order.
+            if (s.order == CommentsOrder.ByTime) list.filter { it.momentMs != null }.sortedBy { it.momentMs } else list
         }
         s.copy(
             comments = shown,

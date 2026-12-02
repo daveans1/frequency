@@ -44,7 +44,8 @@
     <string name="comments_title">Comments</string>
     <string name="comments_sort_top">Top</string>
     <string name="comments_sort_newest">Newest</string>
-    <string name="comments_sort_by_time">By time</string>
+    <string name="comments_sort_by_time">Song moments</string>
+    <string name="comments_no_moments">No one has mentioned a moment in this song yet</string>
     <string name="comments_from">Comments from:</string>
     <string name="comments_from_song">Song</string>
     <string name="comments_from_video">Music video</string>
