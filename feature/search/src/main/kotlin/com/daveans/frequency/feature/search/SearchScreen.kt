@@ -50,8 +50,26 @@ import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.TabHeader
 import com.daveans.frequency.core.design.theme.FrequencyDimens
+import com.daveans.frequency.core.design.theme.LocalDockClearance
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.automirrored.rounded.CallMade
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.ErrorState
+import com.daveans.frequency.core.design.component.FrequencyChip
+import com.daveans.frequency.core.design.component.Placeholder
+import com.daveans.frequency.core.design.component.SongRow
+import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.innertube.YouTubeMusic
+import com.daveans.frequency.core.model.Song
+import java.util.Locale
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -59,15 +77,21 @@ data object SearchRoute
 
 fun NavGraphBuilder.searchScreen(
     history: SearchHistoryRepository,
+    youTube: YouTubeMusic,
+    hideVideoOnly: () -> Boolean,
+    onPlay: (songs: List<Song>, index: Int) -> Unit,
     onOpenAccount: () -> Unit,
 ) {
     composable<SearchRoute> {
-        val viewModel = viewModel { SearchViewModel(history) }
+        val viewModel = viewModel { SearchViewModel(history, youTube, hideVideoOnly) }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         SearchScreen(
             state = state,
             onQueryChange = viewModel::onQueryChange,
             onSubmit = viewModel::onSubmit,
+            onFilter = viewModel::onFilter,
+            onRetry = viewModel::retry,
+            onPlay = onPlay,
             onRemoveRecent = viewModel::onRemoveRecent,
             onClearRecent = viewModel::onClearRecent,
             onOpenAccount = onOpenAccount,
@@ -80,6 +104,9 @@ fun SearchScreen(
     state: SearchUiState,
     onQueryChange: (String) -> Unit,
     onSubmit: (String) -> Unit,
+    onFilter: (ResultFilter) -> Unit,
+    onRetry: () -> Unit,
+    onPlay: (List<Song>, Int) -> Unit,
     onRemoveRecent: (String) -> Unit,
     onClearRecent: () -> Unit,
     onOpenAccount: () -> Unit,
@@ -96,7 +123,7 @@ fun SearchScreen(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(start = pad, end = pad, bottom = FrequencyDimens.DockClearance + 24.dp),
+        contentPadding = PaddingValues(start = pad, end = pad, bottom = LocalDockClearance.current + 24.dp),
     ) {
         item {
             TabHeader(title = stringResource(R.string.search_title), modifier = Modifier.padding(top = 8.dp)) {
@@ -114,13 +141,17 @@ fun SearchScreen(
                 modifier = Modifier.padding(vertical = 12.dp),
             )
         }
-        val submitted = state.submittedQuery
-        if (submitted != null) {
-            item {
-                EmptyState(
-                    message = stringResource(R.string.search_coming_title),
-                    detail = stringResource(R.string.search_coming_detail, submitted),
-                    modifier = Modifier.padding(top = 8.dp),
+        if (state.submittedQuery != null) {
+            results(state, onFilter, onRetry, onPlay)
+            return@LazyColumn
+        }
+        if (state.query.isNotBlank() && state.suggestions.isNotEmpty()) {
+            items(state.suggestions, key = { "suggestion-$it" }) { suggestion ->
+                SuggestionRow(
+                    typed = state.query.trim(),
+                    suggestion = suggestion,
+                    onClick = { onSubmit(suggestion) },
+                    onFill = { onQueryChange(suggestion) },
                 )
             }
             return@LazyColumn
@@ -162,6 +193,109 @@ fun SearchScreen(
                 }
             }
         }
+    }
+}
+
+private fun LazyListScope.results(
+    state: SearchUiState,
+    onFilter: (ResultFilter) -> Unit,
+    onRetry: () -> Unit,
+    onPlay: (List<Song>, Int) -> Unit,
+) {
+    item {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+            ResultFilter.entries.forEach { filter ->
+                FrequencyChip(
+                    label = stringResource(
+                        when (filter) {
+                            ResultFilter.All -> R.string.search_filter_all
+                            ResultFilter.Songs -> R.string.search_filter_songs
+                            ResultFilter.Videos -> R.string.search_filter_videos
+                        },
+                    ),
+                    selected = state.filter == filter,
+                    onClick = { onFilter(filter) },
+                )
+            }
+        }
+    }
+    when (val results = state.results) {
+        Results.Loading -> items(8) {
+            Row(
+                Modifier.fillMaxWidth().height(64.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Placeholder(Modifier.size(52.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Placeholder(Modifier.fillMaxWidth(0.7f).height(14.dp))
+                    Placeholder(Modifier.fillMaxWidth(0.4f).height(12.dp))
+                }
+            }
+        }
+        Results.Failed -> item {
+            ErrorState(
+                message = stringResource(R.string.search_failed),
+                retryLabel = stringResource(R.string.search_try_again),
+                onRetry = onRetry,
+            )
+        }
+        is Results.Loaded -> {
+            if (results.songs.isEmpty()) {
+                item {
+                    EmptyState(message = stringResource(R.string.search_no_results), modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+            itemsIndexed(results.songs, key = { _, song -> "song-${song.id}" }) { index, song ->
+                SongRow(
+                    title = song.title,
+                    subtitle = listOfNotNull(
+                        song.artistsText.ifEmpty { null },
+                        song.durationMs?.let(::formatDuration),
+                    ).joinToString(" • "),
+                    moreDescription = stringResource(R.string.search_song_options, song.title),
+                    onClick = { onPlay(results.songs, index) },
+                    onMore = {},
+                    cover = { Cover(resizeThumbnail(song.thumbnailUrl, 120), size = 52.dp) },
+                )
+            }
+        }
+    }
+}
+
+private fun formatDuration(ms: Long): String {
+    val total = ms / 1000
+    return if (total >= 3600) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
+    } else {
+        String.format(Locale.ROOT, "%d:%02d", total / 60, total % 60)
+    }
+}
+
+/** A suggestion: the typed part dimmed, the completion bold, and an arrow to fill the field. */
+@Composable
+private fun SuggestionRow(typed: String, suggestion: String, onClick: () -> Unit, onFill: () -> Unit) {
+    val colors = FrequencyTheme.colors
+    val text = buildAnnotatedString {
+        if (suggestion.startsWith(typed, ignoreCase = true)) {
+            withStyle(SpanStyle(color = colors.textSecondary)) { append(suggestion.take(typed.length)) }
+            withStyle(SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)) { append(suggestion.drop(typed.length)) }
+        } else {
+            withStyle(SpanStyle(color = colors.text)) { append(suggestion) }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
+        Text(text, style = FrequencyTheme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
+        FrequencyIconButton(
+            icon = Icons.AutoMirrored.Rounded.CallMade,
+            contentDescription = stringResource(R.string.search_fill, suggestion),
+            onClick = onFill,
+            tint = colors.textSecondary,
+        )
     }
 }
 

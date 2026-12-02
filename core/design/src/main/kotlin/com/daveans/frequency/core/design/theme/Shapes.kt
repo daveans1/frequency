@@ -21,4 +21,13 @@ object FrequencyDimens {
 
     /** Space under every scrolling list so the last row is never hidden behind the dock. */
     val DockClearance = DockTabsHeight + DockMargin * 2
+
+    /** Extra height the dock gains when the mini player is in it. */
+    val MiniPlayerHeight = 62.dp
 }
+
+/**
+ * The space the dock currently takes at the bottom (more once the mini player shows).
+ * Every scrolling list adds it as bottom padding.
+ */
+val LocalDockClearance = androidx.compose.runtime.compositionLocalOf { FrequencyDimens.DockClearance }

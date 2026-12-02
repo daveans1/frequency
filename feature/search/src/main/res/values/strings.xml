@@ -7,8 +7,14 @@
     <string name="search_clear_all">Clear all</string>
     <string name="search_remove_recent">Remove %1$s from recent searches</string>
     <string name="search_browse">Browse</string>
-    <string name="search_coming_title">Results arrive in the next update</string>
-    <string name="search_coming_detail">Your search for “%1$s” is saved in Recent searches.</string>
+    <string name="search_filter_all">All</string>
+    <string name="search_filter_songs">Songs</string>
+    <string name="search_filter_videos">Videos</string>
+    <string name="search_failed">Search didn\'t work. Check your connection.</string>
+    <string name="search_try_again">Try again</string>
+    <string name="search_no_results">No songs found</string>
+    <string name="search_song_options">Options for %1$s</string>
+    <string name="search_fill">Put %1$s in the search field</string>
     <string name="account_menu">Account menu</string>
     <string name="genre_pop">Pop</string>
     <string name="genre_hiphop">Hip-hop</string>

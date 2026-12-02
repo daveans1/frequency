@@ -1,0 +1,91 @@
+package com.daveans.frequency.core.innertube
+
+import com.daveans.frequency.core.model.AlbumItem
+import com.daveans.frequency.core.model.SongItem
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Parser tests against saved responses. The files in resources/responses follow YouTube Music's
+ * response shapes; when the canary job records fresh real responses, add them here too.
+ */
+class ParsersTest {
+
+    private fun load(name: String): JsonObject =
+        Json.parseToJsonElement(javaClass.getResource("/responses/$name")!!.readText()).jsonObject
+
+    @Test
+    fun `search finds the top result, songs, videos and albums`() {
+        val page = Parsers.searchPage(load("search_songs.json"))
+
+        val top = page.topResult as SongItem
+        assertEquals("h5EofwRzit0", top.song.id)
+        assertEquals("Daft Punk", top.song.artistsText)
+        assertEquals(370_000L, top.song.durationMs)
+        assertEquals("https://lh3.example/big", top.song.thumbnailUrl)
+        assertFalse(top.song.isVideo)
+
+        assertEquals(3, page.items.size) // the empty row is skipped
+        val video = (page.items[0] as SongItem).song
+        assertTrue(video.isVideo)
+        assertEquals(288_000L, video.durationMs)
+
+        val song = (page.items[1] as SongItem).song
+        assertEquals(listOf("Daft Punk", "Pharrell Williams"), song.artists.map { it.name })
+        assertEquals("MPREb_ram", song.album?.id)
+        assertEquals(353_000L, song.durationMs)
+
+        val album = (page.items[2] as AlbumItem).album
+        assertEquals(2013, album.year)
+        assertEquals("Daft Punk", album.artists.single().name)
+
+        assertEquals("CONT_TOKEN", page.continuation)
+    }
+
+    @Test
+    fun `player picks audio formats only`() {
+        val result = Parsers.player(load("player_ok.json"), "h5EofwRzit0") as PlayerResponse.Playable
+        assertEquals(listOf(140, 249, 251), result.formats.map { it.itag })
+        assertEquals(-6.5, result.loudnessDb!!, 0.001)
+        assertEquals(21540L, result.expiresInSeconds)
+        assertEquals(369_000L, result.durationMs)
+    }
+
+    @Test
+    fun `age restriction is recognised`() {
+        val result = Parsers.player(load("player_login_required.json"), "x") as PlayerResponse.Blocked
+        assertTrue(result.isAgeRestricted)
+        assertFalse(result.isRemoved)
+    }
+
+    @Test
+    fun `next links a music video to its song version`() {
+        val page = Parsers.next(load("next.json"))
+        assertEquals(2, page.items.size)
+        val video = page.items[0]
+        assertTrue(video.isVideo)
+        assertEquals("h5EofwRzit0", video.songVersionId)
+        assertNull(page.items[1].songVersionId)
+        assertEquals("Daft Punk", page.items[1].artistsText)
+        assertEquals("RADIO_CONT", page.continuation)
+    }
+
+    @Test
+    fun `suggestions read both query forms`() {
+        val s = Parsers.suggestions(load("suggestions.json"))
+        assertEquals(listOf("daft punk", "daft punk get lucky"), s.queries)
+    }
+
+    @Test
+    fun `durations parse`() {
+        assertEquals(225_000L, parseDurationMs("3:45"))
+        assertEquals(3_723_000L, parseDurationMs("1:02:03"))
+        assertNull(parseDurationMs("1B views"))
+    }
+}

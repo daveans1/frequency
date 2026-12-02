@@ -21,12 +21,16 @@ internal data class StoredSettings(
     val tintPlayerFromCover: Boolean = true,
     val commentDotsOnSeekBar: Boolean = true,
     val hasFinishedWelcome: Boolean = false,
+    val pinnedStreamClient: String? = null,
+    val hideVideoOnlyResults: Boolean = false,
 ) {
     fun toUserSettings() = UserSettings(
         themeMode = ThemeMode.entries.firstOrNull { it.name == themeMode } ?: ThemeMode.System,
         tintPlayerFromCover = tintPlayerFromCover,
         commentDotsOnSeekBar = commentDotsOnSeekBar,
         hasFinishedWelcome = hasFinishedWelcome,
+        pinnedStreamClient = pinnedStreamClient,
+        hideVideoOnlyResults = hideVideoOnlyResults,
     )
 }
 

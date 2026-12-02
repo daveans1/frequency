@@ -1,0 +1,465 @@
+package com.daveans.frequency.feature.player
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
+import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.PrimaryButton
+import com.daveans.frequency.core.design.component.SecondaryButton
+import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.design.theme.FrequencyShapes
+import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.design.theme.rememberReduceMotion
+import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.core.player.PlaybackError
+import com.daveans.frequency.core.player.PlaybackState
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * The full player, drawn over everything while [PlayerSheetState.fraction] is above zero.
+ * It slides up from the dock with the finger and back down on a downward drag or Back.
+ */
+@Composable
+fun PlayerOverlay(
+    viewModel: PlayerViewModel,
+    sheet: PlayerSheetState,
+    tintFromCover: Boolean,
+    onOpenUpNext: () -> Unit,
+    onTryAnotherMethod: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val song = state.current
+    BackHandler(enabled = sheet.isExpanded) { sheet.collapse() }
+    if (song == null || sheet.fraction <= 0f) return
+
+    val tint by rememberPlayerTint(song.thumbnailUrl, tintFromCover)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        sheet.heightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationY = (1f - sheet.fraction) * size.height
+                    alpha = (sheet.fraction * 1.5f).coerceAtMost(1f)
+                }
+                .background(tint)
+                .draggable(
+                    orientation = Orientation.Vertical,
+                    state = rememberDraggableState { delta -> sheet.dragBy(delta) },
+                    onDragStopped = { velocity -> sheet.settle(velocity) },
+                ),
+        ) {
+            PlayerContent(
+                viewModel = viewModel,
+                state = state,
+                song = song,
+                onCollapse = sheet::collapse,
+                onOpenUpNext = onOpenUpNext,
+                onTryAnotherMethod = onTryAnotherMethod,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerContent(
+    viewModel: PlayerViewModel,
+    state: PlaybackState,
+    song: Song,
+    onCollapse: () -> Unit,
+    onOpenUpNext: () -> Unit,
+    onTryAnotherMethod: () -> Unit,
+) {
+    val colors = FrequencyTheme.colors
+    val connection = viewModel.connection
+    val liked by viewModel.isLiked.collectAsStateWithLifecycle()
+    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Top bar: collapse, where it's playing from, audio output.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FrequencyIconButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.player_collapse), onCollapse)
+            Text(
+                stringResource(R.string.player_now_playing),
+                style = FrequencyTheme.type.label,
+                color = colors.textSecondary,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+            )
+            FrequencyIconButton(Icons.Rounded.Speaker, stringResource(R.string.player_output), { openOutputSwitcher(context) })
+        }
+
+        Spacer(Modifier.height(12.dp))
+        CoverStack(
+            state = state,
+            onSkipNext = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                connection.next()
+            },
+            onSkipPrevious = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                connection.previous()
+            },
+            modifier = Modifier.weight(1f, fill = false).widthIn(max = 420.dp),
+        )
+        Spacer(Modifier.height(20.dp))
+
+        // Title, artist and like.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(song.title, style = FrequencyTheme.type.title, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(song.artistsText, style = FrequencyTheme.type.body, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            LikeButton(liked = liked) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.toggleLike(song)
+            }
+        }
+
+        val error = state.error
+        if (error != null) {
+            ErrorCard(error, onRetry = connection::retry, onTryAnother = onTryAnotherMethod, onSkip = connection::next)
+        } else {
+            SeekBar(viewModel, state)
+        }
+
+        // Controls: shuffle, previous, play/pause, next, repeat.
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FrequencyIconButton(
+                Icons.Rounded.Shuffle,
+                stringResource(if (state.shuffle) R.string.player_shuffle_on else R.string.player_shuffle_off),
+                { connection.setShuffle(!state.shuffle) },
+                tint = if (state.shuffle) colors.text else colors.textSecondary,
+            )
+            FrequencyIconButton(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), connection::previous)
+            PlayPauseButton(isPlaying = state.isPlaying, onClick = connection::togglePlay)
+            FrequencyIconButton(Icons.Rounded.SkipNext, stringResource(R.string.player_next), connection::next, enabled = state.hasNext)
+            FrequencyIconButton(
+                if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                stringResource(
+                    when (state.repeatMode) {
+                        Player.REPEAT_MODE_ALL -> R.string.player_repeat_all
+                        Player.REPEAT_MODE_ONE -> R.string.player_repeat_one
+                        else -> R.string.player_repeat_off
+                    },
+                ),
+                connection::cycleRepeat,
+                tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) colors.text else colors.textSecondary,
+            )
+        }
+
+        // Tool row, icons only. Lyrics (phase 3), Comments (phase 2) and More arrive later.
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            FrequencyIconButton(Icons.Rounded.FormatQuote, stringResource(R.string.player_lyrics), {}, enabled = false)
+            FrequencyIconButton(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.player_up_next), onOpenUpNext)
+            FrequencyIconButton(Icons.Rounded.ChatBubbleOutline, stringResource(R.string.player_comments), {}, enabled = false)
+            FrequencyIconButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_more), {}, enabled = false)
+        }
+    }
+}
+
+/**
+ * The cover card stack. The cover follows a sideways drag; past a third of its width, or on a
+ * fast fling, it skips and the next cover rises from 92% behind it. The drag locks to one
+ * direction, so a downward drag closes the player instead.
+ */
+@Composable
+private fun CoverStack(
+    state: PlaybackState,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val offset = remember { Animatable(0f) }
+    val reduceMotion = rememberReduceMotion()
+    val nextSong = state.queue.getOrNull(state.currentIndex + 1)
+
+    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(1f)) {
+        val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val dragFraction = (abs(offset.value) / widthPx).coerceIn(0f, 1f)
+        if (nextSong != null && !reduceMotion) {
+            Cover(
+                url = resizeThumbnail(nextSong.thumbnailUrl, 544),
+                size = null,
+                shape = FrequencyShapes.Card,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val scale = 0.92f + 0.08f * dragFraction
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = dragFraction
+                    },
+            )
+        }
+        Cover(
+            url = resizeThumbnail(state.current?.thumbnailUrl, 544),
+            size = null,
+            shape = FrequencyShapes.Card,
+            modifier = Modifier
+                .fillMaxSize()
+                .offset { IntOffset(offset.value.roundToInt(), 0) }
+                .graphicsLayer { rotationZ = if (reduceMotion) 0f else offset.value / widthPx * 6f }
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta -> scope.launch { offset.snapTo(offset.value + delta) } },
+                    onDragStopped = { velocity ->
+                        val passed = abs(offset.value) > widthPx / 3 || abs(velocity) > 1500f
+                        if (passed) {
+                            val toNext = (offset.value + velocity * 0.05f) < 0
+                            if (!reduceMotion) offset.animateTo(if (toNext) -widthPx * 1.2f else widthPx * 1.2f)
+                            if (toNext) onSkipNext() else onSkipPrevious()
+                            offset.snapTo(0f)
+                        } else {
+                            offset.animateTo(0f, spring(dampingRatio = 0.8f))
+                        }
+                    },
+                ),
+        )
+    }
+}
+
+@Composable
+private fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState) {
+    val colors = FrequencyTheme.colors
+    val position by viewModel.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
+    val duration = state.durationMs.coerceAtLeast(1L)
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val fraction = dragging ?: (position.toFloat() / duration).coerceIn(0f, 1f)
+    val thumb by animateFloatAsState(if (dragging != null) 16f else 10f, label = "thumb")
+    val label = stringResource(R.string.player_seek)
+
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .semantics {
+                    contentDescription = label
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    setProgress { target ->
+                        viewModel.connection.seekTo((target * duration).toLong())
+                        true
+                    }
+                }
+                .pointerInput(duration) {
+                    detectTapGestures { pos ->
+                        viewModel.connection.seekTo((pos.x / size.width * duration).toLong())
+                    }
+                }
+                .pointerInput(duration) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { pos -> dragging = (pos.x / size.width).coerceIn(0f, 1f) },
+                        onDragEnd = {
+                            dragging?.let { viewModel.connection.seekTo((it * duration).toLong()) }
+                            dragging = null
+                        },
+                        onDragCancel = { dragging = null },
+                        onHorizontalDrag = { change, _ ->
+                            dragging = (change.position.x / size.width).coerceIn(0f, 1f)
+                        },
+                    )
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.text.copy(alpha = 0.15f)))
+            Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(CircleShape).background(colors.text))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val x = maxWidth * fraction - (thumb / 2).dp
+                Box(Modifier.offset(x = x).size(thumb.dp).clip(CircleShape).background(colors.text))
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            val shown = (fraction * duration).toLong()
+            Text(formatTime(shown), style = FrequencyTheme.type.caption, color = colors.textSecondary, modifier = Modifier.weight(1f))
+            Text("-" + formatTime((duration - shown).coerceAtLeast(0)), style = FrequencyTheme.type.caption, color = colors.textSecondary)
+        }
+    }
+}
+
+@Composable
+private fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
+    val colors = FrequencyTheme.colors
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(72.dp).clip(CircleShape).background(colors.text),
+    ) {
+        Icon(
+            if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
+            tint = colors.background,
+            modifier = Modifier.size(36.dp),
+        )
+    }
+}
+
+@Composable
+private fun LikeButton(liked: Boolean, onToggle: () -> Unit) {
+    val scale = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    val reduceMotion = rememberReduceMotion()
+    Box(Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }) {
+        FrequencyIconButton(
+            icon = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            contentDescription = stringResource(if (liked) R.string.player_unlike else R.string.player_like),
+            onClick = {
+                onToggle()
+                if (!reduceMotion) scope.launch {
+                    scale.animateTo(1.2f, spring(stiffness = 1500f))
+                    scale.animateTo(1f, spring(dampingRatio = 0.5f))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ErrorCard(error: PlaybackError, onRetry: () -> Unit, onTryAnother: () -> Unit, onSkip: () -> Unit) {
+    val colors = FrequencyTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp)
+            .clip(FrequencyShapes.Card)
+            .background(colors.surface)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        when (error) {
+            PlaybackError.Blocked -> {
+                Text(stringResource(R.string.player_blocked_title), style = FrequencyTheme.type.bodyStrong, color = colors.text)
+                Text(stringResource(R.string.player_blocked_detail), style = FrequencyTheme.type.caption, color = colors.textSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton(stringResource(R.string.player_try_another), onTryAnother)
+                    SecondaryButton(stringResource(R.string.player_try_again), onRetry)
+                }
+            }
+            PlaybackError.Unavailable -> {
+                Text(stringResource(R.string.player_unavailable), style = FrequencyTheme.type.bodyStrong, color = colors.text)
+                SecondaryButton(stringResource(R.string.player_next), onSkip)
+            }
+            PlaybackError.Offline -> {
+                Text(stringResource(R.string.player_offline), style = FrequencyTheme.type.bodyStrong, color = colors.text)
+                SecondaryButton(stringResource(R.string.player_try_again), onRetry)
+            }
+            is PlaybackError.Other -> {
+                Text(stringResource(R.string.player_error_other, error.detail), style = FrequencyTheme.type.bodyStrong, color = colors.text)
+                SecondaryButton(stringResource(R.string.player_try_again), onRetry)
+            }
+        }
+    }
+}
+
+internal fun formatTime(ms: Long): String {
+    val total = ms / 1000
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+/** Opens Android's own output picker (phone, Bluetooth), or Bluetooth settings on older phones. */
+private fun openOutputSwitcher(context: Context) {
+    val panel = Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
+        .putExtra("com.android.settings.panel.extra.PACKAGE_NAME", context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(panel)
+    } catch (e: ActivityNotFoundException) {
+        runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    } catch (e: SecurityException) {
+        runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}

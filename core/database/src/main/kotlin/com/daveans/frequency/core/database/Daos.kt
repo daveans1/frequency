@@ -13,6 +13,12 @@ interface SongDao {
     @Query("SELECT COUNT(*) FROM songs WHERE likedAt IS NOT NULL")
     fun observeLikedCount(): Flow<Int>
 
+    @Query("SELECT likedAt IS NOT NULL FROM songs WHERE id = :id")
+    fun observeIsLiked(id: String): Flow<Boolean?>
+
+    @Query("SELECT * FROM songs WHERE id = :id")
+    suspend fun get(id: String): SongEntity?
+
     @Upsert
     suspend fun upsert(song: SongEntity)
 

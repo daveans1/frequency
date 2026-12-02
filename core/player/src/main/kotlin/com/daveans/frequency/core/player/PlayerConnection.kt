@@ -1,0 +1,210 @@
+package com.daveans.frequency.core.player
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.daveans.frequency.core.model.Song
+import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
+
+/** Everything the screens need to draw the mini player, the player and Up next. */
+data class PlaybackState(
+    val current: Song? = null,
+    val currentIndex: Int = -1,
+    val queue: List<Song> = emptyList(),
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
+    val durationMs: Long = 0,
+    val shuffle: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val error: PlaybackError? = null,
+) {
+    val hasNext get() = currentIndex in 0 until queue.lastIndex || repeatMode != Player.REPEAT_MODE_OFF
+}
+
+/** A playback problem in plain terms. */
+sealed interface PlaybackError {
+    /** Every streaming method failed: YouTube is likely blocking playback right now. */
+    data object Blocked : PlaybackError
+
+    /** This song is no longer on YouTube. */
+    data object Unavailable : PlaybackError
+
+    /** No connection. */
+    data object Offline : PlaybackError
+
+    data class Other(val detail: String) : PlaybackError
+}
+
+/**
+ * The screens' handle on the playback service, through a MediaController. Created once by the
+ * app; it connects lazily and turns player callbacks into [state].
+ */
+@OptIn(UnstableApi::class)
+class PlayerConnection(private val context: Context) {
+
+    private val _state = MutableStateFlow(PlaybackState())
+    val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    private var controller: MediaController? = null
+    private val pending = mutableListOf<(MediaController) -> Unit>()
+    private var connecting = false
+
+    /** Current position, ticking while someone collects it and music plays. */
+    val positionMs: Flow<Long> = flow {
+        while (true) {
+            emit(controller?.currentPosition ?: 0L)
+            delay(if (controller?.isPlaying == true) 250 else 1000)
+        }
+    }
+
+    fun connect() {
+        if (controller != null || connecting) return
+        connecting = true
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val future = MediaController.Builder(context, token)
+            .setListener(object : MediaController.Listener {
+                override fun onExtrasChanged(controller: MediaController, extras: android.os.Bundle) = publish(controller)
+            })
+            .buildAsync()
+        future.addListener({
+            connecting = false
+            val c = runCatching { future.get() }.getOrNull() ?: return@addListener
+            controller = c
+            c.addListener(Listener(c))
+            publish(c)
+            pending.forEach { it(c) }
+            pending.clear()
+        }, MoreExecutors.directExecutor())
+    }
+
+    private fun withController(block: (MediaController) -> Unit) {
+        val c = controller
+        if (c != null) block(c) else {
+            pending += block
+            connect()
+        }
+    }
+
+    // ---- commands ----
+
+    fun play(songs: List<Song>, startIndex: Int = 0) = withController { c ->
+        c.setMediaItems(songs.map { it.toMediaItem() }, startIndex.coerceIn(0, (songs.size - 1).coerceAtLeast(0)), 0L)
+        c.prepare()
+        c.play()
+    }
+
+    fun playNext(song: Song) = withController { c ->
+        val at = if (c.mediaItemCount == 0) 0 else c.currentMediaItemIndex + 1
+        c.addMediaItem(at, song.toMediaItem())
+        if (c.mediaItemCount == 1) { c.prepare(); c.play() }
+    }
+
+    fun addToQueue(song: Song) = withController { c ->
+        c.addMediaItem(song.toMediaItem())
+        if (c.mediaItemCount == 1) { c.prepare(); c.play() }
+    }
+
+    fun togglePlay() = withController { c ->
+        when {
+            c.playerError != null -> { c.prepare(); c.play() }
+            c.isPlaying -> c.pause()
+            else -> { if (c.playbackState == Player.STATE_IDLE) c.prepare(); c.play() }
+        }
+    }
+
+    fun next() = withController { it.seekToNextMediaItem() }
+
+    /** Restarts the song when past the first seconds, like every music app. */
+    fun previous() = withController { it.seekToPrevious() }
+
+    fun seekTo(positionMs: Long) = withController { it.seekTo(positionMs) }
+
+    fun playAt(index: Int) = withController { c ->
+        if (index in 0 until c.mediaItemCount) { c.seekTo(index, 0L); c.play() }
+    }
+
+    fun setShuffle(enabled: Boolean) = withController { it.shuffleModeEnabled = enabled }
+
+    fun cycleRepeat() = withController { c ->
+        c.repeatMode = when (c.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    fun move(from: Int, to: Int) = withController { c ->
+        if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount) c.moveMediaItem(from, to)
+    }
+
+    fun remove(index: Int) = withController { c -> if (index in 0 until c.mediaItemCount) c.removeMediaItem(index) }
+
+    fun insert(index: Int, song: Song) = withController { c ->
+        c.addMediaItem(index.coerceIn(0, c.mediaItemCount), song.toMediaItem())
+    }
+
+    /** Stops playback and clears the queue (swiping the mini player away). */
+    fun stopAndClear() = withController { c ->
+        c.stop()
+        c.clearMediaItems()
+    }
+
+    /** Try again after an error, optionally skipping the song. */
+    fun retry() = withController { c -> c.prepare(); c.play() }
+
+    // ---- state ----
+
+    private inner class Listener(private val c: MediaController) : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = publish(c)
+    }
+
+    private fun publish(c: MediaController) {
+        val queue = queueOf(c.currentTimeline)
+        val index = c.currentMediaItemIndex
+        _state.update {
+            PlaybackState(
+                current = c.currentMediaItem?.toSong(),
+                currentIndex = if (queue.isEmpty()) -1 else index,
+                queue = queue,
+                isPlaying = c.isPlaying,
+                isBuffering = c.playbackState == Player.STATE_BUFFERING,
+                durationMs = c.duration.takeIf { it > 0 } ?: c.currentMediaItem?.toSong()?.durationMs ?: 0L,
+                shuffle = c.shuffleModeEnabled,
+                repeatMode = c.repeatMode,
+                error = describe(c),
+            )
+        }
+    }
+
+    private fun queueOf(timeline: Timeline): List<Song> {
+        if (timeline.isEmpty) return emptyList()
+        val window = Timeline.Window()
+        return (0 until timeline.windowCount).map { i -> timeline.getWindow(i, window).mediaItem.toSong() }
+    }
+
+    private fun describe(c: MediaController): PlaybackError? {
+        when (c.sessionExtras.getString(PlaybackService.EXTRA_ERROR)) {
+            PlaybackService.ERROR_BLOCKED -> return PlaybackError.Blocked
+            PlaybackService.ERROR_UNAVAILABLE -> return PlaybackError.Unavailable
+        }
+        val error = c.playerError ?: return null
+        return when {
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> PlaybackError.Offline
+            else -> PlaybackError.Other(error.errorCodeName)
+        }
+    }
+}

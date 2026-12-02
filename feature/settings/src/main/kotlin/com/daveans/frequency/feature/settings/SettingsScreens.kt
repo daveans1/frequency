@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
@@ -43,10 +44,12 @@ import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SwitchRow
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.innertube.YouTubeClient
 import kotlinx.serialization.Serializable
 
 @Serializable data object SettingsRoute
 @Serializable internal data object AppearanceRoute
+@Serializable data object PlaybackRoute
 @Serializable internal data object CommentsPrivacyRoute
 @Serializable internal data object AboutRoute
 @Serializable internal data object LicencesRoute
@@ -66,6 +69,14 @@ fun NavGraphBuilder.settingsGraph(
                     summary = stringResource(R.string.settings_appearance_summary),
                     icon = Icons.Rounded.Palette,
                     onClick = { navController.navigate(AppearanceRoute) },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.settings_playback),
+                    summary = stringResource(R.string.settings_playback_summary),
+                    icon = Icons.Rounded.GraphicEq,
+                    onClick = { navController.navigate(PlaybackRoute) },
                 )
             }
             item {
@@ -104,6 +115,39 @@ fun NavGraphBuilder.settingsGraph(
                     summary = stringResource(R.string.appearance_tint_player_summary),
                     checked = settings.tintPlayerFromCover,
                     onCheckedChange = viewModel::setTintPlayerFromCover,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+        }
+    }
+    composable<PlaybackRoute> {
+        val viewModel = viewModel { SettingsViewModel(settingsRepository) }
+        val settings by viewModel.settings.collectAsStateWithLifecycle()
+        val automatic = stringResource(R.string.playback_method_automatic)
+        SettingsPage(title = stringResource(R.string.settings_playback), onBack = back) {
+            item { SectionHeader(stringResource(R.string.playback_method)) }
+            item {
+                Text(
+                    stringResource(R.string.playback_method_note),
+                    style = FrequencyTheme.type.caption,
+                    color = FrequencyTheme.colors.textSecondary,
+                )
+            }
+            item {
+                val options = listOf<Pair<String?, String>>(null to automatic) +
+                    YouTubeClient.known.values.filter { it.givesDirectUrls }.map { it.name to it.name }
+                RadioGroup(
+                    options = options,
+                    selected = settings.pinnedStreamClient,
+                    onSelect = viewModel::setPinnedStreamClient,
+                )
+            }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.playback_hide_video_only),
+                    summary = stringResource(R.string.playback_hide_video_only_summary),
+                    checked = settings.hideVideoOnlyResults,
+                    onCheckedChange = viewModel::setHideVideoOnly,
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }

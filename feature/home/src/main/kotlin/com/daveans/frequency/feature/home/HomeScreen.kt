@@ -37,6 +37,7 @@ import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.theme.FrequencyDimens
+import com.daveans.frequency.core.design.theme.LocalDockClearance
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import kotlinx.serialization.Serializable
@@ -79,7 +80,7 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(bottom = FrequencyDimens.DockClearance + 24.dp),
+        contentPadding = PaddingValues(bottom = LocalDockClearance.current + 24.dp),
     ) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = pad, end = 8.dp, top = 8.dp)) {
