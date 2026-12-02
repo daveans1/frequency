@@ -86,12 +86,12 @@ class LyricsViewModel(
 }
 
 private fun LyricsEntity.toLyrics(): Lyrics? {
-    if (source == null) return null
+    val from = source ?: return null
     val lines = synced?.lineSequence()?.mapNotNull { row ->
         val tab = row.indexOf('\t')
         if (tab < 0) null else row.substring(0, tab).toLongOrNull()?.let { LyricLine(it, row.substring(tab + 1)) }
     }?.toList()?.takeIf { it.isNotEmpty() }
-    return Lyrics(lines, plain, source).takeIf { !it.isEmpty }
+    return Lyrics(lines, plain, from).takeIf { !it.isEmpty }
 }
 
 private fun Lyrics?.toEntity(songId: String) = LyricsEntity(

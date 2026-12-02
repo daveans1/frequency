@@ -89,9 +89,9 @@ sealed interface RestoreOutcome {
 /** The audio half of Playback and audio: quality, loudness, silence and fades. */
 internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewModel: SettingsViewModel, settings: com.daveans.frequency.core.model.UserSettings) {
     item { SectionHeader(stringResource(R.string.audio_quality_wifi), Modifier.padding(top = 12.dp)) }
-    item { RadioGroup(qualityOptions(), settings.qualityWifi) { q -> viewModel.update { it.copy(qualityWifi = q) } } }
+    item { RadioGroup(qualityOptions(), settings.qualityWifi, onSelect = { q -> viewModel.update { it.copy(qualityWifi = q) } }) }
     item { SectionHeader(stringResource(R.string.audio_quality_mobile), Modifier.padding(top = 12.dp)) }
-    item { RadioGroup(qualityOptions(), settings.qualityMobile) { q -> viewModel.update { it.copy(qualityMobile = q) } } }
+    item { RadioGroup(qualityOptions(), settings.qualityMobile, onSelect = { q -> viewModel.update { it.copy(qualityMobile = q) } }) }
     item { SectionHeader(stringResource(R.string.audio_section), Modifier.padding(top = 12.dp)) }
     item {
         SwitchRow(
@@ -116,7 +116,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewMo
     item {
         val off = stringResource(R.string.audio_crossfade_off)
         val options = listOf(0 to off) + listOf(3, 6, 9, 12).map { it to pluralStringResource(R.plurals.audio_seconds, it, it) }
-        RadioGroup(options, settings.crossfadeSeconds) { seconds -> viewModel.update { it.copy(crossfadeSeconds = seconds) } }
+        RadioGroup(options, settings.crossfadeSeconds, onSelect = { seconds -> viewModel.update { it.copy(crossfadeSeconds = seconds) } })
     }
 }
 
@@ -291,7 +291,7 @@ internal fun NavGraphBuilder.listeningGraph(
             item { SectionHeader(stringResource(R.string.downloads_limit), Modifier.padding(top = 12.dp)) }
             item {
                 val options = listOf(1L, 2L, 5L, 10L, 20L, 50L).map { gb -> gb * 1024 to stringResource(R.string.downloads_limit_gb, gb) }
-                RadioGroup(options, settings.downloadLimitMb) { mb -> viewModel.update { it.copy(downloadLimitMb = mb) } }
+                RadioGroup(options, settings.downloadLimitMb, onSelect = { mb -> viewModel.update { it.copy(downloadLimitMb = mb) } })
             }
             item {
                 Text(
