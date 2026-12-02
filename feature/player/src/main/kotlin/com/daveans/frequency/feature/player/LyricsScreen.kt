@@ -117,9 +117,9 @@ internal fun LyricsContent(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FrequencyIconButton(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), player.connection::previous)
+            FrequencyIconButton(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), player.connection::previous, iconSize = 44.dp, buttonSize = 64.dp)
             PlayPauseButton(isPlaying = state.isPlaying, onClick = player.connection::togglePlay)
-            FrequencyIconButton(Icons.Rounded.SkipNext, stringResource(R.string.player_next), player.connection::next, enabled = state.hasNext)
+            FrequencyIconButton(Icons.Rounded.SkipNext, stringResource(R.string.player_next), player.connection::next, enabled = state.hasNext, iconSize = 44.dp, buttonSize = 64.dp)
         }
     }
 }

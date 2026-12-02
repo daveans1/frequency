@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
+import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.music.MusicActions
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.model.QueueSource
@@ -45,7 +46,7 @@ class AppMusicActions(
     private val requestNotifications: () -> Unit,
 ) : MusicActions {
 
-    enum class Tab { Home, Search }
+    enum class Tab { Home, Search, Library }
 
     /** The song whose options sheet is open, if any. */
     var options by mutableStateOf<OptionsRequest?>(null)
@@ -107,9 +108,20 @@ class AppMusicActions(
 
     override fun openAlbum(id: String) = navigate(AlbumRoute(id))
     override fun openArtist(id: String) = navigate(ArtistRoute(id))
-    override fun openPlaylist(id: String) = navigate(PlaylistRoute(id))
+    override fun openPlaylist(id: String) =
+        if (id == PlaylistRoute.LIKED || LibraryRepository.isLocalPlaylist(id)) inLibrary(PlaylistRoute(id)) else navigate(PlaylistRoute(id))
     override fun openMood(browseId: String, params: String?, title: String) = navigate(MoodRoute(browseId, params, title))
-    fun openHistory() = navigate(HistoryRoute)
+    fun openHistory() = inLibrary(HistoryRoute)
+
+    /**
+     * Pages that belong to the library (liked songs, playlists made here, downloads, history) open
+     * on the Library tab, so the dock shows Library wherever they were opened from.
+     */
+    private fun inLibrary(route: Any) {
+        onBeforeNavigate()
+        openTab(Tab.Library)
+        navController.navigate(route)
+    }
 
     override fun openSource(source: QueueSource) {
         val id = source.id
@@ -161,7 +173,7 @@ class AppMusicActions(
         showMessage(context.getString(R.string.download_removed)) { download(listOf(song)) }
     }
 
-    override fun openDownloads() = navigate(DownloadsRoute)
+    override fun openDownloads() = inLibrary(DownloadsRoute)
 
     /** Messages stay 5 seconds (the design's Undo window), and a new one replaces the last. */
     override fun showMessage(message: String, onUndo: (() -> Unit)?) {
