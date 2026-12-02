@@ -106,8 +106,8 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
                     }
                 }
                 if (page.topSongs.isNotEmpty()) {
-                    item(key = "top") { SectionHeader(stringResource(R.string.browse_top_songs)) }
-                    itemsIndexed(page.topSongs, key = { _, s -> "song-${s.id}" }) { index, song ->
+                    item(key = "top-songs") { SectionHeader(stringResource(R.string.browse_top_songs)) }
+                    itemsIndexed(page.topSongs, key = { i, s -> "song-$i-${s.id}" }) { index, song ->
                         SongListRow(
                             song = song,
                             onClick = { actions.play(page.topSongs, index, source) },

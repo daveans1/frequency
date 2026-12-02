@@ -3,6 +3,7 @@ package com.daveans.frequency.feature.player
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.media.audiofx.AudioEffect
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -58,7 +59,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.Crossfade
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.daveans.frequency.core.design.music.SongOptionExtra
+import com.daveans.frequency.core.design.theme.FrequencyMotion
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -106,15 +113,20 @@ fun PlayerOverlay(
     viewModel: PlayerViewModel,
     sheet: PlayerSheetState,
     comments: CommentsViewModel,
+    lyrics: LyricsViewModel,
     tintFromCover: Boolean,
     showCommentDots: Boolean,
     onOpenUpNext: () -> Unit,
     onOpenComments: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
     onTryAnotherMethod: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val song = state.current
-    BackHandler(enabled = sheet.isExpanded) { sheet.collapse() }
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = sheet.isExpanded && !showLyrics) { sheet.collapse() }
+    BackHandler(enabled = sheet.isExpanded && showLyrics) { showLyrics = false }
+    if (!sheet.isExpanded && showLyrics && sheet.fraction <= 0f) showLyrics = false
     if (song == null || sheet.fraction <= 0f) return
 
     val tint by rememberPlayerTint(song.thumbnailUrl, tintFromCover)
@@ -134,17 +146,25 @@ fun PlayerOverlay(
                     onDragStopped = { velocity -> sheet.settle(velocity) },
                 ),
         ) {
-            PlayerContent(
-                viewModel = viewModel,
-                comments = comments,
-                state = state,
-                song = song,
-                showCommentDots = showCommentDots,
-                onCollapse = sheet::collapse,
-                onOpenUpNext = onOpenUpNext,
-                onOpenComments = onOpenComments,
-                onTryAnotherMethod = onTryAnotherMethod,
-            )
+            Crossfade(showLyrics, animationSpec = FrequencyMotion.short(), label = "lyrics") { lyricsOpen ->
+                if (lyricsOpen) {
+                    LyricsContent(lyrics = lyrics, player = viewModel, state = state, song = song, onClose = { showLyrics = false })
+                } else {
+                    PlayerContent(
+                        viewModel = viewModel,
+                        comments = comments,
+                        state = state,
+                        song = song,
+                        showCommentDots = showCommentDots,
+                        onCollapse = sheet::collapse,
+                        onOpenUpNext = onOpenUpNext,
+                        onOpenComments = onOpenComments,
+                        onOpenLyrics = { showLyrics = true },
+                        onOpenSleepTimer = onOpenSleepTimer,
+                        onTryAnotherMethod = onTryAnotherMethod,
+                    )
+                }
+            }
         }
     }
 }
@@ -159,6 +179,8 @@ private fun PlayerContent(
     onCollapse: () -> Unit,
     onOpenUpNext: () -> Unit,
     onOpenComments: () -> Unit,
+    onOpenLyrics: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
     onTryAnotherMethod: () -> Unit,
 ) {
     val colors = FrequencyTheme.colors
@@ -278,19 +300,32 @@ private fun PlayerContent(
             )
         }
 
-        // Tool row, icons only. Lyrics arrive in phase 3.
+        // Tool row, icons only.
         Row(
             Modifier.fillMaxWidth().padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            FrequencyIconButton(Icons.Rounded.FormatQuote, stringResource(R.string.player_lyrics), {}, enabled = false)
+            FrequencyIconButton(Icons.Rounded.FormatQuote, stringResource(R.string.player_lyrics), onOpenLyrics)
             FrequencyIconButton(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.player_up_next), onOpenUpNext)
             CommentsButton(
                 countText = commentState.countText.takeIf { commentState.songId == song.id },
                 off = commentState.status == CommentsStatus.TurnedOff && commentState.target == CommentsTarget.Song,
                 onClick = onOpenComments,
             )
-            FrequencyIconButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_more), { actions.showSongOptions(song) })
+            val sleepLabel = sleepTimerLabel(state)
+            val equalizerLabel = stringResource(R.string.player_equalizer)
+            val noEqualizer = stringResource(R.string.player_equalizer_missing)
+            FrequencyIconButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_more), {
+                actions.showSongOptions(
+                    song,
+                    listOf(
+                        SongOptionExtra(sleepLabel, Icons.Rounded.Bedtime, onOpenSleepTimer),
+                        SongOptionExtra(equalizerLabel, Icons.Rounded.Equalizer) {
+                            if (!openEqualizer(context, state.audioSessionId)) actions.showMessage(noEqualizer)
+                        },
+                    ),
+                )
+            })
         }
     }
 }
@@ -390,7 +425,7 @@ private fun CommentsButton(countText: String?, off: Boolean, onClick: () -> Unit
 }
 
 @Composable
-private fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: List<Long>) {
+internal fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: List<Long>) {
     val colors = FrequencyTheme.colors
     val position by viewModel.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
     val duration = state.durationMs.coerceAtLeast(1L)
@@ -459,7 +494,7 @@ private fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: L
 }
 
 @Composable
-private fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
+internal fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
     val colors = FrequencyTheme.colors
     IconButton(
         onClick = onClick,
@@ -540,6 +575,20 @@ internal fun formatTime(ms: Long): String {
 }
 
 /** Opens Android's own output picker (phone, Bluetooth), or Bluetooth settings on older phones. */
+/** Opens the phone's own equalizer for the player's audio. False when the phone has none. */
+private fun openEqualizer(context: Context, audioSessionId: Int): Boolean {
+    val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+        .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
+        .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+        .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+    return try {
+        context.startActivity(intent)
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    }
+}
+
 private fun openOutputSwitcher(context: Context) {
     val panel = Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
         .putExtra("com.android.settings.panel.extra.PACKAGE_NAME", context.packageName)

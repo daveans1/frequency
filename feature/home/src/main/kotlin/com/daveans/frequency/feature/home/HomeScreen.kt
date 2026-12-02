@@ -206,7 +206,7 @@ fun HomeScreen(
                             onClick = { viewModel.select(null) },
                         )
                     }
-                    items(state.chips, key = { it.title }) { chip ->
+                    items(state.chips.distinctBy { it.title }, key = { it.title }) { chip ->
                         FrequencyChip(
                             label = chip.title,
                             selected = chip.params != null && chip.params == state.selected,

@@ -88,6 +88,7 @@ internal fun AlbumScreen(id: String, deps: BrowseDependencies, onBack: () -> Uni
                         onShuffle = { actions.play(page.songs, 0, source, shuffle = true) }.takeIf { page.songs.size > 1 },
                         modifier = Modifier.padding(bottom = 8.dp),
                     ) {
+                        DownloadAllButton(page.songs)
                         FrequencyIconButton(
                             if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                             stringResource(if (saved) R.string.browse_saved else R.string.browse_save),
@@ -98,7 +99,7 @@ internal fun AlbumScreen(id: String, deps: BrowseDependencies, onBack: () -> Uni
                         })
                     }
                 }
-                itemsIndexed(page.songs, key = { _, s -> "song-${s.id}" }) { index, song ->
+                itemsIndexed(page.songs, key = { i, s -> "song-$i-${s.id}" }) { index, song ->
                     SongListRow(
                         song = song,
                         onClick = { actions.play(page.songs, index, source) },

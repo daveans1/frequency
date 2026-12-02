@@ -230,7 +230,7 @@ fun UpNextSheet(
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
-                    items(preview, key = { "preview-${it.id}" }) { song ->
+                    items(preview.distinctBy { it.id }, key = { "preview-${it.id}" }) { song ->
                         Box(Modifier.alpha(0.45f)) { QueueRow(song, highlighted = false, onClick = {}, handle = null) }
                     }
                 }

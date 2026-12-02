@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -107,7 +108,10 @@ fun SongListRow(
         modifier = modifier,
         cover = {
             when {
-                showCover -> Cover(resizeThumbnail(song.thumbnailUrl, 120), size = 52.dp)
+                showCover -> Box {
+                    Cover(resizeThumbnail(song.thumbnailUrl, 120), size = 52.dp)
+                    if (LocalDownloads.current.isDownloaded(song.id)) DownloadedBadge(Modifier.align(Alignment.BottomEnd))
+                }
                 number != null -> Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
                     Text(number.toString(), style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.textSecondary)
                 }
@@ -115,6 +119,26 @@ fun SongListRow(
             }
         },
     )
+}
+
+/** A small "downloaded" tick on a cover's corner. */
+@Composable
+fun DownloadedBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .padding(2.dp)
+            .size(18.dp)
+            .clip(CircleShape)
+            .background(FrequencyTheme.colors.dock),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Rounded.DownloadDone,
+            contentDescription = stringResource(R.string.design_downloaded),
+            tint = FrequencyTheme.colors.onDock,
+            modifier = Modifier.size(12.dp),
+        )
+    }
 }
 
 /** A row for any item: round cover for artists, square for the rest. */

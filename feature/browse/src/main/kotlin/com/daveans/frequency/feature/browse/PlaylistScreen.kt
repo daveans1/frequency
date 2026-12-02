@@ -237,6 +237,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                         onShuffle = { actions.play(shown, 0, source, shuffle = true) }.takeIf { shown.size > 1 },
                         modifier = Modifier.padding(bottom = 4.dp),
                     ) {
+                        DownloadAllButton(shown)
                         when (kind) {
                             PlaylistKind.YouTube -> {
                                 FrequencyIconButton(
@@ -321,7 +322,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                         )
                     }
                 }
-                itemsIndexed(shown, key = { _, s -> "song-${s.id}" }) { index, song ->
+                itemsIndexed(shown, key = { i, s -> if (kind == PlaylistKind.YouTube) "song-$i-${s.id}" else "song-${s.id}" }) { index, song ->
                     val extras = when (kind) {
                         PlaylistKind.Local -> listOf(
                             SongOptionExtra(removeFromPlaylist, Icons.Rounded.RemoveCircleOutline) {
