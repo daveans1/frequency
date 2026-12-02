@@ -286,7 +286,7 @@ private fun LazyListScope.results(
                         item = top,
                         onOpen = { openItem(top) },
                         onPlay = { openItem(top) }.takeIf { top is SongItem },
-                        onMore = { (top as? SongItem)?.let { actions.showSongOptions(it.song) } }.takeIf { top is SongItem },
+                        onMore = { if (top is SongItem) actions.showSongOptions(top.song) }.takeIf { top is SongItem },
                     )
                 }
             }

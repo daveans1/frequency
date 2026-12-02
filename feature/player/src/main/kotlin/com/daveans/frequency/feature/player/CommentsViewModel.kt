@@ -83,7 +83,7 @@ class CommentsViewModel(
     val state: StateFlow<CommentsUiState> = combine(_state, hidden) { s, hiddenIds ->
         fun visible(list: List<Comment>) = list.filter { it.authorChannelId == null || it.authorChannelId !in hiddenIds }
         val shown = visible(s.comments).let { list ->
-            if (s.order == CommentsOrder.ByTime) list.sortedWith(compareBy(nullsLast()) { it.momentMs }) else list
+            if (s.order == CommentsOrder.ByTime) list.sortedWith(compareBy(nullsLast<Long>()) { c: Comment -> c.momentMs }) else list
         }
         s.copy(
             comments = shown,
@@ -140,11 +140,8 @@ class CommentsViewModel(
         if (reset) _state.update { it.copy(status = CommentsStatus.Loading, comments = emptyList(), continuation = null, replies = emptyMap()) }
         job = viewModelScope.launch {
             val result = runCatching {
-                val token = if (sort == CommentSort.Newest) {
-                    sortTokens[CommentSort.Newest]
-                } else {
-                    null
-                } ?: when (val start = source.start(videoId)) {
+                val sortToken = if (sort == CommentSort.Newest) sortTokens[CommentSort.Newest] else null
+                val token = sortToken ?: when (val start = source.start(videoId)) {
                     CommentsStart.TurnedOff -> return@runCatching null
                     is CommentsStart.Ready -> start.token
                 }
