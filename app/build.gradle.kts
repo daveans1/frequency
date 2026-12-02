@@ -55,6 +55,16 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+        // A test build that runs as fast as a release (shrunk, optimized, not debuggable) but is
+        // signed with the build machine's throwaway debug key, so it installs without the real key.
+        // Not for sharing: it installs next to the real app as "com.daveans.frequency.preview".
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     buildFeatures {
