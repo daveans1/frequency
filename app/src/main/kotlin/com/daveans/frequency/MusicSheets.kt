@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
@@ -43,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.database.LocalPlaylist
@@ -67,6 +72,7 @@ class SongOptionHandlers(
     val startRadio: () -> Unit,
     val goToAlbum: (() -> Unit)?,
     val goToArtist: (() -> Unit)?,
+    val notInterested: () -> Unit,
 )
 
 /**
@@ -82,6 +88,7 @@ fun SongOptionsSheet(
     extras: List<SongOptionExtra>,
     handlers: SongOptionHandlers,
     onDismiss: () -> Unit,
+    fromPlayer: Boolean = false,
 ) {
     val colors = FrequencyTheme.colors
     fun run(action: () -> Unit): () -> Unit = { onDismiss(); action() }
@@ -103,10 +110,17 @@ fun SongOptionsSheet(
                 Cover(resizeThumbnail(song.thumbnailUrl, 160), size = 56.dp)
                 Column(Modifier.weight(1f)) {
                     Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(song.artistsText, style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(song.artistsText.takeIf { it.isNotBlank() }, song.album?.title).joinToString(" · "),
+                        style = FrequencyTheme.type.caption,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Same height for all three tiles, even when one label takes two lines.
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuickAction(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.options_add_to_playlist), run(handlers.addToPlaylist), Modifier.weight(1f))
                 QuickAction(
                     if (downloadState == DownloadState.Done) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
@@ -124,20 +138,24 @@ fun SongOptionsSheet(
                 QuickAction(Icons.Rounded.Share, stringResource(R.string.options_share), run(handlers.share), Modifier.weight(1f))
             }
             HorizontalDivider(color = colors.divider)
-            NavigationRow(stringResource(R.string.options_play_next), run(handlers.playNext), icon = Icons.AutoMirrored.Rounded.PlaylistPlay, showChevron = false)
-            NavigationRow(stringResource(R.string.options_add_to_queue), run(handlers.addToQueue), icon = Icons.AutoMirrored.Rounded.QueueMusic, showChevron = false)
-            NavigationRow(
-                stringResource(if (liked) R.string.options_unlike else R.string.options_like),
-                run(handlers.toggleLike),
-                icon = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                showChevron = false,
-            )
+            // The player already has Up next and a like button, so its More leaves these out.
+            if (!fromPlayer) {
+                NavigationRow(stringResource(R.string.options_play_next), run(handlers.playNext), icon = Icons.AutoMirrored.Rounded.PlaylistPlay, showChevron = false)
+                NavigationRow(stringResource(R.string.options_add_to_queue), run(handlers.addToQueue), icon = Icons.AutoMirrored.Rounded.QueueMusic, showChevron = false)
+                NavigationRow(
+                    stringResource(if (liked) R.string.options_unlike else R.string.options_like),
+                    run(handlers.toggleLike),
+                    icon = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    showChevron = false,
+                )
+            }
             NavigationRow(stringResource(R.string.options_start_radio), run(handlers.startRadio), icon = Icons.Rounded.Radio, showChevron = false)
             handlers.goToAlbum?.let { NavigationRow(stringResource(R.string.options_go_to_album), run(it), icon = Icons.Rounded.Album, showChevron = false) }
             handlers.goToArtist?.let { NavigationRow(stringResource(R.string.options_go_to_artist), run(it), icon = Icons.Rounded.Person, showChevron = false) }
             extras.forEach { extra ->
-                NavigationRow(extra.label, run(extra.onClick), icon = extra.icon, showChevron = false)
+                NavigationRow(extra.label, run(extra.onClick), icon = extra.icon, showChevron = false, value = extra.value)
             }
+            NavigationRow(stringResource(R.string.options_not_interested), run(handlers.notInterested), icon = Icons.Rounded.Block, showChevron = false)
         }
     }
 }
@@ -146,16 +164,24 @@ fun SongOptionsSheet(
 private fun QuickAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier
+            .fillMaxHeight()
             .clip(FrequencyShapes.Small)
             .background(FrequencyTheme.colors.surface)
             .clickable(onClick = onClick)
             .heightIn(min = 72.dp)
             .padding(vertical = 12.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, contentDescription = null, tint = FrequencyTheme.colors.text)
-        Text(label, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            label,
+            style = FrequencyTheme.type.caption,
+            color = FrequencyTheme.colors.text,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

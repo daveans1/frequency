@@ -17,6 +17,8 @@ import com.daveans.frequency.core.model.SongItem
 data class SongOptionExtra(
     val label: String,
     val icon: ImageVector,
+    /** A short state shown at the row's end, such as "Off" or "160 kbps". */
+    val value: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -37,7 +39,7 @@ interface MusicActions {
     fun playNext(song: Song)
     fun addToQueue(song: Song)
 
-    fun showSongOptions(song: Song, extras: List<SongOptionExtra> = emptyList())
+    fun showSongOptions(song: Song, extras: List<SongOptionExtra> = emptyList(), fromPlayer: Boolean = false)
 
     /** Opens the "Add to playlist" sheet for these songs. */
     fun addToPlaylist(songs: List<Song>)

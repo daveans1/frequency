@@ -62,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.animation.Crossfade
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.daveans.frequency.core.design.music.SongOptionExtra
@@ -120,6 +121,7 @@ fun PlayerOverlay(
     onOpenComments: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenEqualizer: () -> Unit,
+    onOpenSongDetails: () -> Unit,
     onTryAnotherMethod: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -163,6 +165,7 @@ fun PlayerOverlay(
                         onOpenLyrics = { showLyrics = true },
                         onOpenSleepTimer = onOpenSleepTimer,
                         onOpenEqualizer = onOpenEqualizer,
+                        onOpenSongDetails = onOpenSongDetails,
                         onTryAnotherMethod = onTryAnotherMethod,
                     )
                 }
@@ -184,6 +187,7 @@ private fun PlayerContent(
     onOpenLyrics: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenEqualizer: () -> Unit,
+    onOpenSongDetails: () -> Unit,
     onTryAnotherMethod: () -> Unit,
 ) {
     val colors = FrequencyTheme.colors
@@ -315,15 +319,20 @@ private fun PlayerContent(
                 off = commentState.status == CommentsStatus.TurnedOff && commentState.target == CommentsTarget.Song,
                 onClick = onOpenComments,
             )
-            val sleepLabel = sleepTimerLabel(state)
+            val sleepLabel = stringResource(R.string.sleep_title)
+            val sleepValue = sleepTimerValue(state)
             val equalizerLabel = stringResource(R.string.player_equalizer)
+            val detailsLabel = stringResource(R.string.details_title)
+            val detailsValue = state.stream?.let { stringResource(R.string.details_kbps, it.kbps) }
             FrequencyIconButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_more), {
                 actions.showSongOptions(
                     song,
                     listOf(
-                        SongOptionExtra(sleepLabel, Icons.Rounded.Bedtime, onOpenSleepTimer),
-                        SongOptionExtra(equalizerLabel, Icons.Rounded.Equalizer, onOpenEqualizer),
+                        SongOptionExtra(sleepLabel, Icons.Rounded.Bedtime, sleepValue, onOpenSleepTimer),
+                        SongOptionExtra(equalizerLabel, Icons.Rounded.Equalizer, onClick = onOpenEqualizer),
+                        SongOptionExtra(detailsLabel, Icons.Rounded.Info, detailsValue, onOpenSongDetails),
                     ),
+                    fromPlayer = true,
                 )
             })
         }

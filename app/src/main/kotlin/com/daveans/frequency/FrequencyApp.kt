@@ -27,6 +27,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +66,7 @@ import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.feature.player.LyricsViewModel
 import com.daveans.frequency.feature.player.SleepTimerSheet
 import com.daveans.frequency.feature.player.EqualizerSheet
+import com.daveans.frequency.feature.player.SongDetailsSheet
 import com.daveans.frequency.feature.player.hasPhoneEqualizer
 import com.daveans.frequency.feature.player.openPhoneEqualizer
 import com.daveans.frequency.feature.settings.SettingsExtras
@@ -122,6 +124,7 @@ fun FrequencyApp(
     var showComments by rememberSaveable { mutableStateOf(false) }
     var showSleepTimer by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
+    var showSongDetails by rememberSaveable { mutableStateOf(false) }
     val playerViewModel = viewModel { PlayerViewModel(container.playerConnection, container.libraryRepository) }
     val commentsViewModel = viewModel { CommentsViewModel(container.commentSource, container.youTubeMusic, container.libraryRepository) }
     val lyricsViewModel = viewModel { LyricsViewModel(container.lyricsCache, container.lrcLib, container.youTubeMusic) }
@@ -295,6 +298,7 @@ fun FrequencyApp(
                 onOpenComments = { showComments = true },
                 onOpenSleepTimer = { showSleepTimer = true },
                 onOpenEqualizer = { showEqualizer = true },
+                onOpenSongDetails = { showSongDetails = true },
                 onTryAnotherMethod = {
                     playerSheet.collapse()
                     navController.navigate(PlaybackRoute)
@@ -343,6 +347,14 @@ fun FrequencyApp(
             )
         }
 
+        if (showSongDetails) {
+            SongDetailsSheet(
+                viewModel = playerViewModel,
+                downloaded = downloadStates[playback.current?.id] == DownloadState.Done,
+                onDismiss = { showSongDetails = false },
+            )
+        }
+
         if (showAccountMenu) {
             AccountMenuSheet(
                 themeMode = settings.themeMode,
@@ -365,6 +377,16 @@ fun FrequencyApp(
 
         actions.options?.let { request ->
             val song = request.song
+            // Songs from some lists don't carry their album; look it up so "Go to album" can show.
+            var albumId by remember(song.id) { mutableStateOf(song.album?.id) }
+            LaunchedEffect(song.id) {
+                if (albumId == null && !song.isVideo) {
+                    albumId = runCatching {
+                        container.youTubeMusic.next(song.id).items.firstOrNull { it.id == song.id }?.album?.id
+                    }.getOrNull()
+                }
+            }
+            val notInterestedText = stringResource(R.string.not_interested_done)
             val liked by container.libraryRepository.isLiked(song.id).collectAsStateWithLifecycle(initialValue = false)
             val downloadState = downloadStates[song.id]
             SongOptionsSheet(
@@ -386,9 +408,19 @@ fun FrequencyApp(
                     addToQueue = { actions.addToQueue(song) },
                     toggleLike = { scope.launch { container.libraryRepository.setLiked(song, !liked) } },
                     startRadio = { actions.startRadio(song) },
-                    goToAlbum = song.album?.let { album -> { actions.openAlbum(album.id) } },
+                    goToAlbum = albumId?.let { id -> { actions.openAlbum(id) } },
                     goToArtist = song.artists.firstNotNullOfOrNull { it.id }?.let { id -> { actions.openArtist(id) } },
+                    notInterested = {
+                        container.appScope.launch {
+                            container.settingsRepository.update { s ->
+                                s.copy(notInterested = (s.notInterested - song.id + song.id).takeLast(NOT_INTERESTED_MAX))
+                            }
+                        }
+                        if (playback.current?.id == song.id) container.playerConnection.next()
+                        actions.showMessage(notInterestedText)
+                    },
                 ),
+                fromPlayer = request.fromPlayer,
                 onDismiss = { actions.options = null },
             )
         }
@@ -441,3 +473,6 @@ private fun NavHostController.navigateToTab(tab: TopLevel) {
         restoreState = true
     }
 }
+
+/** How many "Not interested" songs are remembered; the oldest drop off. */
+private const val NOT_INTERESTED_MAX = 500
