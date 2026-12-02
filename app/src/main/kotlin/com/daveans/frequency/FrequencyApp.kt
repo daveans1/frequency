@@ -3,7 +3,9 @@ package com.daveans.frequency
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -36,6 +41,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.daveans.frequency.core.design.component.Dock
 import com.daveans.frequency.core.design.component.DockTab
+import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.UserSettings
 import com.daveans.frequency.feature.home.HomeRoute
@@ -72,6 +78,9 @@ fun FrequencyApp(
     val appInfo = remember(appInfoVersionName, appInfoVersionCode) {
         AppInfo(versionName = appInfoVersionName, versionCode = appInfoVersionCode)
     }
+    // Pages come in from the end edge, so the direction flips for right-to-left languages.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val pageShiftPx = with(LocalDensity.current) { FrequencyMotion.PageShift.roundToPx() } * (if (rtl) -1 else 1)
     val openAccount = { showAccountMenu = true }
     val findMusic = { navController.navigateToTab(TopLevel.Search) }
 
@@ -84,6 +93,25 @@ fun FrequencyApp(
             navController = navController,
             startDestination = HomeRoute,
             modifier = Modifier.fillMaxSize(),
+            // Tabs crossfade; pages slide a short way from the end edge while fading.
+            enterTransition = {
+                if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
+                    fadeIn(FrequencyMotion.short())
+                } else {
+                    fadeIn(FrequencyMotion.enter()) + slideInHorizontally(FrequencyMotion.enter()) { pageShiftPx }
+                }
+            },
+            exitTransition = {
+                if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
+                    fadeOut(FrequencyMotion.short())
+                } else {
+                    fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT))
+                }
+            },
+            popEnterTransition = { fadeIn(FrequencyMotion.enter()) },
+            popExitTransition = {
+                fadeOut(FrequencyMotion.exit()) + slideOutHorizontally(FrequencyMotion.exit()) { pageShiftPx }
+            },
         ) {
             homeScreen(onOpenAccount = openAccount, onFindMusic = findMusic)
             searchScreen(history = container.searchHistoryRepository, onOpenAccount = openAccount)
@@ -101,8 +129,9 @@ fun FrequencyApp(
 
         AnimatedVisibility(
             visible = currentTab != null,
-            enter = fadeIn() + slideInVertically { it / 2 },
-            exit = fadeOut() + slideOutVertically { it / 2 },
+            enter = fadeIn(FrequencyMotion.enter()) + slideInVertically(FrequencyMotion.enter()) { it / 2 },
+            exit = fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT)) +
+                slideOutVertically(FrequencyMotion.exit(FrequencyMotion.SHORT)) { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding(),
@@ -133,6 +162,8 @@ fun FrequencyApp(
         )
     }
 }
+
+private fun NavDestination.isAnyTab(): Boolean = TopLevel.entries.any { isTab(it) }
 
 private fun NavDestination?.isTab(tab: TopLevel): Boolean =
     this?.hierarchy?.any(tab.matches) == true

@@ -1,5 +1,10 @@
 package com.daveans.frequency.core.design.component
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,17 +22,38 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.design.theme.rememberReduceMotion
 
-/** A grey shape in the layout of content that is still loading. No spinners. */
+/**
+ * A grey shape in the layout of content that is still loading. It pulses gently (opacity only,
+ * drawn in a graphics layer so it costs no layout) and stays still when motion is reduced.
+ */
 @Composable
 fun Placeholder(modifier: Modifier = Modifier, shape: Shape = FrequencyShapes.Small) {
-    Box(modifier.clip(shape).background(FrequencyTheme.colors.placeholder))
+    val reduceMotion = rememberReduceMotion()
+    val pulse = if (reduceMotion) {
+        null
+    } else {
+        rememberInfiniteTransition(label = "placeholder").animateFloat(
+            initialValue = 1f,
+            targetValue = 0.6f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 500), RepeatMode.Reverse),
+            label = "placeholderAlpha",
+        )
+    }
+    Box(
+        modifier
+            .graphicsLayer { alpha = pulse?.value ?: 1f }
+            .clip(shape)
+            .background(FrequencyTheme.colors.placeholder),
+    )
 }
 
 /** Shown when a cover is missing or still loading: a neutral tile with a music note. */
