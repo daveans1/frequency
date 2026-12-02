@@ -97,7 +97,7 @@ import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.SecondaryButton
-import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.design.component.largeThumbnail
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.rememberReduceMotion
@@ -380,7 +380,8 @@ private fun CoverStack(
         val dragFraction = (abs(offset.value) / widthPx).coerceIn(0f, 1f)
         if (nextSong != null && !reduceMotion) {
             Cover(
-                url = resizeThumbnail(nextSong.thumbnailUrl, 544),
+                url = largeThumbnail(nextSong.thumbnailUrl),
+                fallbackUrl = nextSong.thumbnailUrl,
                 size = null,
                 shape = FrequencyShapes.Card,
                 modifier = Modifier
@@ -394,7 +395,8 @@ private fun CoverStack(
             )
         }
         Cover(
-            url = resizeThumbnail(state.current?.thumbnailUrl, 544),
+            url = largeThumbnail(state.current?.thumbnailUrl),
+            fallbackUrl = state.current?.thumbnailUrl,
             size = null,
             shape = FrequencyShapes.Card,
             modifier = Modifier
