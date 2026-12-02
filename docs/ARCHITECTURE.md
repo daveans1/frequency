@@ -2,7 +2,7 @@
 
 _Last updated: 2 December 2026_
 
-Almost everything runs on the phone: finding songs, streaming, caching, downloads, the library and settings. One small cloud service (Supabase) handles only what has to be shared between people or devices: Frequency accounts, comments, and optional backup of your library and settings. No server sits between the app and the audio, which keeps it free to run, fast, and private.
+Everything runs on the phone: finding songs, streaming, caching, downloads, the library, settings and comments. **Frequency has no server of its own.** Comments are YouTube's own comments for each song, backup is a file you keep wherever you like, and the remote config is a static file on GitHub Pages. Nothing sits between the app and the audio, and there is nothing to pay for or keep running, which keeps it free, fast and private.
 
 ## 1. How the app is put together
 
@@ -11,13 +11,12 @@ The app is split into small modules with one job each, so a bug or a YouTube cha
 | Module | Job |
 |---|---|
 | `core:model` | Plain data types: Song, Album, Artist, Playlist, Comment |
-| `core:innertube` | Talks to YouTube Music: search, home feed, pages, stream links, likes, playlists |
+| `core:innertube` | Talks to YouTube Music: search, home feed, pages, stream links, likes, playlists, comments |
 | `core:player` | The playback service: one Media3 player, queue, media notification |
 | `core:download` | Offline downloads and storage limits |
 | `core:database` | Room database: library, history, queue, downloads, lyrics cache, sync outbox |
 | `core:datastore` | Settings |
-| `core:sync` | Two-way sync with YouTube Music and with the Frequency account |
-| `core:cloud` | Supabase client: sign-in, comments, notifications, backup |
+| `core:sync` | Two-way sync with YouTube Music; backup file export and import |
 | `core:design` | Colours, type, shared components (light and dark) |
 | `feature:*` | One per area: home, search, library, player, comments, account, settings |
 
@@ -26,6 +25,8 @@ The app is split into small modules with one job each, so a bug or a YouTube cha
 ## 2. Playback
 
 **Player service.** One Media3 ExoPlayer inside a `MediaLibraryService` (the same service later powers Android Auto). It owns the queue, audio focus, "headphones unplugged" pause, the media notification, lock screen, Bluetooth and headset buttons. The UI only sends commands to it, so music keeps playing when the screens are closed and their memory is freed.
+
+**Audio only.** Frequency plays and downloads audio, never video, and has no video player. It requests only audio formats, which saves data, memory and battery. When a song exists both as an audio track and as a music video, the audio track is always played (YouTube Music links the two; the audio track has the studio version without video intros or skits). A music video that has no linked audio track, such as a live session, plays as audio. Video ids are used only to read that video's comments when asked (section 6).
 
 **Getting the stream.** The app asks YouTube Music's internal API ("InnerTube") for the song's audio formats right before playing, never earlier, because stream links expire after about 6 hours.
 
@@ -82,10 +83,10 @@ All of this is clean to reuse: the old app's client list and NewPipe-based code 
 
 ## 4. Local data and settings
 
-- **Room tables:** songs, albums, artists, playlists and their songs, likes, listening history, search history, queue, downloads, lyrics cache, blocked people, sync outbox.
+- **Room tables:** songs, albums, artists, playlists and their songs, likes, listening history, search history, queue, downloads, lyrics cache, hidden comment authors, sync outbox.
 - **Settings:** Proto DataStore, a small typed file read once at start and watched for changes.
 - **Images:** Coil with the memory cache capped at about 15% of app memory and a 100 MB disk cache, decoding each image at the size it is shown.
-- **Backup file:** export and import one file (database plus settings) without any account. An importer reads the old Frequency backup so your library carries over.
+- **Backup file:** export and import one file (database plus settings) without any account. It is saved through Android's file picker, so it can go to the phone, an SD card, or any cloud app that offers a folder there (Google Drive, Nextcloud, Proton Drive). An optional automatic backup writes it to the chosen folder once a week. An importer reads the old Frequency backup so your library carries over.
 
 ## 5. Syncing
 
@@ -97,54 +98,44 @@ Two separate, optional kinds of sync.
 - What syncs: likes, playlists and saved albums, both ways. Plays are reported so YouTube keeps your history and recommendations.
 - When: pull on app start and every 12 hours in the background; local changes wait in the outbox and upload as soon as there is a connection.
 
-**Frequency account (backup across your devices)**
+**Moving to another phone (backup file)**
 
-- Opt-in "Back up to my Frequency account": settings, likes and local playlists stored in Supabase.
-- **Listening history:** when YouTube Music is connected, history lives in YouTube Music and Frequency does not store it again. When you're not signed in to YouTube Music, history exists only on the phone, so the backup includes it (can be turned off).
-- If YouTube Music is connected, YouTube stays the source of truth for the library and Frequency only backs up settings and local playlists, so two clouds never fight over the same data.
-- Conflicts: each row has an `updated_at` time and the newest change wins. Deletions are kept as markers so they sync too.
+- Save a backup file (section 4) and open it on the new phone. With the automatic weekly backup going to a cloud folder, the new phone only needs to pick that file.
+- **Listening history:** when YouTube Music is connected, history lives in YouTube Music and the file does not need it. When you're not signed in to YouTube Music, history exists only on the phone, so the backup includes it (can be turned off).
+- If YouTube Music is connected, YouTube stays the source of truth for the library and the file only restores settings and local playlists, so the two never fight over the same data.
 
-## 6. Accounts and the comments server (Supabase)
+## 6. Comments (from YouTube)
 
-**Why Supabase:** Postgres with sign-in, row-level security, small server functions and a free tier; open source, so it can be self-hosted later. Firebase is easier at first but locks you in and is harder to query.
+Frequency shows each song's own YouTube comments, the same ones YouTube Music shows on its Now Playing screen. There is no Frequency comments server and no Frequency account. The old app already read comments this way (`YouTube.comments()` in `frequency-legacy`).
 
-**Sign-in:** Google sign-in through Supabase's browser sign-in (a Chrome Custom Tab), plus an email magic link. No passwords stored, and no Google Play Services library in the app, so the same build works on de-Googled phones and passes IzzyOnDroid / F-Droid checks. Sign-ups are protected by a CAPTCHA (Cloudflare Turnstile, supported by Supabase) and a per-IP sign-up limit. Commenting requires being 13 or older (asked once at sign-up).
+**Reading (no account needed).** The app calls InnerTube's WEB `next` endpoint with the song's video id and follows the comment section's continuation token, as the old app and NewPipe do. It tries three places for that token in order (the watch page's comment section, an item section inside it, then YouTube Music's comments panel) and parses both formats YouTube sends today (the older comment renderers and the newer entity updates). Comments load in pages as you scroll, with replies under each. **Top** and **Newest** use YouTube's own sort; **By time** is sorted on the phone over the comments already loaded.
 
-**Tables:** `profiles` (username, avatar), `comments` (song id, user, text up to 300 characters, optional position in the song, parent for replies, like count, hidden flag), `comment_likes`, `reports`, `blocks`, `notifications`, and backup tables (`user_settings`, `user_likes`, `user_playlists`, `user_history`).
+**Which video.** Comments belong to the video id that is playing. Album tracks play the auto-generated "Topic" audio track, whose comments line up with the song's timing. Playback is always the audio track, but music videos often have more comments, so when one is linked the sheet offers a small "Comments from: Song · Music video" switch. It changes only which comments are shown, never what plays. Seek-bar dots are shown only for the version playing, because a video's times can be shifted by an intro.
 
-**Song identity:** the YouTube Music track id. The same song can exist as an album track and a music video, so both map to one canonical id where YouTube Music links them.
+**Moments ("at 2:21").** YouTube turns a time typed in a comment into a link carrying the exact second. The app reads that link (or a time at the start of the text), shows "at 2:21" on the comment, and draws a dot on the seek bar; tapping the time seeks there. Only some comments contain a time, so many show no moment. Dots come from the comments already loaded, never from a separate crawl, to keep data use low.
 
-**Security rules (row-level security):**
+**Posting, replying, liking (needs YouTube Music sign-in).** With the YouTube Music sign-in from section 5, the app posts, replies, likes and deletes your own comments through InnerTube's comment actions, as other open-source clients do (for example YouTube.js). The "At 2:21" toggle puts "2:21 " at the start of the text, which YouTube links automatically.
+- The composer says in one line that the comment is posted **publicly on YouTube as your channel**.
+- The app allows one comment every 30 seconds, so it never looks like a bot to YouTube's spam filter. If YouTube holds a comment for review, the app says so instead of pretending it posted.
+- A remote config switch can turn posting off for everyone if YouTube changes the endpoint, while reading keeps working.
 
-- RLS is switched on for **every** table, deny-by-default. (Tables created with SQL start with RLS off; a CI check fails the build if any table lacks it.)
-- Anyone can read visible comments. People can read and delete only their own private rows (backups, blocks, notifications).
-- **Comments, likes and reports cannot be inserted directly** by the app; they only go in through the server functions below, so rate limits and filters can't be bypassed with the public key.
-- Like counts are kept by a database trigger, never written by the app.
-- The `service_role` key exists only in Edge Function secrets, never in the app or the repository.
+**Reporting and hiding.** Report uses YouTube's own report action when you're signed in, and otherwise opens the comment on YouTube. YouTube has no "block" for viewers, so **Hide this person** hides their comments on this phone only (kept in the hidden list and the backup file).
 
-**Server functions (Edge Functions)**
+**Nothing to show.** When the uploader turned comments off, for made-for-kids videos and for local files, the comments icon shows no number and the sheet says "Comments are off for this song". Offline, it says "Comments need a connection".
 
-- `post_comment`: length check, basic word filter, link blocking, rate limit (about 5 per minute and 100 per day per account). New accounts (under 24 hours) are limited to 10 comments a day.
-- `like_comment`, `report`: one per person per comment. A comment is hidden automatically after 3 reports from accounts older than 7 days, until reviewed, so a gang of fresh accounts can't silence people.
-- `delete_account`: removes profile, comments, likes and backups, then the sign-in. Also reachable from a web page.
+**Notifications.** Replies to your comments are announced by YouTube itself (the YouTube app and YouTube's notification bell). Frequency runs nothing in the background for comments and has no inbox. A "Replies" view that reads YouTube's own notifications for signed-in people is a phase 5 idea.
 
-**Profiles:** usernames are unique, checked against a reserved and offensive-word list. Avatars start as initials or a choice of preset colours; no photo uploads at launch, which avoids having to moderate images.
-
-**Moderation:** a simple admin page listing reported comments with Keep or Remove, plus suspending an account. Blocking someone hides their comments from you on the server side, not only in the app.
-
-**Notifications:** the app never runs in the background to check for replies. At launch, an in-app inbox refreshes only when you open the app. Later (phase 5), optional push, off by default, through **UnifiedPush** (open standard; uses a distributor app such as ntfy, or Google's push via a small bridge where available). Like Google's push, it keeps no extra connection of Frequency's own, so it adds no background work. Firebase Cloud Messaging is avoided because its library is not open source and would block IzzyOnDroid / F-Droid.
-
-**Cost:** the free tier (500 MB database, 50,000 monthly users) covers development. **Free projects are paused after 7 days without activity**, which would take comments offline, so the plan is to move to Pro (about $25 a month) at the first public release.
+**What this removes:** Supabase, the Frequency account, sign-up checks, a moderation page, server costs, and any personal data held by Frequency. The comment code sits behind one interface (`CommentSource`), so a second source could be added later (for example, Frequency's own comments on songs where YouTube has them off) without touching the screens. Supabase would still be the pick for that.
 
 ## 7. Distribution
 
-Google Play removes apps that stream or download from YouTube outside its official player, so publishing there is likely to fail. Recommended: GitHub Releases and IzzyOnDroid (an F-Droid repository), with an in-app "new version available" check against GitHub's releases API. Android itself refuses an update signed with a different key, so a tampered APK can't replace the app. Reporting, blocking and account deletion stay in either way. _Decision pending._
+Google Play removes apps that stream or download from YouTube outside its official player, so publishing there is likely to fail. Recommended: GitHub Releases and IzzyOnDroid (an F-Droid repository), with an in-app "new version available" check against GitHub's releases API. Android itself refuses an update signed with a different key, so a tampered APK can't replace the app. Comments use YouTube's own reporting either way. _Decision pending._
 
 **No proprietary libraries** (no Firebase, no Google Play Services sign-in, no closed analytics), so the app qualifies for IzzyOnDroid / F-Droid and runs on phones without Google services.
 
 **Moving from the old app:** the app id changes to `com.daveans.frequency`, so the new app installs alongside the old one rather than updating it. People move their library with the old app's backup file and the importer (phase 3).
 
-**Website:** the privacy policy, terms, account deletion page and remote config file are served from GitHub Pages on this repository.
+**Website:** the privacy policy, terms and remote config file are served from GitHub Pages on this repository. There is no account to delete, because Frequency has none.
 
 ## 7b. Remote config
 
@@ -160,16 +151,16 @@ A small JSON file (InnerTube client versions, feature switches, minimum supporte
 
 ## 9. Security and privacy
 
-- No secrets in the repository. The signing key lives only in CI secrets. The Supabase public key is safe to ship because the security rules protect the data.
-- The YouTube cookie is encrypted on the phone, and the sign-in web page's own cookies are cleared once it is captured. Frequency's server never sees YouTube credentials or listening activity unless you turn on backup.
-- **The backup file never contains the YouTube cookie or the Frequency sign-in.** It does contain history and playlists, so the export screen says so.
+- No secrets in the repository. The signing key lives only in CI secrets. The app ships no API keys of its own.
+- The YouTube cookie is encrypted on the phone, and the sign-in web page's own cookies are cleared once it is captured. Frequency has no server, so nobody but YouTube ever sees your sign-in or listening.
+- **The backup file never contains the YouTube cookie.** It does contain history and playlists, so the export screen says so.
 - Crash reports through ACRA (open source), opt-in, no personal data.
-- Privacy policy and terms published before comments launch. Because Frequency stores personal data (accounts, comments), check whether registration with Ghana's Data Protection Commission is required before the public release.
+- Privacy policy and terms published before the first public release. Frequency stores no personal data off the phone, which most likely means no registration with Ghana's Data Protection Commission is needed; this is checked again if a server is ever added.
 
 ## 9b. Android platform rules
 
 - Foreground services declare their types: `mediaPlayback` for the player and `dataSync` for downloads. Android 15 limits `dataSync` to 6 hours a day, so long download queues pause and resume through WorkManager.
-- Android 13+ needs the notification permission for download progress and reply notifications; it is asked for only when first needed. The media notification works without it.
+- Android 13+ needs the notification permission for download progress; it is asked for only when first needed. The media notification works without it.
 - Downloaded songs live in app storage and are lost if the app is uninstalled; the Downloads screen says this.
 
 ## 9c. Edge cases handled
@@ -177,14 +168,14 @@ A small JSON file (InnerTube client versions, feature switches, minimum supporte
 - **Expired or IP-bound stream links:** on a 403 during playback or a download, the link is fetched again once, then the song is skipped with a message.
 - **Song removed from YouTube:** downloaded copies keep playing; online playback shows "no longer available".
 - **YouTube Music sign-in expires:** the sync outbox keeps changes, retries with backoff, and a banner asks you to sign in again. Nothing is lost.
-- **Two devices change the same backup:** the server's clock sets `updated_at`, not the phone's, so a wrong phone clock can't win every conflict.
+- **Comments turned off or the comment format changes:** the sheet shows "Comments are off" or "Comments couldn't load" with Try again; playback is never affected.
 - **Downloads and cache:** a downloaded song always plays from its download, never re-streams; the playback cache never evicts downloads.
 - **Content language and country** come from the phone's settings from phase 1, before the setting exists.
 
 ## 9d. Testing and early warning
 
 - Parsers for YouTube Music responses are tested against saved sample responses, so changes are caught in CI.
-- A daily scheduled CI job ("canary") checks that search and stream resolution still work, and opens an issue when they break, often before users notice.
+- A daily scheduled CI job ("canary") checks that search, stream resolution and comment loading still work, and opens an issue when they break, often before users notice.
 - Accessibility checks: TalkBack labels on every icon, and layouts tested at 200% font size (the heavy titles must wrap, not clip).
 
 ## 9e. If YouTube blocks or breaks playback
@@ -198,7 +189,7 @@ This happens to every unofficial YouTube Music app a few times a year, usually f
 5. **Telling people:** the remote config can show a banner explaining what's happening.
 6. **Worst case, a long block:** there is no second music source (JioSaavn was dropped for licence reasons), so online playback would stop until a fix exists. Adding another source later would need a source whose terms and licence allow it.
 
-**Risk to people's Google accounts:** when someone signs in to YouTube Music inside the app, YouTube could in rare cases flag that account for unusual activity. Sign-in stays optional, the app works fully without it, and the sign-in screen says this in one sentence.
+**Risk to people's Google accounts:** when someone signs in to YouTube Music inside the app, YouTube could in rare cases flag that account for unusual activity, and posting comments from an unofficial app adds a little to that. Sign-in stays optional, the app works fully without it (comments included, read-only), posting is rate-limited, and the sign-in screen says this in one sentence.
 
 ## 9f. Biggest risks
 
@@ -206,8 +197,8 @@ This happens to every unofficial YouTube Music app a few times a year, usually f
 |---|---|---|
 | YouTube blocks or changes stream access (bot checks, "proof of origin" tokens) | High, recurring | Multiple client profiles, NewPipe Extractor fallback, remote config, daily canary, fast releases |
 | YouTube takes legal action against the app or the repository (takedown notice) | Low to medium | Unofficial, non-commercial, no YouTube logos or branding, clear "not affiliated" notice; keep a backup of the repository |
-| Comment spam or abuse | Medium once public | Server-side rate limits, CAPTCHA at sign-up, account-age rules, report auto-hide, blocking, moderation page |
-| Supabase costs or limits | Low | Small rows, paged reads, no live connections; Pro plan covers well beyond the start |
+| YouTube changes the comment format or blocks posting from the app | Medium | Three token paths and two parsers (as in the old app), saved-response tests, the daily canary, a remote switch that turns posting off while reading keeps working |
+| Spam or abuse in comments | Low for Frequency | YouTube's own moderation applies; Report goes to YouTube; Hide this person on the phone |
 | Licence breach from copied code | Low if checked | Only GPL-3.0-compatible code reused; NOTICE file with original authors; never copy JioSaavn, Musixmatch or Kizzy code |
 
 ## 10. When each piece gets built
@@ -216,8 +207,8 @@ This happens to every unofficial YouTube Music app a few times a year, usually f
 |---|---|
 | 0 · Foundation | Modules, Room and DataStore setup, remote config file, CI and signing, LICENSE and NOTICE (credits to the original GPL authors) |
 | 1 · Play music | InnerTube search and stream links, NewPipe fallback, player service, cache, queue saving, saved-response tests, daily canary |
-| 2 · Browse and library | Home feed, album / artist / playlist pages, likes, playlists, history, autoplay |
+| 2 · Browse and library | Home feed, album / artist / playlist pages, likes, playlists, history, autoplay, **reading YouTube comments** (sorts, replies, seek-bar dots) |
 | 3 · Offline and lyrics | Downloads, storage limit, LRCLIB lyrics, volume normalize, crossfade, sleep timer, backup file and old-app import |
-| 4 · Comments and accounts | Supabase project, RLS and its CI check, sign-in with CAPTCHA, comment functions, moderation page, account deletion (app and web), privacy policy and terms, YouTube Music sync, Frequency backup |
-| 4b · Release | Supabase Pro, GitHub Pages site, first release on GitHub Releases |
-| 5 · Extras | Android Auto, UnifiedPush notifications, Last.fm, widget |
+| 4 · Sign-in, sync and posting | YouTube Music sign-in and two-way sync, posting / replying / liking comments, hide people, automatic backup to a folder |
+| 4b · Release | GitHub Pages site (privacy policy, terms, remote config), first release on GitHub Releases |
+| 5 · Extras | Android Auto, a Replies view from YouTube's notifications, Last.fm, widget |

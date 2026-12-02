@@ -75,23 +75,22 @@ Greeting and "For you" title, mood chips (All, Relax, Energize, Focus, Workout),
 Song header, then three quick actions (Add to playlist, Download, Share), then Start radio, Go to album, Go to artist, Sleep timer, Equalizer, Song details (quality and source), Not interested.
 
 ### Comments
-A sheet over the player: count, sort by Top / Newest / By time, each comment with avatar, name, the moment it is pinned to, age, text, Reply and like. The composer has an "At 2:21" toggle (on by default) to pin the comment to the current moment. Long-press a comment (or its three dots) for Report, Block this person, Copy text, and Delete on your own. People who aren't signed in can read; tapping the composer asks them to sign in.
+A sheet over the player showing the song's **YouTube comments**: count, sort by Top / Newest / By time, and a small "Comments from: Song · Music video" switch when the song has a linked music video (it changes only the comments shown; the app plays audio only and has no video player). Each comment shows avatar, name, the moment it mentions (if any, tap to jump), age, text, Reply and like. The composer has an "At 2:21" toggle (on by default) that starts the comment with the current time, and a one-line note "Posts publicly on YouTube as @handle". Long-press a comment (or its three dots) for Report to YouTube, Hide this person (on this phone), Copy text, and Delete on your own. Anyone can read without signing in; tapping the composer offers "Sign in to YouTube Music to comment".
 
 ### Library
 Title with New playlist and account photo, filter chips (Playlists, Albums, Artists), Liked songs and Downloaded tiles, then recent items with a downloaded marker and a three-dot menu.
 
 ### Account menu (from your photo)
-Profile header (name, @handle, opens your profile and your comments), Notifications with an unread count, Listening history, Downloads, an Appearance switch (System / Light / Dark), Settings, Help and feedback, Sign out.
+Header with your YouTube name and @handle (or "Sign in to YouTube Music" when signed out), Listening history, Downloads, an Appearance switch (System / Light / Dark), Settings, Help and feedback, Sign out. There is no Frequency profile or inbox: comments and their replies live on YouTube.
 
 ### Settings
 Search settings, then groups that each open their own page:
-- **Accounts:** Frequency account (edit profile, sign out, delete account), YouTube Music (connect, sync now, disconnect)
+- **Accounts:** YouTube Music (sign in, sync now, sign out). There is no Frequency account
 - **Appearance:** Theme, tint the player from the cover, language and content country
 - **Listening:** Playback and audio, Lyrics, Downloads and storage
-- **Comments and privacy:** comment dots on the seek bar, blocked people, listening history
-- **Notifications:** replies and likes
+- **Comments and privacy:** comment dots on the seek bar, hidden people, listening history
 - **Connected apps:** Android Auto, Last.fm
-- **Backup:** backup and restore, import from the old Frequency
+- **Backup:** back up to a file now, automatic weekly backup to a folder you pick (Google Drive and similar apps work), restore, import from the old Frequency
 - **About:** version, source code, open-source licences, terms, privacy policy
 
 ### Settings › Playback and audio
@@ -137,8 +136,9 @@ These rules apply to every screen, in light and dark.
 | Error | What went wrong in plain words and a Try again button |
 | Song unavailable | "This song isn't available" and the player moves to the next song |
 | Playback blocked by YouTube | A banner explaining playback is temporarily down and a fix is coming (text comes from the remote config), with downloads still playable |
-| Signed out | The avatar shows a generic person icon; the account menu shows "Sign in" at the top; the greeting on Home has no name; tapping the comment box asks to sign in |
+| Signed out of YouTube Music | The avatar shows a generic person icon; the account menu shows "Sign in to YouTube Music" at the top; the greeting on Home has no name; comments can be read, and tapping the comment box asks to sign in |
 | No comments yet | The comments icon shows no number; the sheet says "Be the first to comment at 2:21" |
+| Comments turned off | The comments icon is dimmed with no number; the sheet says "Comments are off for this song" |
 | YouTube Music session expired | A banner "Sign in to YouTube Music again to keep syncing", with nothing lost meanwhile |
 
 ## Still to design
