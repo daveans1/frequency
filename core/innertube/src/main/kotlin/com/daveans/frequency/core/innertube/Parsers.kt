@@ -252,7 +252,13 @@ internal object Parsers {
         }
         val continuation = panel.at("continuations", 0, "nextRadioContinuationData", "continuation").str
             ?: panel.at("continuations", 0, "nextContinuationData", "continuation").str
-        return NextPage(songs, continuation)
+        val lyricsBrowseId = root.at(
+            "contents", "singleColumnMusicWatchNextResultsRenderer", "tabbedRenderer",
+            "watchNextTabbedResultsRenderer", "tabs",
+        ).objects
+            .mapNotNull { it.at("tabRenderer", "endpoint", "browseEndpoint", "browseId").str }
+            .firstOrNull { it.startsWith("MPLY") }
+        return NextPage(songs, continuation, lyricsBrowseId)
     }
 
     private fun queueRow(row: JsonObject): Song? {

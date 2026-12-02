@@ -64,6 +64,12 @@ class YouTubeMusic(val innerTube: InnerTube) {
         return page
     }
 
+    /** YouTube Music's own lyrics for [videoId] (plain text), or null when it has none. */
+    suspend fun lyrics(videoId: String): Lyrics? {
+        val browseId = next(videoId).lyricsBrowseId ?: return null
+        return LyricsParsers.youTube(browse(browseId))
+    }
+
     /** A radio of songs like [videoId], starting with it. Used for Start radio and autoplay. */
     suspend fun radio(videoId: String): NextPage = next(videoId, playlistId = "RDAMVM$videoId")
 
