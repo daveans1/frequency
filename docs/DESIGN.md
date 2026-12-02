@@ -73,6 +73,50 @@ Search settings, then groups that each open their own page:
 ### Settings › Playback and audio
 Streaming quality on Wi-Fi and on mobile data (Auto / Normal / High, with data use per hour), normalize volume, skip silence, crossfade (slider, off to 12 s), gapless playback, autoplay similar songs, equalizer (opens the phone's), resume when headphones connect.
 
+## Design rules (from the design review)
+
+These rules apply to every screen, in light and dark.
+
+**Layout and reach**
+- Every scrolling list gets bottom padding equal to the dock's height, so the last row is never hidden behind it.
+- The mini player only appears once something has played. Swiping it down stops playback and clears it.
+- Phone-first. On tablets, foldables and landscape, content is centred with a maximum width, and the player switches to a two-column layout (cover left, controls right).
+- Right-to-left languages mirror the layout. Playback icons (play, next, previous) do not flip.
+
+**Touch and gestures**
+- Every control has a touch area of at least 48 × 48 dp, even when it looks smaller: the seek thumb, the comment dots area, chips and small icons.
+- The comment dots above the seek bar are for looking only. Tapping near them seeks as usual, so a tiny dot can never be hit by mistake.
+- Swiping the cover skips only after a clear horizontal drag (about a third of its width), so a vertical swipe to close the player or the system back gesture never skips a song by accident. Previous and next buttons stay visible.
+- Back (including Android 14's predictive back) closes sheets first, then the player, then goes back a screen.
+- Removing something (from the queue, a playlist, likes, history) shows an Undo snackbar for 5 seconds instead of asking "Are you sure?". Only actions that can't be undone ask for confirmation: Clear all history, Delete downloads, Delete account.
+- A light haptic tick on like, on a long press, and when a swipe-to-skip commits.
+
+**Icons without labels**
+- The active tab is shown by a filled icon **and** a small dot under it, never by colour alone, so it works for colour-blind users and in grayscale.
+- Every icon-only button has a screen-reader name and shows a tooltip on long press.
+- At very large text sizes (above 150%), the bottom tabs and the player's tool row show their labels under the icons, because icons alone get harder to scan.
+
+**Text and colour**
+- Body text contrast at least 4.5:1; large titles at least 3:1. The player's cover tint is clamped (very light in light mode, very dark in dark mode) so text on it always passes, whatever the cover.
+- Song titles wrap to two lines and then end with "…". No scrolling marquee text; it is hard to read and distracting.
+- Layouts are checked at 200% text size: titles wrap, rows grow taller, nothing clips.
+- "Reduce motion" in Android's settings turns off the card-stack animation and the cover tint fade.
+- When a cover is missing or still loading, a neutral grey tile with a music note is shown, never an empty hole.
+
+**States every screen needs**
+
+| State | What the person sees |
+|---|---|
+| Loading | Grey placeholder shapes in the layout of the real content (no spinners in the middle of the screen) |
+| Empty | A one-line explanation and one action, e.g. Library: "Songs you like show up here" with a "Find music" button |
+| Offline | A slim banner "You're offline. Showing downloads." Home shows downloaded music; online-only actions are disabled, not hidden |
+| Error | What went wrong in plain words and a Try again button |
+| Song unavailable | "This song isn't available" and the player moves to the next song |
+| Playback blocked by YouTube | A banner explaining playback is temporarily down and a fix is coming (text comes from the remote config), with downloads still playable |
+| Signed out | The avatar shows a generic person icon; the account menu shows "Sign in" at the top; the greeting on Home has no name; tapping the comment box asks to sign in |
+| No comments yet | The comments icon shows no number; the sheet says "Be the first to comment at 2:21" |
+| YouTube Music session expired | A banner "Sign in to YouTube Music again to keep syncing", with nothing lost meanwhile |
+
 ## Still to design
 
 - Album, Artist and Playlist pages, Up next, Lyrics, Your profile, Notifications inbox, sign-in.

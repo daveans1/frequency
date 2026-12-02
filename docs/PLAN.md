@@ -92,4 +92,5 @@ A review of the plan on 2 December 2026 closed these gaps (details in [ARCHITECT
 - Screens still to design: see the list at the end of [DESIGN.md](DESIGN.md).
 - Whether to use Supabase Pro (about $25 a month) from the first public release, as recommended.
 - Check whether Ghana's Data Protection Act requires registering with the Data Protection Commission before comments go live.
-- The name "Frequency" may be used by other apps; worth a quick search before the first release.
+- **The name.** Checked on 2 December 2026: no YouTube Music client uses "Frequency", but an iOS app "Frequency – Streaming Radio" exists, many Android "Frequency Sound Generator" apps exist, and "Frequency" trademarks are registered in the US by other companies. A free, non-commercial open-source app is a low risk, but the name is generic and hard to find in search. Options: keep "Frequency", use a more distinctive store name such as "Frequency Music", or pick a new name.
+- **Backend provider.** Supabase is the recommendation (SQL database, sign-in, security rules, open source, can be self-hosted, no closed-source library in the app). Alternatives: PocketBase on a small server you run yourself (about $5 a month, more upkeep) or Firebase (closed-source library, blocks IzzyOnDroid / F-Droid).

@@ -169,7 +169,20 @@ A small JSON file (InnerTube client versions, feature switches, minimum supporte
 - A daily scheduled CI job ("canary") checks that search and stream resolution still work, and opens an issue when they break, often before users notice.
 - Accessibility checks: TalkBack labels on every icon, and layouts tested at 200% font size (the heavy titles must wrap, not clip).
 
-## 9e. Biggest risks
+## 9e. If YouTube blocks or breaks playback
+
+This happens to every unofficial YouTube Music app a few times a year, usually for days, not months.
+
+1. **What people notice:** songs won't start, or stop after a moment. Browsing and search often still work. **Downloaded songs keep playing**, because they are already on the phone.
+2. **Automatic fallback:** the app tries the next client profile, then NewPipe Extractor, before showing an error.
+3. **Remote fix:** if YouTube only changed a version number or a client detail, the remote config file is updated and every app picks it up within a day, without an update.
+4. **App update:** if the change is deeper, a fixed version is released on GitHub and IzzyOnDroid. The daily canary check usually finds the problem before users do.
+5. **Telling people:** the remote config can show a banner explaining what's happening.
+6. **Worst case, a long block:** there is no second music source (JioSaavn was dropped for licence reasons), so online playback would stop until a fix exists. Adding another source later would need a source whose terms and licence allow it.
+
+**Risk to people's Google accounts:** when someone signs in to YouTube Music inside the app, YouTube could in rare cases flag that account for unusual activity. Sign-in stays optional, the app works fully without it, and the sign-in screen says this in one sentence.
+
+## 9f. Biggest risks
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
