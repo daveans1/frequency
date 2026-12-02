@@ -1,5 +1,14 @@
 package com.daveans.frequency.feature.browse
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -128,18 +137,42 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
                     }
                 }
                 page.description?.takeIf { it.isNotBlank() }?.let { about ->
-                    item(key = "about") {
-                        Text(
-                            about,
-                            style = FrequencyTheme.type.body,
-                            color = FrequencyTheme.colors.textSecondary,
-                            maxLines = 6,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 20.dp),
-                        )
-                    }
+                    item(key = "about") { AboutText(about, Modifier.padding(top = 20.dp)) }
                 }
             }
+        }
+    }
+}
+
+/** The artist's About: six lines, then "Read more" opens the rest (tap again to fold it). */
+@Composable
+private fun AboutText(text: String, modifier: Modifier = Modifier) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var overflows by remember { mutableStateOf(false) }
+    val colors = FrequencyTheme.colors
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clickable(enabled = overflows || expanded, role = Role.Button) { expanded = !expanded }
+            .animateContentSize(),
+    ) {
+        Text(stringResource(R.string.artist_about), style = FrequencyTheme.type.title, color = colors.text)
+        Text(
+            text,
+            style = FrequencyTheme.type.body,
+            color = colors.textSecondary,
+            maxLines = if (expanded) Int.MAX_VALUE else 6,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (overflows || expanded) {
+            Text(
+                stringResource(if (expanded) R.string.artist_about_less else R.string.artist_about_more),
+                style = FrequencyTheme.type.label,
+                color = colors.text,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
         }
     }
 }
