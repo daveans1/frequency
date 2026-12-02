@@ -8,6 +8,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
@@ -31,6 +32,12 @@ data class PlaybackState(
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val error: PlaybackError? = null,
+    /** When the sleep timer pauses (wall-clock ms), or null. */
+    val sleepAtMs: Long? = null,
+    /** The sleep timer pauses at the end of this song. */
+    val sleepEndOfSong: Boolean = false,
+    /** The player's audio session, for the phone's equalizer. 0 when unknown. */
+    val audioSessionId: Int = 0,
 ) {
     val hasNext get() = currentIndex in 0 until queue.lastIndex || repeatMode != Player.REPEAT_MODE_OFF
 }
@@ -182,6 +189,14 @@ class PlayerConnection(private val context: Context) {
         c.clearMediaItems()
     }
 
+    /** Sleep timer: [minutes] > 0, [SLEEP_END_OF_SONG], or 0 to turn it off. */
+    fun setSleepTimer(minutes: Int) = withController { c ->
+        c.sendCustomCommand(
+            SessionCommand(PlaybackService.COMMAND_SLEEP, android.os.Bundle.EMPTY),
+            android.os.Bundle().apply { putInt(PlaybackService.ARG_MINUTES, minutes) },
+        )
+    }
+
     /** Try again after an error, optionally skipping the song. */
     fun retry() = withController { c -> c.prepare(); c.play() }
 
@@ -205,6 +220,9 @@ class PlayerConnection(private val context: Context) {
                 shuffle = c.shuffleModeEnabled,
                 repeatMode = c.repeatMode,
                 error = describe(c),
+                sleepAtMs = c.sessionExtras.getLong(PlaybackService.EXTRA_SLEEP_AT).takeIf { it > 0 },
+                sleepEndOfSong = c.sessionExtras.getBoolean(PlaybackService.EXTRA_SLEEP_END_OF_SONG),
+                audioSessionId = c.sessionExtras.getInt(PlaybackService.EXTRA_AUDIO_SESSION),
             )
         }
     }
@@ -213,6 +231,10 @@ class PlayerConnection(private val context: Context) {
         if (timeline.isEmpty) return emptyList()
         val window = Timeline.Window()
         return (0 until timeline.windowCount).map { i -> timeline.getWindow(i, window).mediaItem.toSong() }
+    }
+
+    companion object {
+        const val SLEEP_END_OF_SONG = PlaybackService.SLEEP_END_OF_SONG
     }
 
     private fun describe(c: MediaController): PlaybackError? {
