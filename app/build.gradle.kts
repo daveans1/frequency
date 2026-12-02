@@ -92,6 +92,7 @@ dependencies {
     implementation(project(":feature:library"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:player"))
+    implementation(project(":feature:browse"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)

@@ -17,6 +17,10 @@ import com.daveans.frequency.core.database.SearchHistoryRepository
 import com.daveans.frequency.core.datastore.RemoteConfigRepository
 import com.daveans.frequency.core.datastore.SettingsRepository
 import com.daveans.frequency.core.innertube.AudioQuality
+import com.daveans.frequency.core.innertube.CommentSource
+import com.daveans.frequency.core.innertube.YouTubeCommentSource
+import com.daveans.frequency.core.model.Song
+import kotlinx.coroutines.flow.map
 import com.daveans.frequency.core.innertube.InnerTube
 import com.daveans.frequency.core.innertube.NewPipeFallback
 import com.daveans.frequency.core.innertube.StreamResolver
@@ -104,6 +108,20 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     }
 
     val playerConnection: PlayerConnection by lazy { PlayerConnection(application) }
+
+    val commentSource: CommentSource by lazy { YouTubeCommentSource(youTubeMusic) }
+
+    override val autoplayEnabled: Boolean get() = settings.value.autoplay
+
+    override fun onSongPlayed(song: Song) {
+        if (settings.value.historyPaused) return
+        appScope.launch { libraryRepository.recordPlay(song) }
+    }
+
+    /** History pause as a flow for the history page. */
+    val historyPaused: StateFlow<Boolean> by lazy {
+        settings.map { it.historyPaused }.stateIn(appScope, SharingStarted.Eagerly, false)
+    }
 
     /** High on Wi-Fi and other unmetered networks, Normal on mobile data (setting in phase 3). */
     override fun currentQuality(): AudioQuality {

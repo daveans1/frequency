@@ -31,6 +31,14 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
         viewModelScope.launch { repository.setHideVideoOnlyResults(hide) }
     }
 
+    fun setAutoplay(enabled: Boolean) {
+        viewModelScope.launch { repository.setAutoplay(enabled) }
+    }
+
+    fun setHistoryPaused(paused: Boolean) {
+        viewModelScope.launch { repository.setHistoryPaused(paused) }
+    }
+
     fun setCommentDots(enabled: Boolean) {
         viewModelScope.launch { repository.setCommentDotsOnSeekBar(enabled) }
     }

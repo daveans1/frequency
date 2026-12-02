@@ -14,4 +14,18 @@
     <string name="library_empty_title">Songs you like show up here</string>
     <string name="library_find_music">Find music</string>
     <string name="account_menu">Account menu</string>
+    <string name="library_downloads_soon">Downloads arrive in a later update</string>
+    <string name="library_playlist_name">Playlist name</string>
+    <string name="library_create">Create</string>
+    <string name="library_cancel">Cancel</string>
+    <string name="library_rename">Rename</string>
+    <string name="library_save">Save</string>
+    <string name="library_delete">Delete</string>
+    <string name="library_delete_title">Delete \"%1$s\"?</string>
+    <string name="library_delete_body">This playlist is removed from this phone. Its songs stay in your library.</string>
+    <string name="library_remove">Remove from library</string>
+    <string name="library_removed">Removed from library</string>
+    <string name="library_options_for">Options for %1$s</string>
+    <string name="library_your_playlist">Your playlist</string>
+    <string name="library_nothing_here">Nothing saved here yet</string>
 </resources>

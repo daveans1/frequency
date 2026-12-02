@@ -1,6 +1,7 @@
 package com.daveans.frequency.feature.library
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,15 +17,22 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,19 +46,36 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.daveans.frequency.core.database.LibraryRepository
+import com.daveans.frequency.core.database.LocalPlaylist
+import com.daveans.frequency.core.database.SavedPlaylist
 import com.daveans.frequency.core.design.component.AccountAvatarButton
 import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.PrimaryButton
+import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.TabHeader
+import com.daveans.frequency.core.design.music.BrowseItemRow
+import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.theme.FrequencyDimens
-import com.daveans.frequency.core.design.theme.LocalDockClearance
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.design.theme.LocalDockClearance
+import com.daveans.frequency.core.model.Album
+import com.daveans.frequency.core.model.AlbumItem
+import com.daveans.frequency.core.model.Artist
+import com.daveans.frequency.core.model.ArtistItem
+import com.daveans.frequency.core.model.BrowseItem
+import com.daveans.frequency.core.model.Playlist
+import com.daveans.frequency.core.model.PlaylistItem
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
 data object LibraryRoute
+
+/** The id that opens Liked songs on the playlist page. */
+const val LIKED_PLAYLIST_ID = "liked"
 
 fun NavGraphBuilder.libraryScreen(
     library: LibraryRepository,
@@ -58,29 +83,53 @@ fun NavGraphBuilder.libraryScreen(
     onFindMusic: () -> Unit,
 ) {
     composable<LibraryRoute> {
-        val likedCount by library.likedCount().collectAsStateWithLifecycle(initialValue = 0)
-        LibraryScreen(
-            likedCount = likedCount,
-            onOpenAccount = onOpenAccount,
-            onFindMusic = onFindMusic,
-        )
+        LibraryScreen(library = library, onOpenAccount = onOpenAccount, onFindMusic = onFindMusic)
     }
+}
+
+private enum class LibraryFilter { Playlists, Albums, Artists }
+
+/** One row of the library list, whatever its kind. */
+private sealed interface Entry {
+    val key: String
+    data class Local(val playlist: LocalPlaylist) : Entry { override val key get() = "local-${playlist.id}" }
+    data class SavedList(val saved: SavedPlaylist) : Entry { override val key get() = "pl-${saved.playlist.id}" }
+    data class SavedAlbum(val album: Album) : Entry { override val key get() = "al-${album.id}" }
+    data class SavedArtist(val artist: Artist) : Entry { override val key get() = "ar-${artist.id}" }
 }
 
 @Composable
 fun LibraryScreen(
-    likedCount: Int,
+    library: LibraryRepository,
     onOpenAccount: () -> Unit,
     onFindMusic: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val likedCount by library.likedCount().collectAsStateWithLifecycle(initialValue = 0)
+    val localPlaylists by library.playlists().collectAsStateWithLifecycle(initialValue = emptyList())
+    val savedPlaylists by library.savedPlaylists().collectAsStateWithLifecycle(initialValue = emptyList())
+    val albums by library.savedAlbums().collectAsStateWithLifecycle(initialValue = emptyList())
+    val artists by library.savedArtists().collectAsStateWithLifecycle(initialValue = emptyList())
+    val actions = LocalMusicActions.current
+    val scope = rememberCoroutineScope()
     val pad = FrequencyDimens.ScreenPadding
-    val filters = listOf(
-        stringResource(R.string.library_filter_playlists),
-        stringResource(R.string.library_filter_albums),
-        stringResource(R.string.library_filter_artists),
-    )
-    var selectedFilter by rememberSaveable { mutableIntStateOf(-1) }
+    var filter by rememberSaveable { mutableStateOf<LibraryFilter?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<LocalPlaylist?>(null) }
+    var deleting by remember { mutableStateOf<LocalPlaylist?>(null) }
+    val removedLabel = stringResource(R.string.library_removed)
+    val downloadsSoon = stringResource(R.string.library_downloads_soon)
+    val yourPlaylist = stringResource(R.string.library_your_playlist)
+
+    val entries = buildList {
+        if (filter == null || filter == LibraryFilter.Playlists) {
+            localPlaylists.forEach { add(Entry.Local(it)) }
+            savedPlaylists.forEach { add(Entry.SavedList(it)) }
+        }
+        if (filter == null || filter == LibraryFilter.Albums) albums.forEach { add(Entry.SavedAlbum(it)) }
+        if (filter == null || filter == LibraryFilter.Artists) artists.forEach { add(Entry.SavedArtist(it)) }
+    }
+    val libraryEmpty = likedCount == 0 && localPlaylists.isEmpty() && savedPlaylists.isEmpty() && albums.isEmpty() && artists.isEmpty()
 
     LazyColumn(
         modifier = modifier
@@ -88,36 +137,40 @@ fun LibraryScreen(
             .windowInsetsPadding(WindowInsets.statusBars),
         contentPadding = PaddingValues(bottom = LocalDockClearance.current + 24.dp),
     ) {
-        item {
+        item(key = "header") {
             TabHeader(
                 title = stringResource(R.string.library_title),
                 modifier = Modifier.padding(start = pad, end = 8.dp, top = 8.dp),
             ) {
-                // Creating playlists arrives in phase 2.
                 FrequencyIconButton(
                     icon = Icons.Rounded.Add,
                     contentDescription = stringResource(R.string.library_new_playlist),
-                    onClick = {},
-                    enabled = false,
+                    onClick = { creating = true },
                 )
                 AccountAvatarButton(stringResource(R.string.account_menu), onOpenAccount)
             }
         }
-        item {
+        item(key = "filters") {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = pad),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(filters.size) { index ->
+                items(LibraryFilter.entries) { option ->
                     FrequencyChip(
-                        label = filters[index],
-                        selected = index == selectedFilter,
-                        onClick = { selectedFilter = if (selectedFilter == index) -1 else index },
+                        label = stringResource(
+                            when (option) {
+                                LibraryFilter.Playlists -> R.string.library_filter_playlists
+                                LibraryFilter.Albums -> R.string.library_filter_albums
+                                LibraryFilter.Artists -> R.string.library_filter_artists
+                            },
+                        ),
+                        selected = filter == option,
+                        onClick = { filter = if (filter == option) null else option },
                     )
                 }
             }
         }
-        item {
+        item(key = "tiles") {
             Row(
                 modifier = Modifier.padding(horizontal = pad, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -126,18 +179,20 @@ fun LibraryScreen(
                     title = stringResource(R.string.library_liked_songs),
                     subtitle = pluralStringResource(R.plurals.library_song_count, likedCount, likedCount),
                     icon = Icons.Rounded.Favorite,
+                    onClick = { actions.openPlaylist(LIKED_PLAYLIST_ID) },
                     modifier = Modifier.weight(1f),
                 )
                 CollectionTile(
                     title = stringResource(R.string.library_downloaded),
                     subtitle = pluralStringResource(R.plurals.library_song_count, 0, 0),
                     icon = Icons.Rounded.DownloadDone,
+                    onClick = { actions.showMessage(downloadsSoon) },
                     modifier = Modifier.weight(1f),
                 )
             }
         }
-        if (likedCount == 0) {
-            item {
+        if (libraryEmpty) {
+            item(key = "empty") {
                 EmptyState(
                     message = stringResource(R.string.library_empty_title),
                     actionLabel = stringResource(R.string.library_find_music),
@@ -145,8 +200,149 @@ fun LibraryScreen(
                     modifier = Modifier.padding(horizontal = pad, vertical = 8.dp),
                 )
             }
+        } else if (entries.isEmpty()) {
+            item(key = "nothing") {
+                Text(
+                    stringResource(R.string.library_nothing_here),
+                    style = FrequencyTheme.type.body,
+                    color = FrequencyTheme.colors.textSecondary,
+                    modifier = Modifier.padding(horizontal = pad, vertical = 16.dp),
+                )
+            }
+        }
+        items(entries, key = { it.key }) { entry ->
+            val item: BrowseItem = when (entry) {
+                is Entry.Local -> PlaylistItem(
+                    Playlist(entry.playlist.id, entry.playlist.title, entry.playlist.songCount, entry.playlist.thumbnailUrl, isLocal = true),
+                    author = yourPlaylist,
+                )
+                is Entry.SavedList -> PlaylistItem(entry.saved.playlist, entry.saved.author)
+                is Entry.SavedAlbum -> AlbumItem(entry.album)
+                is Entry.SavedArtist -> ArtistItem(entry.artist)
+            }
+            var menu by remember { mutableStateOf(false) }
+            Box(Modifier.padding(horizontal = pad)) {
+                BrowseItemRow(
+                    item = item,
+                    onClick = {
+                        when (entry) {
+                            is Entry.Local -> actions.openPlaylist(entry.playlist.id)
+                            is Entry.SavedList -> actions.openPlaylist(entry.saved.playlist.id)
+                            is Entry.SavedAlbum -> actions.openAlbum(entry.album.id)
+                            is Entry.SavedArtist -> actions.openArtist(entry.artist.id)
+                        }
+                    },
+                    onMore = { menu = true },
+                    subtitle = if (entry is Entry.Local) {
+                        "$yourPlaylist • " + pluralStringResource(R.plurals.library_song_count, entry.playlist.songCount, entry.playlist.songCount)
+                    } else {
+                        com.daveans.frequency.core.design.music.itemSubtitle(item)
+                    },
+                )
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (entry is Entry.Local) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.library_rename)) }, onClick = { menu = false; renaming = entry.playlist })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.library_delete)) }, onClick = { menu = false; deleting = entry.playlist })
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.library_remove)) },
+                                onClick = {
+                                    menu = false
+                                    scope.launch {
+                                        when (entry) {
+                                            is Entry.SavedList -> {
+                                                library.setPlaylistSaved(entry.saved.playlist, entry.saved.author, false)
+                                                actions.showMessage(removedLabel) {
+                                                    scope.launch { library.setPlaylistSaved(entry.saved.playlist, entry.saved.author, true) }
+                                                }
+                                            }
+                                            is Entry.SavedAlbum -> {
+                                                library.setAlbumSaved(entry.album, false)
+                                                actions.showMessage(removedLabel) { scope.launch { library.setAlbumSaved(entry.album, true) } }
+                                            }
+                                            is Entry.SavedArtist -> {
+                                                library.setArtistSaved(entry.artist, false)
+                                                actions.showMessage(removedLabel) { scope.launch { library.setArtistSaved(entry.artist, true) } }
+                                            }
+                                            is Entry.Local -> Unit
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
+
+    if (creating) {
+        NameDialog(
+            title = stringResource(R.string.library_new_playlist),
+            initial = "",
+            confirmLabel = stringResource(R.string.library_create),
+            onDismiss = { creating = false },
+            onConfirm = { name ->
+                creating = false
+                scope.launch { actions.openPlaylist(library.createPlaylist(name)) }
+            },
+        )
+    }
+    renaming?.let { playlist ->
+        NameDialog(
+            title = stringResource(R.string.library_rename),
+            initial = playlist.title,
+            confirmLabel = stringResource(R.string.library_save),
+            onDismiss = { renaming = null },
+            onConfirm = { name ->
+                renaming = null
+                scope.launch { library.renamePlaylist(playlist.id, name) }
+            },
+        )
+    }
+    deleting?.let { playlist ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.library_delete_title, playlist.title)) },
+            text = { Text(stringResource(R.string.library_delete_body)) },
+            confirmButton = {
+                PrimaryButton(stringResource(R.string.library_delete), {
+                    deleting = null
+                    scope.launch { library.deletePlaylist(playlist.id) }
+                })
+            },
+            dismissButton = { QuietButton(stringResource(R.string.library_cancel), { deleting = null }) },
+            containerColor = FrequencyTheme.colors.background,
+        )
+    }
+}
+
+/** Asks for a playlist name. Used for New playlist and Rename. */
+@Composable
+fun NameDialog(
+    title: String,
+    initial: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.library_playlist_name)) },
+            )
+        },
+        confirmButton = { PrimaryButton(confirmLabel, { onConfirm(name.trim()) }, enabled = name.isNotBlank()) },
+        dismissButton = { QuietButton(stringResource(R.string.library_cancel), onDismiss) },
+        containerColor = FrequencyTheme.colors.background,
+    )
 }
 
 @Composable
@@ -154,12 +350,14 @@ private fun CollectionTile(
     title: String,
     subtitle: String,
     icon: ImageVector,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
             .clip(FrequencyShapes.Card)
             .background(FrequencyTheme.colors.surface)
+            .clickable(onClick = onClick)
             .padding(16.dp),
     ) {
         Box(

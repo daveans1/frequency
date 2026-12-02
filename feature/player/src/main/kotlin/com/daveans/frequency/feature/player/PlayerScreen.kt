@@ -8,7 +8,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.style.TextAlign
+import com.daveans.frequency.core.design.music.LocalMusicActions
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -99,8 +105,11 @@ import kotlin.math.roundToInt
 fun PlayerOverlay(
     viewModel: PlayerViewModel,
     sheet: PlayerSheetState,
+    comments: CommentsViewModel,
     tintFromCover: Boolean,
+    showCommentDots: Boolean,
     onOpenUpNext: () -> Unit,
+    onOpenComments: () -> Unit,
     onTryAnotherMethod: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -127,10 +136,13 @@ fun PlayerOverlay(
         ) {
             PlayerContent(
                 viewModel = viewModel,
+                comments = comments,
                 state = state,
                 song = song,
+                showCommentDots = showCommentDots,
                 onCollapse = sheet::collapse,
                 onOpenUpNext = onOpenUpNext,
+                onOpenComments = onOpenComments,
                 onTryAnotherMethod = onTryAnotherMethod,
             )
         }
@@ -140,14 +152,22 @@ fun PlayerOverlay(
 @Composable
 private fun PlayerContent(
     viewModel: PlayerViewModel,
+    comments: CommentsViewModel,
     state: PlaybackState,
     song: Song,
+    showCommentDots: Boolean,
     onCollapse: () -> Unit,
     onOpenUpNext: () -> Unit,
+    onOpenComments: () -> Unit,
     onTryAnotherMethod: () -> Unit,
 ) {
     val colors = FrequencyTheme.colors
     val connection = viewModel.connection
+    val actions = LocalMusicActions.current
+    val source by viewModel.source.collectAsStateWithLifecycle()
+    val commentState by comments.state.collectAsStateWithLifecycle()
+    // The first page of comments loads while the player is open, for the count and the dots.
+    LaunchedEffect(song.id) { comments.ensureFor(song) }
     val liked by viewModel.isLiked.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -163,12 +183,18 @@ private fun PlayerContent(
         // Top bar: collapse, where it's playing from, audio output.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FrequencyIconButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.player_collapse), onCollapse)
+            val from = source
             Text(
-                stringResource(R.string.player_now_playing),
+                if (from != null) stringResource(R.string.player_playing_from, from.title) else stringResource(R.string.player_now_playing),
                 style = FrequencyTheme.type.label,
                 color = colors.textSecondary,
-                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (from != null) Modifier.clickable { actions.openSource(from) } else Modifier)
+                    .padding(vertical = 12.dp),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             FrequencyIconButton(Icons.Rounded.Speaker, stringResource(R.string.player_output), { openOutputSwitcher(context) })
         }
@@ -192,7 +218,19 @@ private fun PlayerContent(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(song.title, style = FrequencyTheme.type.title, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(song.artistsText, style = FrequencyTheme.type.body, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val artistId = song.artists.firstNotNullOfOrNull { it.id }
+                Text(
+                    song.artistsText,
+                    style = FrequencyTheme.type.body,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (artistId != null) {
+                        Modifier.clickable(onClickLabel = stringResource(R.string.player_open_artist, song.artistsText)) { actions.openArtist(artistId) }
+                    } else {
+                        Modifier
+                    },
+                )
             }
             LikeButton(liked = liked) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -204,7 +242,11 @@ private fun PlayerContent(
         if (error != null) {
             ErrorCard(error, onRetry = connection::retry, onTryAnother = onTryAnotherMethod, onSkip = connection::next)
         } else {
-            SeekBar(viewModel, state)
+            SeekBar(
+                viewModel,
+                state,
+                moments = if (showCommentDots && commentState.songId == song.id) commentState.songMoments else emptyList(),
+            )
         }
 
         // Controls: shuffle, previous, play/pause, next, repeat.
@@ -236,15 +278,19 @@ private fun PlayerContent(
             )
         }
 
-        // Tool row, icons only. Lyrics (phase 3), Comments (phase 2) and More arrive later.
+        // Tool row, icons only. Lyrics arrive in phase 3.
         Row(
             Modifier.fillMaxWidth().padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             FrequencyIconButton(Icons.Rounded.FormatQuote, stringResource(R.string.player_lyrics), {}, enabled = false)
             FrequencyIconButton(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.player_up_next), onOpenUpNext)
-            FrequencyIconButton(Icons.Rounded.ChatBubbleOutline, stringResource(R.string.player_comments), {}, enabled = false)
-            FrequencyIconButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_more), {}, enabled = false)
+            CommentsButton(
+                countText = commentState.countText.takeIf { commentState.songId == song.id },
+                off = commentState.status == CommentsStatus.TurnedOff && commentState.target == CommentsTarget.Song,
+                onClick = onOpenComments,
+            )
+            FrequencyIconButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_more), { actions.showSongOptions(song) })
         }
     }
 }
@@ -311,8 +357,40 @@ private fun CoverStack(
     }
 }
 
+/** The comments icon with its count; dimmed with no number when comments are off. */
 @Composable
-private fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState) {
+private fun CommentsButton(countText: String?, off: Boolean, onClick: () -> Unit) {
+    val colors = FrequencyTheme.colors
+    val label = when {
+        off -> stringResource(R.string.player_comments_off)
+        countText != null -> stringResource(R.string.player_comments_count, countText)
+        else -> stringResource(R.string.player_comments)
+    }
+    Box(contentAlignment = Alignment.TopEnd) {
+        FrequencyIconButton(
+            Icons.Rounded.ChatBubbleOutline,
+            label,
+            onClick,
+            tint = if (off) colors.textSecondary.copy(alpha = 0.5f) else colors.text,
+        )
+        if (!off && countText != null) {
+            Text(
+                countText,
+                style = FrequencyTheme.type.caption,
+                color = colors.background,
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .clip(CircleShape)
+                    .background(colors.text)
+                    .padding(horizontal = 5.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: List<Long>) {
     val colors = FrequencyTheme.colors
     val position by viewModel.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
     val duration = state.durationMs.coerceAtLeast(1L)
@@ -354,6 +432,17 @@ private fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState) {
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
+            // Comment dots sit just above the track. They are for looking only: a tap here seeks
+            // as usual, so a tiny dot can never be hit by mistake.
+            if (moments.isNotEmpty()) {
+                Canvas(Modifier.fillMaxWidth().height(4.dp).offset(y = (-9).dp)) {
+                    val r = 2.dp.toPx()
+                    moments.forEach { ms ->
+                        val x = (ms.toFloat() / duration).coerceIn(0f, 1f) * size.width
+                        drawCircle(colors.text.copy(alpha = 0.55f), radius = r, center = Offset(x, size.height / 2))
+                    }
+                }
+            }
             Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.text.copy(alpha = 0.15f)))
             Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(CircleShape).background(colors.text))
             BoxWithConstraints(Modifier.fillMaxWidth()) {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +39,7 @@ fun AccountMenuSheet(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenHistory: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -77,6 +79,12 @@ fun AccountMenuSheet(
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 16.dp), color = FrequencyTheme.colors.divider)
+            NavigationRow(
+                title = stringResource(R.string.account_history),
+                icon = Icons.Rounded.History,
+                onClick = onOpenHistory,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
             Text(
                 stringResource(R.string.account_appearance),
                 style = FrequencyTheme.type.label,

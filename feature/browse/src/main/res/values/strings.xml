@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_back">Back</string>
+    <string name="browse_more">More</string>
+    <string name="browse_save">Save to library</string>
+    <string name="browse_saved">Remove from library</string>
+    <string name="browse_follow">Follow</string>
+    <string name="browse_following">Unfollow</string>
+    <string name="browse_share">Share</string>
+    <string name="browse_start_radio">Start radio</string>
+    <string name="browse_edit">Rename</string>
+    <string name="browse_add_songs">Add songs</string>
+    <string name="browse_delete_playlist">Delete playlist</string>
+    <string name="browse_delete_title">Delete \"%1$s\"?</string>
+    <string name="browse_delete_body">This playlist is removed from this phone. Its songs stay in your library.</string>
+    <string name="browse_delete">Delete</string>
+    <string name="browse_cancel">Cancel</string>
+    <string name="browse_rename_title">Rename playlist</string>
+    <string name="browse_rename_save">Save</string>
+    <string name="browse_playlist_name">Playlist name</string>
+    <string name="browse_top_songs">Top songs</string>
+    <string name="browse_other_versions">Other versions</string>
+    <string name="browse_liked_songs">Liked songs</string>
+    <string name="browse_find_in_playlist">Find in playlist</string>
+    <string name="browse_sort">Sort</string>
+    <string name="browse_sort_custom">Custom order</string>
+    <string name="browse_sort_title">Title</string>
+    <string name="browse_sort_artist">Artist</string>
+    <string name="browse_reorder">Drag to reorder</string>
+    <string name="browse_remove_from_playlist">Remove from this playlist</string>
+    <string name="browse_removed_from_playlist">Removed from %1$s</string>
+    <string name="browse_remove_from_liked">Remove from Liked songs</string>
+    <string name="browse_removed_from_liked">Removed from Liked songs</string>
+    <string name="browse_empty_playlist">This playlist is empty</string>
+    <string name="browse_empty_liked">Songs you like show up here</string>
+    <string name="browse_find_music">Find music</string>
+    <string name="browse_no_matches">No songs match</string>
+    <string name="browse_load_failed">Couldn\'t load this page.</string>
+    <string name="browse_try_again">Try again</string>
+    <plurals name="browse_song_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <string name="history_title">Listening history</string>
+    <string name="history_clear_all">Clear all history</string>
+    <string name="history_clear_title">Clear all listening history?</string>
+    <string name="history_clear_body">This can\'t be undone. Liked songs and playlists are not affected.</string>
+    <string name="history_clear">Clear</string>
+    <string name="history_pause">Pause history</string>
+    <string name="history_resume">Resume history</string>
+    <string name="history_paused_banner">History is paused. New plays aren\'t saved.</string>
+    <string name="history_empty">Songs you play show up here</string>
+    <string name="history_today">Today</string>
+    <string name="history_yesterday">Yesterday</string>
+    <string name="history_remove">Remove from history</string>
+    <string name="history_removed">Removed from history</string>
+</resources>

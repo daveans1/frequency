@@ -48,9 +48,15 @@ class PlaybackService : MediaLibraryService() {
     /** The song whose link was just refreshed after an error, so a second failure skips it. */
     private var retriedSongId: String? = null
 
+    private lateinit var deps: PlaybackDependencies
+
+    /** Whether the current queue item is already in history, so a pause and resume doesn't count twice. */
+    private var recorded = false
+    private var autoplayJob: Job? = null
+
     override fun onCreate() {
         super.onCreate()
-        val deps = (application as PlaybackDependencies.Provider).playbackDependencies
+        deps = (application as PlaybackDependencies.Provider).playbackDependencies
         streams = StreamDataSourceFactory(this, deps)
         queueStore = QueueStore(this)
 
@@ -115,7 +121,17 @@ class PlaybackService : MediaLibraryService() {
             ) {
                 scheduleSave()
             }
-            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) retriedSongId = null
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                retriedSongId = null
+                recorded = false
+            }
+            // A play counts once the song actually starts.
+            val item = player.currentMediaItem
+            if (player.isPlaying && item != null && !recorded) {
+                recorded = true
+                runCatching { deps.onSongPlayed(item.toSong()) }
+            }
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) maybeAutoplay()
             if (player.isPlaying || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) publishError(null)
         }
 
@@ -197,6 +213,24 @@ class PlaybackService : MediaLibraryService() {
             Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.of(), params))
     }
 
+    /**
+     * Autoplay: when the last song in the queue starts (and nothing repeats), add similar songs
+     * from YouTube Music's radio for it, skipping songs already queued.
+     */
+    private fun maybeAutoplay() {
+        if (!deps.autoplayEnabled || autoplayJob?.isActive == true) return
+        if (player.repeatMode != Player.REPEAT_MODE_OFF || player.mediaItemCount == 0) return
+        if (player.hasNextMediaItem()) return
+        val last = player.currentMediaItem?.mediaId ?: return
+        autoplayJob = scope.launch {
+            val radio = runCatching { withContext(Dispatchers.IO) { deps.youTubeMusic.radio(last) } }.getOrNull() ?: return@launch
+            if (player.currentMediaItem?.mediaId != last || player.hasNextMediaItem()) return@launch
+            val have = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+            val fresh = radio.items.filter { it.id !in have }.distinctBy { it.id }.take(AUTOPLAY_COUNT)
+            if (fresh.isNotEmpty()) player.addMediaItems(fresh.map { it.toMediaItem() })
+        }
+    }
+
     /** Tells the screens why playback stopped, in terms they can explain (see PlayerConnection). */
     private fun publishError(kind: String?) {
         val current = session.sessionExtras.getString(EXTRA_ERROR)
@@ -248,5 +282,6 @@ class PlaybackService : MediaLibraryService() {
         const val ERROR_UNAVAILABLE = "unavailable"
         const val ROOT_ID = "root"
         const val SAVE_DEBOUNCE_MS = 1_500L
+        const val AUTOPLAY_COUNT = 20
     }
 }

@@ -45,6 +45,19 @@ import com.daveans.frequency.core.design.component.SwitchRow
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.YouTubeClient
+import android.widget.Toast
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.daveans.frequency.core.database.LibraryRepository
+import com.daveans.frequency.core.design.component.PrimaryButton
+import com.daveans.frequency.core.design.component.QuietButton
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable data object SettingsRoute
@@ -58,6 +71,7 @@ import kotlinx.serialization.Serializable
 fun NavGraphBuilder.settingsGraph(
     navController: NavController,
     settingsRepository: SettingsRepository,
+    library: LibraryRepository,
     appInfo: AppInfo,
 ) {
     val back: () -> Unit = { navController.popBackStack() }
@@ -151,11 +165,42 @@ fun NavGraphBuilder.settingsGraph(
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.playback_autoplay),
+                    summary = stringResource(R.string.playback_autoplay_summary),
+                    checked = settings.autoplay,
+                    onCheckedChange = viewModel::setAutoplay,
+                )
+            }
         }
     }
     composable<CommentsPrivacyRoute> {
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
+        val hidden by library.hiddenCommentAuthors().collectAsStateWithLifecycle(initialValue = emptyList())
+        val scope = rememberCoroutineScope()
+        var confirmClear by remember { mutableStateOf(false) }
+        val cleared = stringResource(R.string.history_cleared)
+        val context = LocalContext.current
+        if (confirmClear) {
+            AlertDialog(
+                onDismissRequest = { confirmClear = false },
+                title = { Text(stringResource(R.string.history_clear_title)) },
+                text = { Text(stringResource(R.string.history_clear_body)) },
+                confirmButton = {
+                    PrimaryButton(stringResource(R.string.history_clear_confirm), {
+                        confirmClear = false
+                        scope.launch {
+                            library.clearHistory()
+                            Toast.makeText(context, cleared, Toast.LENGTH_SHORT).show()
+                        }
+                    })
+                },
+                dismissButton = { QuietButton(stringResource(R.string.settings_cancel), { confirmClear = false }) },
+                containerColor = FrequencyTheme.colors.background,
+            )
+        }
         SettingsPage(title = stringResource(R.string.settings_comments_privacy), onBack = back) {
             item {
                 SwitchRow(
@@ -164,6 +209,37 @@ fun NavGraphBuilder.settingsGraph(
                     checked = settings.commentDotsOnSeekBar,
                     onCheckedChange = viewModel::setCommentDots,
                 )
+            }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.history_pause),
+                    summary = stringResource(R.string.history_pause_summary),
+                    checked = settings.historyPaused,
+                    onCheckedChange = viewModel::setHistoryPaused,
+                )
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.history_clear),
+                    onClick = { confirmClear = true },
+                    showChevron = false,
+                )
+            }
+            item { SectionHeader(stringResource(R.string.hidden_people), Modifier.padding(top = 12.dp)) }
+            if (hidden.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(R.string.hidden_people_none),
+                        style = FrequencyTheme.type.caption,
+                        color = FrequencyTheme.colors.textSecondary,
+                    )
+                }
+            }
+            items(hidden, key = { it.channelId }) { person ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(person.name, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.text, modifier = Modifier.weight(1f))
+                    QuietButton(stringResource(R.string.hidden_people_show), { scope.launch { library.unhideCommentAuthor(person.channelId) } })
+                }
             }
             item {
                 Text(

@@ -3,6 +3,7 @@ package com.daveans.frequency.feature.player
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.daveans.frequency.core.database.LibraryRepository
+import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.player.PlaybackState
 import com.daveans.frequency.core.player.PlayerConnection
@@ -25,6 +26,8 @@ class PlayerViewModel(
     val state: StateFlow<PlaybackState> = connection.state
 
     val positionMs: Flow<Long> = connection.positionMs
+
+    val source: StateFlow<QueueSource?> = connection.source
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val isLiked: StateFlow<Boolean> = connection.state

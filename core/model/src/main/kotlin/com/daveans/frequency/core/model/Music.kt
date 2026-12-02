@@ -113,3 +113,12 @@ data class HistoryEntry(
     val song: Song,
     val playedAt: Long,
 )
+
+/** Where the queue came from, for "Playing from …" on the player. Tapping it opens [kind]/[id]. */
+data class QueueSource(
+    val title: String,
+    val kind: Kind,
+    val id: String? = null,
+) {
+    enum class Kind { Album, Artist, Playlist, LikedSongs, History, Search, Home, Mood, Radio }
+}

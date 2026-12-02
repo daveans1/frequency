@@ -55,7 +55,6 @@ import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -64,12 +63,26 @@ import androidx.compose.ui.text.withStyle
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FrequencyChip
-import com.daveans.frequency.core.design.component.Placeholder
-import com.daveans.frequency.core.design.component.SongRow
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.innertube.YouTubeMusic
-import com.daveans.frequency.core.model.Song
-import java.util.Locale
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.IconButton
+import com.daveans.frequency.core.design.music.BrowseItemRow
+import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.MusicActions
+import com.daveans.frequency.core.design.music.SongListRow
+import com.daveans.frequency.core.design.music.SongRowsPlaceholder
+import com.daveans.frequency.core.design.music.itemSubtitle
+import com.daveans.frequency.core.design.music.open
+import com.daveans.frequency.core.model.ArtistItem
+import com.daveans.frequency.core.model.BrowseItem
+import com.daveans.frequency.core.model.QueueSource
+import com.daveans.frequency.core.model.SongItem
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -79,7 +92,6 @@ fun NavGraphBuilder.searchScreen(
     history: SearchHistoryRepository,
     youTube: YouTubeMusic,
     hideVideoOnly: () -> Boolean,
-    onPlay: (songs: List<Song>, index: Int) -> Unit,
     onOpenAccount: () -> Unit,
 ) {
     composable<SearchRoute> {
@@ -91,7 +103,7 @@ fun NavGraphBuilder.searchScreen(
             onSubmit = viewModel::onSubmit,
             onFilter = viewModel::onFilter,
             onRetry = viewModel::retry,
-            onPlay = onPlay,
+            onRetryMoods = viewModel::loadMoods,
             onRemoveRecent = viewModel::onRemoveRecent,
             onClearRecent = viewModel::onClearRecent,
             onOpenAccount = onOpenAccount,
@@ -106,7 +118,7 @@ fun SearchScreen(
     onSubmit: (String) -> Unit,
     onFilter: (ResultFilter) -> Unit,
     onRetry: () -> Unit,
-    onPlay: (List<Song>, Int) -> Unit,
+    onRetryMoods: () -> Unit,
     onRemoveRecent: (String) -> Unit,
     onClearRecent: () -> Unit,
     onOpenAccount: () -> Unit,
@@ -114,6 +126,8 @@ fun SearchScreen(
 ) {
     val pad = FrequencyDimens.ScreenPadding
     val focus = LocalFocusManager.current
+    val actions = LocalMusicActions.current
+    val searchSource = QueueSource(stringResource(R.string.search_source), QueueSource.Kind.Search)
     val genres = listOf(
         R.string.genre_pop, R.string.genre_hiphop, R.string.genre_afrobeats, R.string.genre_rnb,
         R.string.genre_rock, R.string.genre_gospel, R.string.genre_chill, R.string.genre_party,
@@ -142,7 +156,7 @@ fun SearchScreen(
             )
         }
         if (state.submittedQuery != null) {
-            results(state, onFilter, onRetry, onPlay)
+            results(state, onFilter, onRetry, actions, searchSource)
             return@LazyColumn
         }
         if (state.query.isNotBlank() && state.suggestions.isNotEmpty()) {
@@ -173,23 +187,45 @@ fun SearchScreen(
                 )
             }
         }
-        item {
-            SectionHeader(title = stringResource(R.string.search_browse), modifier = Modifier.padding(top = 12.dp))
-        }
-        items(genres.chunked(2)) { pair ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(bottom = 12.dp),
-            ) {
-                pair.forEach { genre ->
-                    BrowseTile(
-                        label = genre,
-                        onClick = {
-                            onQueryChange(genre)
-                            onSubmit(genre)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+        when (val moods = state.moods) {
+            is Moods.Loaded -> moods.sections.forEach { section ->
+                item(key = "mood-header-${section.title}") {
+                    SectionHeader(title = section.title, modifier = Modifier.padding(top = 12.dp))
+                }
+                items(section.categories.chunked(2), key = { pair -> "mood-${section.title}-${pair.first().title}" }) { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                        pair.forEach { category ->
+                            BrowseTile(
+                                label = category.title,
+                                stripe = category.color?.let { Color(it.toInt()) },
+                                onClick = { actions.openMood(category.browseId, category.params, category.title) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (pair.size == 1) Box(Modifier.weight(1f))
+                    }
+                }
+            }
+            else -> {
+                // Until moods load (or if they can't), the grid searches common genres instead.
+                item { SectionHeader(title = stringResource(R.string.search_browse), modifier = Modifier.padding(top = 12.dp)) }
+                items(genres.chunked(2)) { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                        pair.forEach { genre ->
+                            BrowseTile(
+                                label = genre,
+                                stripe = null,
+                                onClick = {
+                                    onQueryChange(genre)
+                                    onSubmit(genre)
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+                if (state.moods == Moods.Failed) {
+                    item { QuietButton(stringResource(R.string.search_try_again), onRetryMoods) }
                 }
             }
         }
@@ -200,17 +236,21 @@ private fun LazyListScope.results(
     state: SearchUiState,
     onFilter: (ResultFilter) -> Unit,
     onRetry: () -> Unit,
-    onPlay: (List<Song>, Int) -> Unit,
+    actions: MusicActions,
+    source: QueueSource,
 ) {
     item {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-            ResultFilter.entries.forEach { filter ->
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+            items(ResultFilter.entries) { filter ->
                 FrequencyChip(
                     label = stringResource(
                         when (filter) {
                             ResultFilter.All -> R.string.search_filter_all
                             ResultFilter.Songs -> R.string.search_filter_songs
                             ResultFilter.Videos -> R.string.search_filter_videos
+                            ResultFilter.Albums -> R.string.search_filter_albums
+                            ResultFilter.Artists -> R.string.search_filter_artists
+                            ResultFilter.Playlists -> R.string.search_filter_playlists
                         },
                     ),
                     selected = state.filter == filter,
@@ -220,19 +260,7 @@ private fun LazyListScope.results(
         }
     }
     when (val results = state.results) {
-        Results.Loading -> items(8) {
-            Row(
-                Modifier.fillMaxWidth().height(64.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Placeholder(Modifier.size(52.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Placeholder(Modifier.fillMaxWidth(0.7f).height(14.dp))
-                    Placeholder(Modifier.fillMaxWidth(0.4f).height(12.dp))
-                }
-            }
-        }
+        Results.Loading -> item { SongRowsPlaceholder(count = 8) }
         Results.Failed -> item {
             ErrorState(
                 message = stringResource(R.string.search_failed),
@@ -241,34 +269,77 @@ private fun LazyListScope.results(
             )
         }
         is Results.Loaded -> {
-            if (results.songs.isEmpty()) {
+            val songs = results.songs
+            val querySource = source.copy(title = state.submittedQuery ?: source.title)
+            fun openItem(item: BrowseItem) {
+                if (item is SongItem) actions.play(songs, songs.indexOfFirst { it.id == item.id }.coerceAtLeast(0), querySource)
+                else actions.open(item)
+            }
+            if (results.top == null && results.items.isEmpty()) {
                 item {
                     EmptyState(message = stringResource(R.string.search_no_results), modifier = Modifier.padding(top = 8.dp))
                 }
             }
-            itemsIndexed(results.songs, key = { _, song -> "song-${song.id}" }) { index, song ->
-                SongRow(
-                    title = song.title,
-                    subtitle = listOfNotNull(
-                        song.artistsText.ifEmpty { null },
-                        song.durationMs?.let(::formatDuration),
-                    ).joinToString(" • "),
-                    moreDescription = stringResource(R.string.search_song_options, song.title),
-                    onClick = { onPlay(results.songs, index) },
-                    onMore = {},
-                    cover = { Cover(resizeThumbnail(song.thumbnailUrl, 120), size = 52.dp) },
-                )
+            results.top?.let { top ->
+                item(key = "top-${top.id}") {
+                    TopResultCard(
+                        item = top,
+                        onOpen = { openItem(top) },
+                        onPlay = { openItem(top) }.takeIf { top is SongItem },
+                        onMore = { (top as? SongItem)?.let { actions.showSongOptions(it.song) } }.takeIf { top is SongItem },
+                    )
+                }
+            }
+            items(results.items, key = { item -> "item-${item.id}" }) { item ->
+                if (item is SongItem) {
+                    SongListRow(
+                        song = item.song,
+                        onClick = { openItem(item) },
+                        onMore = { actions.showSongOptions(item.song) },
+                    )
+                } else {
+                    BrowseItemRow(item = item, onClick = { openItem(item) }, onMore = null)
+                }
             }
         }
     }
 }
 
-private fun formatDuration(ms: Long): String {
-    val total = ms / 1000
-    return if (total >= 3600) {
-        String.format(Locale.ROOT, "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
-    } else {
-        String.format(Locale.ROOT, "%d:%02d", total / 60, total % 60)
+/** The best match, bigger, with Play for a song. */
+@Composable
+private fun TopResultCard(item: BrowseItem, onOpen: () -> Unit, onPlay: (() -> Unit)?, onMore: (() -> Unit)?) {
+    val colors = FrequencyTheme.colors
+    Column(Modifier.padding(vertical = 8.dp)) {
+        Text(stringResource(R.string.search_top_result), style = FrequencyTheme.type.label, color = colors.textSecondary)
+        Row(
+            Modifier
+                .padding(top = 6.dp)
+                .fillMaxWidth()
+                .clip(FrequencyShapes.Card)
+                .background(colors.surface)
+                .clickable(onClick = onOpen)
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Cover(
+                resizeThumbnail(item.thumbnailUrl, 240),
+                size = 72.dp,
+                shape = if (item is ArtistItem) CircleShape else FrequencyShapes.Small,
+            )
+            Column(Modifier.weight(1f)) {
+                Text(item.title, style = FrequencyTheme.type.section, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(itemSubtitle(item), style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (onPlay != null) {
+                IconButton(onClick = onPlay, modifier = Modifier.size(48.dp).clip(CircleShape).background(colors.text)) {
+                    Icon(Icons.Rounded.PlayArrow, stringResource(R.string.search_play), tint = colors.background)
+                }
+            }
+            if (onMore != null) {
+                FrequencyIconButton(Icons.Rounded.MoreVert, stringResource(R.string.search_song_options, item.title), onMore)
+            }
+        }
     }
 }
 
@@ -374,16 +445,17 @@ private fun RecentSearchRow(query: String, onClick: () -> Unit, onRemove: () -> 
 }
 
 @Composable
-private fun BrowseTile(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
+private fun BrowseTile(label: String, stripe: Color?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
         modifier = modifier
             .height(84.dp)
             .clip(FrequencyShapes.Card)
             .background(FrequencyTheme.colors.surface)
-            .clickable(onClick = onClick)
-            .padding(14.dp),
-        contentAlignment = Alignment.BottomStart,
+            .clickable(onClick = onClick),
     ) {
-        Text(label, style = FrequencyTheme.type.section, color = FrequencyTheme.colors.text)
+        if (stripe != null) Box(Modifier.width(6.dp).fillMaxHeight().background(stripe))
+        Box(Modifier.weight(1f).fillMaxHeight().padding(14.dp), contentAlignment = Alignment.BottomStart) {
+            Text(label, style = FrequencyTheme.type.section, color = FrequencyTheme.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
