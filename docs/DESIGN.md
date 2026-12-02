@@ -71,7 +71,7 @@ Search settings, then groups that each open their own page:
 - **About:** version, source code, open-source licences, terms, privacy policy
 
 ### Settings › Playback and audio
-Streaming quality on Wi-Fi and on mobile data (Auto / Normal / High, with data use per hour), normalize volume, skip silence, crossfade (slider, off to 12 s), gapless playback, autoplay similar songs, equalizer (opens the phone's), resume when headphones connect.
+Streaming quality on Wi-Fi and on mobile data (Auto / Normal / High, with data use per hour), Streaming method (Automatic / choose a client / Piped proxy, with a short note that Automatic is best for most people), normalize volume, skip silence, crossfade (slider, off to 12 s), gapless playback, autoplay similar songs, equalizer (opens the phone's), resume when headphones connect.
 
 ## Design rules (from the design review)
 

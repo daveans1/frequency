@@ -35,7 +35,25 @@ The app is split into small modules with one job each, so a bug or a YouTube cha
 | Web client + signature decoding | Most complete formats | Needs JavaScript decoding of signatures; heavier |
 | NewPipe Extractor library (GPL-3.0) | Maintained by a large community; handles decoding | Bigger dependency; Java |
 
-**Recommendation:** try the mobile client profiles first, fall back to NewPipe Extractor when they fail, and keep the client versions in a small remote config file, so most YouTube changes can be fixed by editing that file instead of shipping an update.
+**What the old app did (checked in `frequency-legacy`):** it resolved streams with a fast main client (VISIONOS, which needs no "proof of origin" token), fetched login-dependent details (history, loudness) from WEB_REMIX, and on failure walked a fixed list of 11 fallback clients: WEB_REMIX, TV embedded, TV, Android Creator, iPadOS, iOS, Android, Web, Web Creator, and two Android VR versions. It used NewPipe Extractor to decode signatures and a WebView-based token generator (adapted from NewPipe) for clients that need a proof-of-origin token. Age-restricted songs started directly at the TV embedded and Web Creator clients. JioSaavn was a second source. There was no user setting; everything was automatic.
+
+**The new fallback chain (keeps all of that, minus JioSaavn):**
+
+1. **Last good client first.** The app remembers which client worked most recently and starts there, so a song usually starts in one request.
+2. **Ordered client list from remote config.** The same kinds of clients as the old app, but the list and order live in the remote config file. When YouTube breaks one, it is moved down or removed for everyone within a day, with no app update.
+3. **Health tracking.** A client that fails twice in a row is skipped for 30 minutes, so the app doesn't waste seconds retrying a dead one on every song.
+4. **Special cases:** age-restricted songs go straight to the clients that can play them; private or uploaded songs go to the signed-in clients.
+5. **Decoding and tokens:** NewPipe Extractor (GPL-3.0) decodes signatures; a WebView token generator (GPL-3.0, from NewPipe as in the old app) is used only for clients that need it, and only while needed.
+6. **Optional proxy (off by default):** a Piped instance chosen by the person. It streams through a third-party server, which helps when YouTube blocks a whole network or region, but it is slower and that server sees what you play, so it is opt-in with a clear note.
+7. **Then an honest error** with "Try again" and "Report playback problem" (which saves a short log without personal data).
+
+**Person-selectable options** in Settings › Playback and audio › **Streaming method**:
+- **Automatic** (default and recommended): the chain above.
+- **Choose a client:** pin one client from the list, for testing or when one is known to work best on your network.
+- **Use a Piped proxy:** enter or pick an instance.
+- **Try another method** button in the playback error banner, which jumps to the next client immediately.
+
+All of this is clean to reuse: the old app's client list and NewPipe-based code are GPL-3.0. Only the JioSaavn code was off-limits. A freshly written JioSaavn source would not break that licence, but it would rely on JioSaavn's unofficial API, so it is left out unless David decides otherwise.
 
 **Quality.** Opus about 160 kbps ("High") or AAC 128 kbps ("Normal"), chosen from the Wi-Fi and mobile data settings. "Auto" picks High on unmetered networks.
 
@@ -174,7 +192,7 @@ A small JSON file (InnerTube client versions, feature switches, minimum supporte
 This happens to every unofficial YouTube Music app a few times a year, usually for days, not months.
 
 1. **What people notice:** songs won't start, or stop after a moment. Browsing and search often still work. **Downloaded songs keep playing**, because they are already on the phone.
-2. **Automatic fallback:** the app tries the next client profile, then NewPipe Extractor, before showing an error.
+2. **Automatic fallback:** the app walks the client chain (section 2), skipping clients that just failed, and offers the optional Piped proxy if it is set up, before showing an error. People can also pick a client themselves.
 3. **Remote fix:** if YouTube only changed a version number or a client detail, the remote config file is updated and every app picks it up within a day, without an update.
 4. **App update:** if the change is deeper, a fixed version is released on GitHub and IzzyOnDroid. The daily canary check usually finds the problem before users do.
 5. **Telling people:** the remote config can show a banner explaining what's happening.

@@ -21,6 +21,7 @@ Every feature the app should have, where a person finds it, and the phase that b
 | Playback | Audio output (phone, Bluetooth) | Player top bar | 1 |
 | Playback | Sleep timer (minutes or end of song) | Player › More | 3 |
 | Playback | Start radio from a song or artist | Song options, artist page | 2 |
+| Playback | Streaming method: automatic fallback across several YouTube clients, or pick one; optional Piped proxy | Settings › Playback and audio, playback error banner | 1 (proxy: 3) |
 | Audio | Quality on Wi-Fi and mobile data, normalize volume, skip silence, crossfade, gapless, equalizer | Settings › Playback and audio | 3 |
 | Lyrics | Synced lyrics, tap a line to jump there | Player › Lyrics | 3 |
 | Discovery | Home feed: mood chips, Daily Mix, Jump back in, New releases | Home | 2 |
