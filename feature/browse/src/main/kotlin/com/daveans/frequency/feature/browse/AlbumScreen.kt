@@ -98,7 +98,7 @@ internal fun AlbumScreen(id: String, deps: BrowseDependencies, onBack: () -> Uni
                         })
                     }
                 }
-                itemsIndexed(page.songs, key = { _, s -> "song-${s.id}" }) { index, song ->
+                itemsIndexed(page.songs, key = { i, s -> "song-$i-${s.id}" }) { index, song ->
                     SongListRow(
                         song = song,
                         onClick = { actions.play(page.songs, index, source) },
