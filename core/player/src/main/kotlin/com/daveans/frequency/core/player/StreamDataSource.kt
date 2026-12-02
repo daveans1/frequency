@@ -42,6 +42,13 @@ internal class StreamDataSourceFactory(
     @Volatile
     var onLoudness: ((String) -> Unit)? = null
 
+    /** Called on the resolving thread when a song gets a playable link, for Song details. */
+    @Volatile
+    var onResolved: ((String) -> Unit)? = null
+
+    /** The link the player is using for [songId], if it was fetched this session. */
+    fun streamFor(songId: String): ResolvedStream? = links[songId]
+
     /**
      * What the player reads: a downloaded song from the download cache (never re-streamed),
      * else the playback cache, else YouTube.
@@ -97,6 +104,7 @@ internal class StreamDataSourceFactory(
                 stream.loudnessDb?.let { db ->
                     if (loudness.put(songId, db) == null) onLoudness?.invoke(songId)
                 }
+                if (!fresh) onResolved?.invoke(songId)
             }
         } catch (e: StreamUnavailableException) {
             throw IOException("${e.kind.name}: ${e.message}", e)

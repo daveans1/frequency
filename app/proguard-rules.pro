@@ -16,6 +16,3 @@
 -dontwarn jdk.dynalink.**
 -dontwarn com.google.re2j.**
 
-# Material icons: some icons (Search, Library) didn't draw in the optimised build. Let R8 drop
-# the icons we don't use, but leave the ones we use as they are instead of rewriting them.
--keep,allowshrinking class androidx.compose.material.icons.** { *; }

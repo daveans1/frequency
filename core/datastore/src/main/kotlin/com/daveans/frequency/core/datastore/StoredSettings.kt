@@ -40,6 +40,7 @@ internal data class StoredSettings(
     val equalizerEnabled: Boolean = false,
     val equalizerPreset: Int = -1,
     val equalizerLevels: List<Int> = emptyList(),
+    val notInterested: List<String> = emptyList(),
 ) {
     fun toUserSettings() = UserSettings(
         themeMode = ThemeMode.entries.firstOrNull { it.name == themeMode } ?: ThemeMode.System,
@@ -64,6 +65,7 @@ internal data class StoredSettings(
         equalizerEnabled = equalizerEnabled,
         equalizerPreset = equalizerPreset,
         equalizerLevels = equalizerLevels,
+        notInterested = notInterested,
     )
 
     companion object {
@@ -90,6 +92,7 @@ internal data class StoredSettings(
             equalizerEnabled = s.equalizerEnabled,
             equalizerPreset = s.equalizerPreset,
             equalizerLevels = s.equalizerLevels,
+            notInterested = s.notInterested,
         )
     }
 }

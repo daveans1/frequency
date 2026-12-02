@@ -75,13 +75,17 @@ fun Dock(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEachIndexed { index, tab ->
-                DockTabItem(
-                    tab = tab,
-                    selected = index == selectedIndex,
-                    showLabel = showLabels,
-                    onClick = { onSelect(index) },
-                    modifier = Modifier.weight(1f),
-                )
+                // The weight sits on a plain Box: TooltipBox doesn't pass a weight on to its own
+                // layout, so given directly the first tab took the whole width and hid the others.
+                Box(Modifier.weight(1f)) {
+                    DockTabItem(
+                        tab = tab,
+                        selected = index == selectedIndex,
+                        showLabel = showLabels,
+                        onClick = { onSelect(index) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

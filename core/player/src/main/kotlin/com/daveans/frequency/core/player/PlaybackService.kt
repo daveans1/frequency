@@ -113,6 +113,7 @@ class PlaybackService : MediaLibraryService() {
 
         // Audio settings apply as soon as they change.
         streams.onLoudness = { songId -> scope.launch { if (player.currentMediaItem?.mediaId == songId) applyVolume() } }
+        streams.onResolved = { songId -> scope.launch { if (player.currentMediaItem?.mediaId == songId) publishExtras() } }
         scope.launch {
             deps.settings.collect { settings ->
                 player.skipSilenceEnabled = settings.skipSilence
@@ -162,6 +163,7 @@ class PlaybackService : MediaLibraryService() {
                 retriedSongId = null
                 recorded = false
                 applyVolume()
+                publishExtras()
             }
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) updateFadeTicker()
             if (events.contains(Player.EVENT_AUDIO_SESSION_ID)) {
@@ -308,7 +310,8 @@ class PlaybackService : MediaLibraryService() {
             val radio = runCatching { withContext(Dispatchers.IO) { deps.youTubeMusic.radio(last) } }.getOrNull() ?: return@launch
             if (player.currentMediaItem?.mediaId != last || player.hasNextMediaItem()) return@launch
             val have = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
-            val fresh = radio.items.filter { it.id !in have }.distinctBy { it.id }.take(AUTOPLAY_COUNT)
+            val skip = have + deps.settings.value.notInterested
+            val fresh = radio.items.filter { it.id !in skip }.distinctBy { it.id }.take(AUTOPLAY_COUNT)
             if (fresh.isNotEmpty()) player.addMediaItems(fresh.map { it.toMediaItem() })
         }
     }
@@ -328,6 +331,12 @@ class PlaybackService : MediaLibraryService() {
                 if (sleepAtMs > 0) putLong(EXTRA_SLEEP_AT, sleepAtMs)
                 if (sleepEndOfSong) putBoolean(EXTRA_SLEEP_END_OF_SONG, true)
                 putInt(EXTRA_AUDIO_SESSION, player.audioSessionId)
+                player.currentMediaItem?.mediaId?.let { id -> streams.streamFor(id) }?.let { stream ->
+                    putString(EXTRA_STREAM_MIME, stream.format.mimeType)
+                    putInt(EXTRA_STREAM_BITRATE, stream.format.bitrate)
+                    putString(EXTRA_STREAM_SOURCE, stream.source)
+                    stream.loudnessDb?.let { putDouble(EXTRA_STREAM_LOUDNESS, it) }
+                }
                 equalizer?.let { eq ->
                     runCatching {
                         val bands = eq.numberOfBands.toInt()
@@ -516,6 +525,10 @@ class PlaybackService : MediaLibraryService() {
         const val EXTRA_SLEEP_END_OF_SONG = "frequency.sleepEndOfSong"
         const val EXTRA_AUDIO_SESSION = "frequency.audioSession"
         const val EXTRA_EQ_BANDS = "frequency.eqBands"
+        const val EXTRA_STREAM_MIME = "frequency.streamMime"
+        const val EXTRA_STREAM_BITRATE = "frequency.streamBitrate"
+        const val EXTRA_STREAM_SOURCE = "frequency.streamSource"
+        const val EXTRA_STREAM_LOUDNESS = "frequency.streamLoudness"
         const val EXTRA_EQ_LEVELS = "frequency.eqLevels"
         const val EXTRA_EQ_MIN = "frequency.eqMin"
         const val EXTRA_EQ_MAX = "frequency.eqMax"

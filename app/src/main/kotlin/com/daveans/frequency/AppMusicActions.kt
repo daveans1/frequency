@@ -26,7 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The options sheet's subject: a song and any extra rows from where it was opened. */
-data class OptionsRequest(val song: Song, val extras: List<SongOptionExtra>)
+/** [fromPlayer]: opened from the player's More, so queue and like actions (already on the player) are left out. */
+data class OptionsRequest(val song: Song, val extras: List<SongOptionExtra>, val fromPlayer: Boolean = false)
 
 /**
  * The app's one implementation of [MusicActions]. Screens call it through LocalMusicActions;
@@ -62,7 +63,10 @@ class AppMusicActions(
         player.play(listOf(song), 0, QueueSource(context.getString(R.string.radio_title, song.title), QueueSource.Kind.Radio))
         scope.launch {
             runCatching { container.youTubeMusic.radio(song.id) }
-                .onSuccess { page -> player.append(page.items.filter { it.id != song.id }) }
+                .onSuccess { page ->
+                    val skip = container.settings.value.notInterested.toSet() + song.id
+                    player.append(page.items.filter { it.id !in skip })
+                }
         }
     }
 
@@ -88,8 +92,8 @@ class AppMusicActions(
         showMessage(context.getString(R.string.options_added_to_queue))
     }
 
-    override fun showSongOptions(song: Song, extras: List<SongOptionExtra>) {
-        options = OptionsRequest(song, extras)
+    override fun showSongOptions(song: Song, extras: List<SongOptionExtra>, fromPlayer: Boolean) {
+        options = OptionsRequest(song, extras, fromPlayer)
     }
 
     override fun addToPlaylist(songs: List<Song>) {

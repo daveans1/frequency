@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -37,6 +38,8 @@ fun FrequencyIconButton(
     modifier: Modifier = Modifier,
     tint: Color = FrequencyTheme.colors.text,
     enabled: Boolean = true,
+    iconSize: Dp = 24.dp,
+    buttonSize: Dp = FrequencyDimens.MinTouchTarget,
 ) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
@@ -47,12 +50,13 @@ fun FrequencyIconButton(
         IconButton(
             onClick = onClick,
             enabled = enabled,
-            modifier = Modifier.size(FrequencyDimens.MinTouchTarget),
+            modifier = Modifier.size(buttonSize),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+                modifier = Modifier.size(iconSize),
             )
         }
     }

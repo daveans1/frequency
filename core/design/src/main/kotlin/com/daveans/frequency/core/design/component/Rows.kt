@@ -67,6 +67,7 @@ fun NavigationRow(
     icon: ImageVector? = null,
     summary: String? = null,
     showChevron: Boolean = true,
+    value: String? = null,
 ) {
     Row(
         modifier = modifier
@@ -81,6 +82,9 @@ fun NavigationRow(
             Icon(icon, contentDescription = null, tint = FrequencyTheme.colors.text, modifier = Modifier.size(24.dp))
         }
         RowText(title, summary, Modifier.weight(1f))
+        if (value != null) {
+            Text(value, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary, maxLines = 1)
+        }
         if (showChevron) {
             Icon(
                 Icons.AutoMirrored.Rounded.KeyboardArrowRight,

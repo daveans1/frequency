@@ -30,14 +30,14 @@ import com.daveans.frequency.core.player.PlaybackState
 import com.daveans.frequency.core.player.PlayerConnection
 import kotlinx.coroutines.delay
 
-/** The More row's label: "Sleep timer", or what is left when it's on. */
+/** The More row's state: Off, minutes left, or end of song. */
 @Composable
-internal fun sleepTimerLabel(state: PlaybackState): String {
+internal fun sleepTimerValue(state: PlaybackState): String {
     val at = state.sleepAtMs
     return when {
-        state.sleepEndOfSong -> stringResource(R.string.sleep_on_end_of_song)
-        at != null -> stringResource(R.string.sleep_on_minutes_left, ((at - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1))
-        else -> stringResource(R.string.sleep_title)
+        state.sleepEndOfSong -> stringResource(R.string.sleep_value_end)
+        at != null -> stringResource(R.string.sleep_value_minutes, ((at - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1))
+        else -> stringResource(R.string.sleep_value_off)
     }
 }
 

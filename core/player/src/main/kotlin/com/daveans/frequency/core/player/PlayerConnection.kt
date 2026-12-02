@@ -40,8 +40,20 @@ data class PlaybackState(
     val audioSessionId: Int = 0,
     /** The built-in equalizer's bands and presets, or null when the phone has none. */
     val equalizer: EqualizerInfo? = null,
+    /** How the current song is streamed, for Song details; null until known (or when cached). */
+    val stream: StreamDetails? = null,
 ) {
     val hasNext get() = currentIndex in 0 until queue.lastIndex || repeatMode != Player.REPEAT_MODE_OFF
+}
+
+/** The current song's stream: its format, bitrate in bits per second, the method that worked and loudness. */
+data class StreamDetails(val mimeType: String, val bitrate: Int, val source: String, val loudnessDb: Double?) {
+    val codec: String get() = when {
+        "opus" in mimeType -> "Opus"
+        "mp4a" in mimeType -> "AAC"
+        else -> mimeType.substringAfter('/').substringBefore(';')
+    }
+    val kbps: Int get() = (bitrate + 500) / 1000
 }
 
 /** What the phone's equalizer offers: band centres in Hz, the level range and levels in millibels, presets. */
@@ -234,6 +246,14 @@ class PlayerConnection(private val context: Context) {
                 sleepAtMs = c.sessionExtras.getLong(PlaybackService.EXTRA_SLEEP_AT).takeIf { it > 0 },
                 sleepEndOfSong = c.sessionExtras.getBoolean(PlaybackService.EXTRA_SLEEP_END_OF_SONG),
                 audioSessionId = c.sessionExtras.getInt(PlaybackService.EXTRA_AUDIO_SESSION),
+                stream = c.sessionExtras.getString(PlaybackService.EXTRA_STREAM_MIME)?.let { mime ->
+                    StreamDetails(
+                        mimeType = mime,
+                        bitrate = c.sessionExtras.getInt(PlaybackService.EXTRA_STREAM_BITRATE),
+                        source = c.sessionExtras.getString(PlaybackService.EXTRA_STREAM_SOURCE).orEmpty(),
+                        loudnessDb = if (c.sessionExtras.containsKey(PlaybackService.EXTRA_STREAM_LOUDNESS)) c.sessionExtras.getDouble(PlaybackService.EXTRA_STREAM_LOUDNESS) else null,
+                    )
+                },
                 equalizer = c.sessionExtras.getIntArray(PlaybackService.EXTRA_EQ_BANDS)?.let { bands ->
                     EqualizerInfo(
                         bandsHz = bands.toList(),

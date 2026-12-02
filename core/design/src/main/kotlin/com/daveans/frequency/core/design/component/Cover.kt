@@ -23,6 +23,8 @@ fun Cover(
     modifier: Modifier = Modifier,
     size: Dp? = 56.dp,
     shape: Shape = FrequencyShapes.Small,
+    /** Tried when [url] fails, for example when a video has no max-resolution frame. */
+    fallbackUrl: String? = null,
 ) {
     val sized = if (size != null) modifier.size(size) else modifier
     if (url == null) {
@@ -35,7 +37,13 @@ fun Cover(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             loading = { CoverPlaceholder(Modifier.fillMaxSize(), size = size ?: 56.dp, shape = shape) },
-            error = { CoverPlaceholder(Modifier.fillMaxSize(), size = size ?: 56.dp, shape = shape) },
+            error = {
+                if (fallbackUrl != null && fallbackUrl != url) {
+                    Cover(fallbackUrl, Modifier.fillMaxSize(), size = null, shape = shape)
+                } else {
+                    CoverPlaceholder(Modifier.fillMaxSize(), size = size ?: 56.dp, shape = shape)
+                }
+            },
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -45,5 +53,25 @@ fun Cover(
 fun resizeThumbnail(url: String?, px: Int): String? {
     if (url == null) return null
     val googleSized = Regex("=w\\d+-h\\d+")
-    return if (googleSized.containsMatchIn(url)) url.replace(googleSized, "=w$px-h$px") else url
+    val googleSquare = Regex("=s\\d+(?=-|$)")
+    return when {
+        googleSized.containsMatchIn(url) -> url.replace(googleSized, "=w$px-h$px")
+        googleSquare.containsMatchIn(url) -> url.replace(googleSquare, "=s$px")
+        else -> url
+    }
+}
+
+/**
+ * The sharpest version of a cover for the full player: album art at [px], or for a video
+ * thumbnail (i.ytimg.com) its max-resolution frame, which not every video has, so callers pass
+ * the original as a fallback.
+ */
+fun largeThumbnail(url: String?, px: Int = 1080): String? {
+    if (url == null) return null
+    val video = Regex("(/vi(?:_webp)?/[^/]+/)(?:default|mqdefault|hqdefault|sddefault|hq720|maxresdefault)\\.(?:jpg|webp)[^/]*$")
+    return if (video.containsMatchIn(url)) {
+        url.replace(video) { it.groupValues[1].replace("/vi_webp/", "/vi/") + "maxresdefault.jpg" }
+    } else {
+        resizeThumbnail(url, px)
+    }
 }

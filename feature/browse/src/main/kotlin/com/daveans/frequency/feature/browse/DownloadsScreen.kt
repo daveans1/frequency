@@ -117,7 +117,14 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
                     }
                 },
                 onMore = {
-                    actions.showSongOptions(song, listOf(SongOptionExtra(removeLabel, Icons.Rounded.Delete) { actions.removeDownload(song) }))
+                    // A finished download is removed from the sheet's Download tile; one that is waiting
+                    // or failed gets its own row so it can be cancelled.
+                    val cancel = if (entry.state == DownloadState.Done) {
+                        emptyList()
+                    } else {
+                        listOf(SongOptionExtra(removeLabel, Icons.Rounded.Delete) { actions.removeDownload(song) })
+                    }
+                    actions.showSongOptions(song, cancel)
                 },
             )
         }
