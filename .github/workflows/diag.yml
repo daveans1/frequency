@@ -22,15 +22,17 @@ jobs:
       - name: Inspect icon classes
         run: |
           M=app/build/outputs/mapping/preview/mapping.txt
-          for c in outlined.SearchKt filled.SearchKt rounded.SearchKt outlined.LibraryMusicKt filled.LibraryMusicKt outlined.HomeKt filled.HomeKt; do
-            echo "=== $c"; grep -E "^androidx\.compose\.material\.icons\.$c " -A8 $M || echo "not in mapping (removed or inlined)"
-          done
-          grep -nE "icons\.(outlined|filled|rounded)\.(Search|LibraryMusic|Home)Kt" $M | head -60
+          echo "--- cache fields and their classes"
+          awk '/^[^ ]/{cls=$0} /icons\.(outlined|filled|rounded)\.(SearchKt|LibraryMusicKt|HomeKt)\._/{print cls " || " $0}' $M
+          echo "--- classes holding inlined icon getters"
+          awk '/^[^ ]/{cls=$0} /icons\.(outlined|filled|rounded)\.(SearchKt\.getSearch|LibraryMusicKt\.getLibraryMusic|HomeKt\.getHome)/{print cls}' $M | sort | uniq -c
           BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
           APK=$(ls app/build/outputs/apk/preview/*.apk)
-          $BT/dexdump -d $APK > dump.txt || true
-          for c in outlined.SearchKt outlined.LibraryMusicKt outlined.HomeKt; do
-            o=$(grep -E "^androidx\.compose\.material\.icons\.$c -> " $M | sed 's/.* -> //; s/:$//' )
-            echo "=== dex for $c as $o"
-            [ -n "$o" ] && grep -n "Class descriptor  : 'L${o//./\/};'" -A120 dump.txt | head -160
+          $BT/dexdump -d $APK > dump.txt 2>/dev/null || true
+          for o in $(awk '/^[^ ]/{cls=$0} /icons\.(outlined|filled|rounded)\.(SearchKt|LibraryMusicKt|HomeKt)\._/{print cls}' $M | sed 's/.* -> //; s/:$//' | sort -u); do
+            d="L${o//.//};"
+            echo "=== static fields of $d"
+            awk -v d="$d" '$0 ~ "Class descriptor  : .'"'"'"d {f=1} f && /Static fields/ {g=1} f && g {print} f && g && /Instance fields/ {exit}' dump.txt | head -60
           done
+          echo "--- sget/sput of those fields in getter code"
+          grep -nE "sget-object|sput-object" dump.txt | grep -E "$(awk '/^[^ ]/{cls=$0} /icons\.(outlined|filled|rounded)\.(SearchKt|LibraryMusicKt|HomeKt)\._/{split(cls,a," -> "); sub(/:$/,"",a[2]); split($0,b," -> "); gsub(/\./,"/",a[2]); printf "%sL%s;\\.%s:|", "", a[2], b[2]}' $M | sed 's/|$//')" | head -40
