@@ -1,0 +1,29 @@
+package com.daveans.frequency.feature.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.daveans.frequency.core.datastore.SettingsRepository
+import com.daveans.frequency.core.model.ThemeMode
+import com.daveans.frequency.core.model.UserSettings
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
+
+    val settings: StateFlow<UserSettings> = repository.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { repository.setThemeMode(mode) }
+    }
+
+    fun setTintPlayerFromCover(enabled: Boolean) {
+        viewModelScope.launch { repository.setTintPlayerFromCover(enabled) }
+    }
+
+    fun setCommentDots(enabled: Boolean) {
+        viewModelScope.launch { repository.setCommentDotsOnSeekBar(enabled) }
+    }
+}

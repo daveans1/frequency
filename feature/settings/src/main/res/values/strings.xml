@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="back">Back</string>
+
+    <!-- Account menu -->
+    <string name="account_not_signed_in">Not signed in</string>
+    <string name="account_sign_in_later">Signing in to YouTube Music arrives in a later update. Everything else works without it.</string>
+    <string name="account_appearance">Appearance</string>
+    <string name="account_settings">Settings</string>
+
+    <!-- Theme -->
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_summary">Theme, player colour</string>
+    <string name="settings_comments_privacy">Comments and privacy</string>
+    <string name="settings_comments_privacy_summary">Comment dots on the seek bar</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_summary">Version, source code, licences</string>
+
+    <!-- Appearance -->
+    <string name="appearance_theme">Theme</string>
+    <string name="appearance_tint_player">Tint the player from the cover</string>
+    <string name="appearance_tint_player_summary">Colours the player with a soft shade of the album art</string>
+
+    <!-- Comments and privacy -->
+    <string name="comments_dots">Comment dots on the seek bar</string>
+    <string name="comments_dots_summary">Show where people mention a moment in the song</string>
+    <string name="privacy_note">Frequency has no server and no account. Your library, history and settings stay on this phone.</string>
+
+    <!-- About -->
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s (%2$d)</string>
+    <string name="about_tagline">Free and open source. Not affiliated with YouTube or Google.</string>
+    <string name="about_source_code">Source code</string>
+    <string name="about_source_code_summary">github.com/daveans1/frequency</string>
+    <string name="about_licences">Open-source licences</string>
+    <string name="about_licences_summary">Frequency is GPL-3.0. Credits for the work it builds on</string>
+    <string name="about_privacy">Privacy</string>
+    <string name="about_privacy_summary">Everything stays on your phone</string>
+
+    <!-- Licences -->
+    <string name="licences_title">Open-source licences</string>
+    <string name="licences_intro">Frequency is free software under the GNU General Public License, version 3. It is built with these projects.</string>
+</resources>

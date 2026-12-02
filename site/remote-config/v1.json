@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "minAppVersionCode": 1,
+  "streamClientOrder": [
+    "VISIONOS",
+    "WEB_REMIX",
+    "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+    "TVHTML5",
+    "ANDROID_CREATOR",
+    "IPADOS",
+    "IOS",
+    "ANDROID",
+    "WEB",
+    "WEB_CREATOR",
+    "ANDROID_VR"
+  ],
+  "features": {
+    "readComments": true,
+    "postComments": true,
+    "commentDots": true
+  },
+  "message": null
+}

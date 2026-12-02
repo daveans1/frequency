@@ -1,0 +1,101 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.frequency.android.application)
+    alias(libs.plugins.frequency.android.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+/**
+ * Release signing. The key is never stored in git. It is read from environment variables
+ * (CI secrets) or from a local, git-ignored keystore.properties file. Without either, release
+ * builds are left unsigned. See docs/SIGNING.md.
+ */
+val signingProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingValue(env: String, prop: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: signingProps.getProperty(prop)
+
+val releaseStoreFile = signingValue("FREQUENCY_KEYSTORE_FILE", "storeFile")
+val hasReleaseSigning = releaseStoreFile != null && rootProject.file(releaseStoreFile).exists()
+
+android {
+    namespace = "com.daveans.frequency"
+
+    defaultConfig {
+        applicationId = "com.daveans.frequency"
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = signingValue("FREQUENCY_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("FREQUENCY_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("FREQUENCY_KEY_PASSWORD", "keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+
+    // Keep the APK free of Google's dependency metadata blob, which F-Droid and IzzyOnDroid reject.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    lint {
+        checkDependencies = true
+        abortOnError = true
+        warningsAsErrors = false
+    }
+}
+
+dependencies {
+    implementation(project(":core:model"))
+    implementation(project(":core:design"))
+    implementation(project(":core:database"))
+    implementation(project(":core:datastore"))
+    implementation(project(":feature:home"))
+    implementation(project(":feature:search"))
+    implementation(project(":feature:library"))
+    implementation(project(":feature:settings"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.android)
+}

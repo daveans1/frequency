@@ -23,7 +23,7 @@ Frequency uses the **Stack** look: heavy black-and-white type, rounded cards, an
 
 ## Brand and app icon
 
-The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-to-green gradient on a navy rounded square. Current file: [brand/logo-mockup.png](brand/logo-mockup.png) (a mockup on a grey background, not yet a production file).
+The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-to-green gradient on a navy rounded square. Original mockup: [brand/logo-mockup.png](brand/logo-mockup.png). Vector redraw (phase 0): [brand/logo.svg](brand/logo.svg), with the Android icons in `app/src/main/res` and the in-app mark in `core/design`.
 
 **Brand colours (sampled from the logo):**
 
@@ -119,6 +119,56 @@ Opens only when you try to comment or turn on sync. Says everything works withou
 - **Offline (Home):** a slim "You're offline. Showing downloads." banner, mood chips and Daily Mix greyed out with "Needs a connection", then Your downloads. The mini player keeps playing downloaded music.
 - **Empty (Library):** "Songs you like show up here", "Find music", and "Import from the old Frequency". The dock has no mini player because nothing has played yet.
 - **Playback blocked (Player):** a card "Playback is down right now" with the reason in plain words, "Try another method" and "Play downloads". The play button becomes Try again.
+
+## Motion and gestures
+
+Motion explains where things come from and where they go. It never decorates, and it only moves what the GPU can move cheaply.
+
+**Timing and easing**
+
+| Kind | Duration | Easing |
+|---|---|---|
+| Small feedback (press, toggle, like, play/pause icon) | 120–150 ms | Standard |
+| Content changes (tab switch, placeholder to content, banners) | 150–220 ms | Emphasized decelerate in, accelerate out |
+| Big moves (open a page, sheets, player expand) | 250–320 ms | Emphasized |
+| Anything you drag (player, cover, sheets, queue rows) | Spring, no fixed time | Damping 0.85–1, medium stiffness; picks up the finger's speed on release |
+
+**Navigation**
+- Switching tabs: a quick crossfade (150 ms), no slide, because tabs are side by side, not stacked. Each tab keeps its scroll position.
+- Opening an album, artist, playlist or Settings page: it slides in a short way (about 24 dp) from the end edge while fading in. Going back reverses it.
+- Predictive back (Android 14+): the page or sheet follows the back swipe (slight shrink and edge shift) and only leaves when you let go; cancelling springs it back.
+
+**Player**
+- The mini player in the dock and the full player are one surface. Dragging the mini player up opens the player in step with your finger; the small cover grows into the big cover card. On release it finishes opening or springs back, based on how far and how fast you moved. Tapping does the same in 320 ms. Dragging down, or Back, closes it the same way.
+- Swiping the mini player down stops playback and clears it.
+- **Swipe the cover to skip:** the cover follows your finger sideways and the next cover rises from 92% size behind it. It skips only past about a third of the width or after a fast fling; otherwise it springs back. The gesture locks to one direction after the first few pixels, so a downward drag closes the player and never skips by accident. A light haptic tick confirms the skip. The previous and next buttons play the same card animation.
+- Like: the heart pops (1 → 1.2 → 1) with a haptic tick. Play and pause morph into each other.
+- Seek bar: the thumb grows while you drag it. Comment dots fade in once comments load. A light tick plays when scrubbing passes a comment dot.
+- Cover tint: the player background fades to the new song's tint over 400 ms.
+- Lyrics: the current line glides to the middle and grows to full size and contrast.
+
+**Lists**
+- **Reorder the queue:** press and drag a song's handle. The row lifts (slightly larger, darker surface), the others slide out of its way, and a haptic tick marks pick-up and each new slot.
+- **Swipe to remove** (queue, playlist, history): the row slides out, the list closes the gap, and an Undo snackbar shows for 5 seconds.
+- **Pull to refresh** on Home, Library and album, artist and playlist pages: a small black-and-white indicator at the top. The current content stays on screen and updates in place when new data arrives; nothing blanks out.
+
+**Loading and reloading**
+- First load: grey placeholder shapes in the layout of the real content, gently pulsing (opacity, about 1 s cycle), then a 150 ms crossfade to the content. No spinners in the middle of the screen.
+- Covers fade in over 120 ms when they come from the network, and appear at once when they are already in memory, so scrolling back never flickers.
+- Errors appear in place of the part that failed, with Try again. Retrying turns that part back into placeholders, not the whole screen.
+- The playback and offline banners slide down from the top in 200 ms and push content down rather than covering it.
+
+**Haptics**
+Light ticks only, and only where they confirm something: like, long press, a committed swipe-to-skip, reorder pick-up and slot changes, passing a comment dot while scrubbing. They follow the phone's own haptics setting.
+
+**Reduce motion**
+When the phone's "Remove animations" setting is on (animator duration scale 0), every animation above becomes an instant change. The card stack stays still, the tint switches at once and placeholders stop pulsing. Gestures still work and snap to their result. The app reads this setting once at start and whenever it changes.
+
+**Keeping it cheap**
+- Only position, scale and opacity are animated, through Compose graphics layers, so moving things never triggers a fresh layout or recomposition each frame.
+- Scroll-linked and drag-linked values are read in drawing or layout lambdas, not in composition.
+- No blur, glass, animated gradients, Lottie files or video backgrounds. One animation driver per gesture.
+- The home feed and the player are checked for dropped frames with benchmarks and Baseline Profiles in phase 4b.
 
 ## Design rules (from the design review)
 

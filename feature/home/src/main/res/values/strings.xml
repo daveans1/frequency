@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_greeting_morning">Good morning</string>
+    <string name="home_greeting_afternoon">Good afternoon</string>
+    <string name="home_greeting_evening">Good evening</string>
+    <string name="home_title">For you</string>
+    <string name="home_mood_all">All</string>
+    <string name="home_mood_relax">Relax</string>
+    <string name="home_mood_energize">Energize</string>
+    <string name="home_mood_focus">Focus</string>
+    <string name="home_mood_workout">Workout</string>
+    <string name="home_empty_title">Your mixes show up here</string>
+    <string name="home_empty_detail">Play a few songs and Frequency builds your Daily Mix, Jump back in and New releases.</string>
+    <string name="home_find_music">Find music</string>
+    <string name="home_jump_back_in">Jump back in</string>
+    <string name="home_new_releases">New releases</string>
+    <string name="account_menu">Account menu</string>
+</resources>

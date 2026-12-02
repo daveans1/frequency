@@ -1,0 +1,45 @@
+Frequency
+Copyright (C) 2026 Frequency contributors (https://github.com/daveans1/frequency)
+
+This program is free software: you can redistribute it and/or modify it under the terms of
+the GNU General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version. See LICENSE.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Frequency is not affiliated with, endorsed by or sponsored by YouTube or Google.
+
+-------------------------------------------------------------------------------
+Where this code comes from
+-------------------------------------------------------------------------------
+
+Frequency is a rewrite of an earlier fork, now archived at daveans1/frequency-legacy, which
+descends from GPL-3.0 YouTube Music clients. When code from those projects is adapted here
+(planned from phase 1: the InnerTube client, stream client list and comment parsing), the file
+keeps its original copyright lines and the original authors are listed below in the same
+change. Code from JioSaavn, Musixmatch and Kizzy integrations is never reused.
+
+Adapted code (none yet in phase 0):
+  - (to be listed per file as it is reused)
+
+-------------------------------------------------------------------------------
+Third-party components
+-------------------------------------------------------------------------------
+
+Inter Tight typeface
+  Copyright 2022 The Inter Project Authors (https://github.com/rsms/inter-tight)
+  SIL Open Font License 1.1, see core/design/OFL-InterTight.txt
+  Bundled at core/design/src/main/res/font/inter_tight.ttf
+
+Android Jetpack (Compose, Material 3, Core, Activity, Lifecycle, Navigation, Room, DataStore,
+SplashScreen) and Material icons
+  Copyright The Android Open Source Project
+  Apache License 2.0
+
+Kotlin, kotlinx.coroutines, kotlinx.serialization
+  Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+  Apache License 2.0
+
+The Frequency logo and app icon
+  Designed for Frequency. Part of this repository under GPL-3.0.

@@ -1,0 +1,21 @@
+package com.daveans.frequency.feature.settings
+
+/** Facts about the installed app, passed in from the app module. */
+data class AppInfo(
+    val versionName: String,
+    val versionCode: Int,
+    val sourceCodeUrl: String = "https://github.com/daveans1/frequency",
+)
+
+/** A credit on the licences page. */
+internal data class Credit(val name: String, val licence: String, val url: String)
+
+internal val Credits = listOf(
+    Credit("Inter Tight", "SIL Open Font License 1.1", "https://github.com/rsms/inter-tight"),
+    Credit("Jetpack Compose and Material 3", "Apache License 2.0", "https://developer.android.com/jetpack/androidx"),
+    Credit("AndroidX Core, Activity, Lifecycle, Navigation", "Apache License 2.0", "https://developer.android.com/jetpack/androidx"),
+    Credit("Room", "Apache License 2.0", "https://developer.android.com/jetpack/androidx/releases/room"),
+    Credit("DataStore", "Apache License 2.0", "https://developer.android.com/jetpack/androidx/releases/datastore"),
+    Credit("Material Symbols and Icons", "Apache License 2.0", "https://github.com/google/material-design-icons"),
+    Credit("Kotlin, kotlinx.coroutines, kotlinx.serialization", "Apache License 2.0", "https://github.com/JetBrains/kotlin"),
+)

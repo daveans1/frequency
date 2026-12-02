@@ -1,0 +1,234 @@
+package com.daveans.frequency.feature.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.compose.composable
+import com.daveans.frequency.core.datastore.SettingsRepository
+import com.daveans.frequency.core.design.component.BrandMark
+import com.daveans.frequency.core.design.component.NavigationRow
+import com.daveans.frequency.core.design.component.PageHeader
+import com.daveans.frequency.core.design.component.RadioGroup
+import com.daveans.frequency.core.design.component.SectionHeader
+import com.daveans.frequency.core.design.component.SwitchRow
+import com.daveans.frequency.core.design.theme.FrequencyDimens
+import com.daveans.frequency.core.design.theme.FrequencyTheme
+import kotlinx.serialization.Serializable
+
+@Serializable data object SettingsRoute
+@Serializable internal data object AppearanceRoute
+@Serializable internal data object CommentsPrivacyRoute
+@Serializable internal data object AboutRoute
+@Serializable internal data object LicencesRoute
+
+/** Settings and its pages. Each page opens on top of the tab you came from. */
+fun NavGraphBuilder.settingsGraph(
+    navController: NavController,
+    settingsRepository: SettingsRepository,
+    appInfo: AppInfo,
+) {
+    val back: () -> Unit = { navController.popBackStack() }
+    composable<SettingsRoute> {
+        SettingsPage(title = stringResource(R.string.settings_title), onBack = back) {
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.settings_appearance),
+                    summary = stringResource(R.string.settings_appearance_summary),
+                    icon = Icons.Rounded.Palette,
+                    onClick = { navController.navigate(AppearanceRoute) },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.settings_comments_privacy),
+                    summary = stringResource(R.string.settings_comments_privacy_summary),
+                    icon = Icons.Outlined.ChatBubbleOutline,
+                    onClick = { navController.navigate(CommentsPrivacyRoute) },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.settings_about),
+                    summary = stringResource(R.string.settings_about_summary),
+                    icon = Icons.Rounded.Info,
+                    onClick = { navController.navigate(AboutRoute) },
+                )
+            }
+        }
+    }
+    composable<AppearanceRoute> {
+        val viewModel = viewModel { SettingsViewModel(settingsRepository) }
+        val settings by viewModel.settings.collectAsStateWithLifecycle()
+        SettingsPage(title = stringResource(R.string.settings_appearance), onBack = back) {
+            item { SectionHeader(stringResource(R.string.appearance_theme)) }
+            item {
+                RadioGroup(
+                    options = themeOptions(),
+                    selected = settings.themeMode,
+                    onSelect = viewModel::setThemeMode,
+                )
+            }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.appearance_tint_player),
+                    summary = stringResource(R.string.appearance_tint_player_summary),
+                    checked = settings.tintPlayerFromCover,
+                    onCheckedChange = viewModel::setTintPlayerFromCover,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+        }
+    }
+    composable<CommentsPrivacyRoute> {
+        val viewModel = viewModel { SettingsViewModel(settingsRepository) }
+        val settings by viewModel.settings.collectAsStateWithLifecycle()
+        SettingsPage(title = stringResource(R.string.settings_comments_privacy), onBack = back) {
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.comments_dots),
+                    summary = stringResource(R.string.comments_dots_summary),
+                    checked = settings.commentDotsOnSeekBar,
+                    onCheckedChange = viewModel::setCommentDots,
+                )
+            }
+            item {
+                Text(
+                    stringResource(R.string.privacy_note),
+                    style = FrequencyTheme.type.body,
+                    color = FrequencyTheme.colors.textSecondary,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+            }
+        }
+    }
+    composable<AboutRoute> {
+        val uriHandler = LocalUriHandler.current
+        SettingsPage(title = stringResource(R.string.about_title), onBack = back) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BrandMark(size = 64.dp)
+                    Text("Frequency", style = FrequencyTheme.type.title, color = FrequencyTheme.colors.text, modifier = Modifier.padding(top = 8.dp))
+                    Text(
+                        stringResource(R.string.about_version, appInfo.versionName, appInfo.versionCode),
+                        style = FrequencyTheme.type.label,
+                        color = FrequencyTheme.colors.textSecondary,
+                    )
+                    Text(stringResource(R.string.about_tagline), style = FrequencyTheme.type.body, color = FrequencyTheme.colors.textSecondary)
+                }
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.about_source_code),
+                    summary = stringResource(R.string.about_source_code_summary),
+                    icon = Icons.Rounded.Code,
+                    onClick = { uriHandler.openUri(appInfo.sourceCodeUrl) },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.about_licences),
+                    summary = stringResource(R.string.about_licences_summary),
+                    icon = Icons.Rounded.Description,
+                    onClick = { navController.navigate(LicencesRoute) },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.about_privacy),
+                    summary = stringResource(R.string.about_privacy_summary),
+                    icon = Icons.Rounded.Lock,
+                    onClick = { navController.navigate(CommentsPrivacyRoute) },
+                )
+            }
+        }
+    }
+    composable<LicencesRoute> {
+        val uriHandler = LocalUriHandler.current
+        SettingsPage(title = stringResource(R.string.licences_title), onBack = back) {
+            item {
+                Text(
+                    stringResource(R.string.licences_intro),
+                    style = FrequencyTheme.type.body,
+                    color = FrequencyTheme.colors.textSecondary,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+            items(Credits, key = { it.name }) { credit ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable { uriHandler.openUri(credit.url) }
+                        .padding(vertical = 10.dp),
+                ) {
+                    Text(credit.name, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.text)
+                    Text(credit.licence, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(
+    title: String,
+    onBack: () -> Unit,
+    content: LazyListScope.() -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars),
+    ) {
+        PageHeader(
+            title = title,
+            backDescription = stringResource(R.string.back),
+            onBack = onBack,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.navigationBars),
+            contentPadding = PaddingValues(
+                start = FrequencyDimens.ScreenPadding,
+                end = FrequencyDimens.ScreenPadding,
+                bottom = 24.dp,
+            ),
+            content = content,
+        )
+    }
+}
