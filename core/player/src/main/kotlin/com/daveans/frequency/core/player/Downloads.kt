@@ -3,6 +3,7 @@ package com.daveans.frequency.core.player
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
@@ -26,13 +27,13 @@ enum class DownloadRefusal { StorageLimit }
  * storage (no permission needed, removed with the app). One instance per process, created on
  * the main thread.
  */
-@UnstableApi
+@OptIn(UnstableApi::class)
 class Downloads private constructor(context: Context, private val deps: PlaybackDependencies) {
     private val app = context.applicationContext
     private val json = Json { ignoreUnknownKeys = true }
     private val main = Handler(Looper.getMainLooper())
 
-    val manager: DownloadManager = DownloadManager(
+    internal val manager: DownloadManager = DownloadManager(
         app,
         StreamDataSourceFactory.database(app),
         StreamDataSourceFactory.downloadCache(app),
@@ -122,6 +123,9 @@ class Downloads private constructor(context: Context, private val deps: Playback
 
         @Volatile
         private var instance: Downloads? = null
+
+        /** The manager if something already created it, without starting one. */
+        fun peek(): Downloads? = instance
 
         fun get(context: Context): Downloads = instance ?: synchronized(this) {
             instance ?: Downloads(

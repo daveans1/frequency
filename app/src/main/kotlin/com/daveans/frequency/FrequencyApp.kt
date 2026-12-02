@@ -52,7 +52,20 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.daveans.frequency.core.design.component.Dock
 import com.daveans.frequency.core.design.component.DockTab
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.daveans.frequency.core.design.music.DownloadsView
+import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.model.DownloadState
+import com.daveans.frequency.feature.player.LyricsViewModel
+import com.daveans.frequency.feature.player.SleepTimerSheet
+import com.daveans.frequency.feature.settings.SettingsExtras
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.daveans.frequency.core.design.music.ShareLinks
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyMotion
@@ -104,8 +117,20 @@ fun FrequencyApp(
     var showAccountMenu by rememberSaveable { mutableStateOf(false) }
     var showUpNext by rememberSaveable { mutableStateOf(false) }
     var showComments by rememberSaveable { mutableStateOf(false) }
+    var showSleepTimer by rememberSaveable { mutableStateOf(false) }
     val playerViewModel = viewModel { PlayerViewModel(container.playerConnection, container.libraryRepository) }
     val commentsViewModel = viewModel { CommentsViewModel(container.commentSource, container.youTubeMusic, container.libraryRepository) }
+    val lyricsViewModel = viewModel { LyricsViewModel(container.lyricsCache, container.lrcLib, container.youTubeMusic) }
+    // Download markers and progress for every screen. The download manager starts only when needed.
+    val downloadStates by container.downloadRepository.states().collectAsStateWithLifecycle(initialValue = emptyMap())
+    val downloadsActive = downloadStates.values.any { it == DownloadState.Queued || it == DownloadState.Downloading }
+    val progressFlow = remember(downloadsActive) {
+        if (downloadsActive) container.downloads.progress else MutableStateFlow<Map<String, Float>>(emptyMap())
+    }
+    val downloadProgress by progressFlow.collectAsStateWithLifecycle()
+    val downloadsView = remember(downloadStates, downloadProgress) { DownloadsView(downloadStates, downloadProgress) }
+    // Download progress shows in a notification; Android 13+ asks once, the first time.
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val playback by playerViewModel.state.collectAsStateWithLifecycle()
     val playerSheet = rememberPlayerSheetState()
     val scope = rememberCoroutineScope()
@@ -131,12 +156,28 @@ fun FrequencyApp(
             openTab = { tab ->
                 navController.navigateToTab(if (tab == AppMusicActions.Tab.Search) TopLevel.Search else TopLevel.Home)
             },
+            requestNotifications = {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                }
+            },
+        )
+    }
+    val settingsExtras = remember {
+        SettingsExtras(
+            downloadBytes = container.downloadRepository.bytesUsed(),
+            openDownloads = { actions.openDownloads() },
+            backup = BackupManager(context.applicationContext as android.app.Application, container),
         )
     }
     val browseDeps = remember {
         BrowseDependencies(
             youTube = container.youTubeMusic,
             library = container.libraryRepository,
+            downloads = container.downloadRepository,
+            downloadLimitMb = container.downloadLimitMb,
             historyPaused = container.historyPaused,
             setHistoryPaused = { paused -> container.appScope.launch { container.settingsRepository.setHistoryPaused(paused) } },
         )
@@ -147,7 +188,7 @@ fun FrequencyApp(
     val openAccount = { showAccountMenu = true }
     val findMusic = { navController.navigateToTab(TopLevel.Search) }
 
-    CompositionLocalProvider(LocalMusicActions provides actions) {
+    CompositionLocalProvider(LocalMusicActions provides actions, LocalDownloads provides downloadsView) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -208,6 +249,7 @@ fun FrequencyApp(
                         settingsRepository = container.settingsRepository,
                         library = container.libraryRepository,
                         appInfo = appInfo,
+                        extras = settingsExtras,
                     )
                 }
             }
@@ -242,10 +284,12 @@ fun FrequencyApp(
                 viewModel = playerViewModel,
                 sheet = playerSheet,
                 comments = commentsViewModel,
+                lyrics = lyricsViewModel,
                 tintFromCover = settings.tintPlayerFromCover,
                 showCommentDots = settings.commentDotsOnSeekBar,
                 onOpenUpNext = { showUpNext = true },
                 onOpenComments = { showComments = true },
+                onOpenSleepTimer = { showSleepTimer = true },
                 onTryAnotherMethod = {
                     playerSheet.collapse()
                     navController.navigate(PlaybackRoute)
@@ -275,6 +319,10 @@ fun FrequencyApp(
             CommentsSheet(viewModel = commentsViewModel, playerViewModel = playerViewModel, onDismiss = { showComments = false })
         }
 
+        if (showSleepTimer) {
+            SleepTimerSheet(viewModel = playerViewModel, onDismiss = { showSleepTimer = false })
+        }
+
         if (showAccountMenu) {
             AccountMenuSheet(
                 themeMode = settings.themeMode,
@@ -287,6 +335,10 @@ fun FrequencyApp(
                     showAccountMenu = false
                     actions.openHistory()
                 },
+                onOpenDownloads = {
+                    showAccountMenu = false
+                    actions.openDownloads()
+                },
                 onDismiss = { showAccountMenu = false },
             )
         }
@@ -294,14 +346,21 @@ fun FrequencyApp(
         actions.options?.let { request ->
             val song = request.song
             val liked by container.libraryRepository.isLiked(song.id).collectAsStateWithLifecycle(initialValue = false)
-            val downloadLater = stringResource(R.string.options_download_later)
+            val downloadState = downloadStates[song.id]
             SongOptionsSheet(
                 song = song,
                 liked = liked,
+                downloadState = downloadState,
                 extras = request.extras,
                 handlers = SongOptionHandlers(
                     addToPlaylist = { actions.addToPlaylist(listOf(song)) },
-                    download = { actions.showMessage(downloadLater) },
+                    download = {
+                        when (downloadState) {
+                            DownloadState.Done -> actions.removeDownload(song)
+                            DownloadState.Queued, DownloadState.Downloading -> Unit
+                            else -> actions.download(listOf(song))
+                        }
+                    },
                     share = { actions.share(song.title, ShareLinks.song(song.id)) },
                     playNext = { actions.playNext(song) },
                     addToQueue = { actions.addToQueue(song) },

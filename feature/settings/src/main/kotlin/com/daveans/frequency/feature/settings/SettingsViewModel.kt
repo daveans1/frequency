@@ -39,6 +39,10 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
         viewModelScope.launch { repository.setHistoryPaused(paused) }
     }
 
+    fun update(transform: (UserSettings) -> UserSettings) {
+        viewModelScope.launch { repository.update(transform) }
+    }
+
     fun setCommentDots(enabled: Boolean) {
         viewModelScope.launch { repository.setCommentDotsOnSeekBar(enabled) }
     }

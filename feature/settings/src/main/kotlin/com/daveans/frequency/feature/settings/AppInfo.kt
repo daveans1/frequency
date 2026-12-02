@@ -16,6 +16,7 @@ internal val Credits = listOf(
     Credit("AndroidX Core, Activity, Lifecycle, Navigation", "Apache License 2.0", "https://developer.android.com/jetpack/androidx"),
     Credit("NewPipe Extractor", "GNU General Public License 3.0", "https://github.com/TeamNewPipe/NewPipeExtractor"),
     Credit("Media3 (ExoPlayer)", "Apache License 2.0", "https://github.com/androidx/media"),
+    Credit("LRCLIB (lyrics)", "Open lyrics database, free to use", "https://lrclib.net"),
     Credit("OkHttp", "Apache License 2.0", "https://github.com/square/okhttp"),
     Credit("Coil", "Apache License 2.0", "https://github.com/coil-kt/coil"),
     Credit("Room", "Apache License 2.0", "https://developer.android.com/jetpack/androidx/releases/room"),

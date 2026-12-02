@@ -17,7 +17,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
@@ -73,8 +75,10 @@ fun NavGraphBuilder.settingsGraph(
     settingsRepository: SettingsRepository,
     library: LibraryRepository,
     appInfo: AppInfo,
+    extras: SettingsExtras,
 ) {
     val back: () -> Unit = { navController.popBackStack() }
+    listeningGraph(settingsRepository, extras, back)
     composable<SettingsRoute> {
         SettingsPage(title = stringResource(R.string.settings_title), onBack = back) {
             item {
@@ -91,6 +95,22 @@ fun NavGraphBuilder.settingsGraph(
                     summary = stringResource(R.string.settings_playback_summary),
                     icon = Icons.Rounded.GraphicEq,
                     onClick = { navController.navigate(PlaybackRoute) },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.settings_downloads),
+                    summary = stringResource(R.string.settings_downloads_summary),
+                    icon = Icons.Rounded.Download,
+                    onClick = { navController.navigate(DownloadsStorageRoute) },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.settings_backup),
+                    summary = stringResource(R.string.settings_backup_summary),
+                    icon = Icons.Rounded.Backup,
+                    onClick = { navController.navigate(BackupRoute) },
                 )
             }
             item {
@@ -132,12 +152,14 @@ fun NavGraphBuilder.settingsGraph(
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
+            contentLocaleSettings(viewModel, settings)
         }
     }
     composable<PlaybackRoute> {
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         val automatic = stringResource(R.string.playback_method_automatic)
+        val pipedLabel = stringResource(R.string.piped_only)
         SettingsPage(title = stringResource(R.string.settings_playback), onBack = back) {
             item { SectionHeader(stringResource(R.string.playback_method)) }
             item {
@@ -149,7 +171,8 @@ fun NavGraphBuilder.settingsGraph(
             }
             item {
                 val options = listOf<Pair<String?, String>>(null to automatic) +
-                    YouTubeClient.known.values.filter { it.givesDirectUrls }.map { it.name to it.name }
+                    YouTubeClient.known.values.filter { it.givesDirectUrls }.map { it.name to it.name } +
+                    (if (settings.pipedInstance != null) listOf<Pair<String?, String>>(PIPED to pipedLabel) else emptyList())
                 RadioGroup(
                     options = options,
                     selected = settings.pinnedStreamClient,
@@ -173,6 +196,8 @@ fun NavGraphBuilder.settingsGraph(
                     onCheckedChange = viewModel::setAutoplay,
                 )
             }
+            pipedSettings(viewModel, settings)
+            audioSettings(viewModel, settings)
         }
     }
     composable<CommentsPrivacyRoute> {
@@ -323,7 +348,7 @@ fun NavGraphBuilder.settingsGraph(
 }
 
 @Composable
-private fun SettingsPage(
+internal fun SettingsPage(
     title: String,
     onBack: () -> Unit,
     content: LazyListScope.() -> Unit,

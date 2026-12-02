@@ -16,7 +16,17 @@ import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.database.SearchHistoryRepository
 import com.daveans.frequency.core.datastore.RemoteConfigRepository
 import com.daveans.frequency.core.datastore.SettingsRepository
+import com.daveans.frequency.core.database.DownloadRepository
+import com.daveans.frequency.core.database.LyricsCache
 import com.daveans.frequency.core.innertube.AudioQuality
+import com.daveans.frequency.core.innertube.ContentLocale
+import com.daveans.frequency.core.innertube.LrcLib
+import com.daveans.frequency.core.innertube.PipedSource
+import com.daveans.frequency.core.model.DownloadState
+import com.daveans.frequency.core.model.StreamQuality
+import com.daveans.frequency.core.player.Downloads
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.daveans.frequency.core.innertube.CommentSource
 import com.daveans.frequency.core.innertube.YouTubeCommentSource
 import com.daveans.frequency.core.model.Song
@@ -48,6 +58,7 @@ class FrequencyApplication : Application(), PlaybackDependencies.Provider, Singl
         super.onCreate()
         container = AppContainer(this)
         container.appScope.launch { container.remoteConfig.refreshIfStale() }
+        container.startWatchers()
     }
 
     /** Covers decoded at display size, memory cache capped at about 15% of app memory. */
@@ -75,11 +86,20 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     val settingsRepository: SettingsRepository by lazy { SettingsRepository.create(application) }
 
     /** Settings as a value the player can read at any moment. */
-    val settings: StateFlow<UserSettings> by lazy {
+    override val settings: StateFlow<UserSettings> by lazy {
         settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, UserSettings())
     }
 
-    private val database: FrequencyDatabase by lazy { FrequencyDatabase.create(application) }
+    val database: FrequencyDatabase by lazy { FrequencyDatabase.create(application) }
+
+    val downloadRepository: DownloadRepository by lazy { DownloadRepository(database) }
+
+    val lyricsCache: LyricsCache by lazy { LyricsCache(database) }
+
+    val lrcLib: LrcLib by lazy { LrcLib(okHttpClient) }
+
+    /** The download manager. Created on first use, on the main thread. */
+    val downloads: Downloads get() = Downloads.get(application)
 
     val searchHistoryRepository: SearchHistoryRepository by lazy {
         SearchHistoryRepository(database.searchHistoryDao())
@@ -104,6 +124,8 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
             clientOrder = { remoteConfig.config.value.streamClientOrder },
             pinnedClient = { settings.value.pinnedStreamClient },
             fallback = NewPipeFallback(okHttpClient),
+            piped = PipedSource(okHttpClient) { settings.value.pipedInstance },
+            pipedEnabled = { PipedSource.normalize(settings.value.pipedInstance) != null },
         )
     }
 
@@ -118,14 +140,65 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
         appScope.launch { libraryRepository.recordPlay(song) }
     }
 
+    /** The downloads storage limit, for the Downloads page. */
+    val downloadLimitMb: StateFlow<Long> by lazy {
+        settings.map { it.downloadLimitMb }.stateIn(appScope, SharingStarted.Eagerly, UserSettings().downloadLimitMb)
+    }
+
     /** History pause as a flow for the history page. */
     val historyPaused: StateFlow<Boolean> by lazy {
         settings.map { it.historyPaused }.stateIn(appScope, SharingStarted.Eagerly, false)
     }
 
-    /** High on Wi-Fi and other unmetered networks, Normal on mobile data (setting in phase 3). */
+    /** The quality chosen for Wi-Fi or for mobile data; Auto is High unless the network is metered. */
     override fun currentQuality(): AudioQuality {
         val cm = application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        return if (cm.isActiveNetworkMetered) AudioQuality.Normal else AudioQuality.High
+        val metered = cm.isActiveNetworkMetered
+        val chosen = if (metered) settings.value.qualityMobile else settings.value.qualityWifi
+        return when (chosen) {
+            StreamQuality.High -> AudioQuality.High
+            StreamQuality.Normal -> AudioQuality.Normal
+            StreamQuality.Auto -> if (metered) AudioQuality.Normal else AudioQuality.High
+        }
+    }
+
+    override fun onDownloadChanged(songId: String, song: Song?, state: DownloadState, bytes: Long) {
+        appScope.launch { downloadRepository.record(song, songId, state, bytes) }
+    }
+
+    override fun onDownloadRemoved(songId: String) {
+        appScope.launch { downloadRepository.remove(songId) }
+    }
+
+    /**
+     * Keeps running parts in step with settings: content language and country for YouTube,
+     * the Wi-Fi only rule for downloads, and "auto-download liked songs".
+     */
+    fun startWatchers() {
+        val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        appScope.launch {
+            settings.map { it.contentLanguage to it.contentCountry }.distinctUntilChanged().collect { (language, country) ->
+                val phone = ContentLocale.fromSystem()
+                youTubeMusic.innerTube.locale = ContentLocale(
+                    hl = language?.takeIf { it.isNotBlank() } ?: phone.hl,
+                    gl = country?.takeIf { it.length == 2 } ?: phone.gl,
+                )
+            }
+        }
+        mainScope.launch {
+            settings.map { it.downloadWifiOnly }.distinctUntilChanged().collect { wifiOnly ->
+                Downloads.peek()?.setWifiOnly(wifiOnly)
+            }
+        }
+        // Liked songs download by themselves when the setting is on (checked on start and on each like).
+        mainScope.launch {
+            combine(
+                settings.map { it.autoDownloadLiked }.distinctUntilChanged(),
+                libraryRepository.likedSongs(),
+                downloadRepository.states(),
+            ) { enabled, liked, states -> if (enabled) liked.filter { it.id !in states } else emptyList() }
+                .distinctUntilChanged()
+                .collect { missing -> if (missing.isNotEmpty()) downloads.add(missing) }
+        }
     }
 }

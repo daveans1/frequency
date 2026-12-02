@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
@@ -51,6 +52,7 @@ import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.feature.library.NameDialog
 
@@ -76,6 +78,7 @@ class SongOptionHandlers(
 fun SongOptionsSheet(
     song: Song,
     liked: Boolean,
+    downloadState: DownloadState?,
     extras: List<SongOptionExtra>,
     handlers: SongOptionHandlers,
     onDismiss: () -> Unit,
@@ -105,7 +108,18 @@ fun SongOptionsSheet(
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuickAction(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.options_add_to_playlist), run(handlers.addToPlaylist), Modifier.weight(1f))
-                QuickAction(Icons.Rounded.Download, stringResource(R.string.options_download), run(handlers.download), Modifier.weight(1f))
+                QuickAction(
+                    if (downloadState == DownloadState.Done) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                    stringResource(
+                        when (downloadState) {
+                            DownloadState.Done -> R.string.options_remove_download
+                            DownloadState.Queued, DownloadState.Downloading -> R.string.options_downloading
+                            else -> R.string.options_download
+                        },
+                    ),
+                    run(handlers.download),
+                    Modifier.weight(1f),
+                )
                 QuickAction(Icons.Rounded.Share, stringResource(R.string.options_share), run(handlers.share), Modifier.weight(1f))
             }
             HorizontalDivider(color = colors.divider)

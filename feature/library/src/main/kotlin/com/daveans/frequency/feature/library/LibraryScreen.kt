@@ -56,7 +56,9 @@ import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.TabHeader
 import com.daveans.frequency.core.design.music.BrowseItemRow
+import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -118,7 +120,7 @@ fun LibraryScreen(
     var renaming by remember { mutableStateOf<LocalPlaylist?>(null) }
     var deleting by remember { mutableStateOf<LocalPlaylist?>(null) }
     val removedLabel = stringResource(R.string.library_removed)
-    val downloadsSoon = stringResource(R.string.library_downloads_soon)
+    val downloadedCount = LocalDownloads.current.states.values.count { it == DownloadState.Done }
     val yourPlaylist = stringResource(R.string.library_your_playlist)
 
     val entries = buildList {
@@ -184,9 +186,9 @@ fun LibraryScreen(
                 )
                 CollectionTile(
                     title = stringResource(R.string.library_downloaded),
-                    subtitle = pluralStringResource(R.plurals.library_song_count, 0, 0),
+                    subtitle = pluralStringResource(R.plurals.library_song_count, downloadedCount, downloadedCount),
                     icon = Icons.Rounded.DownloadDone,
-                    onClick = { actions.showMessage(downloadsSoon) },
+                    onClick = { actions.openDownloads() },
                     modifier = Modifier.weight(1f),
                 )
             }
