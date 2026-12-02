@@ -84,6 +84,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -228,20 +231,22 @@ private fun PlayerContent(
             FrequencyIconButton(Icons.Rounded.Speaker, stringResource(R.string.player_output), { openOutputSwitcher(context) })
         }
 
-        Spacer(Modifier.height(12.dp))
-        CoverStack(
-            state = state,
-            onSkipNext = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                connection.next()
-            },
-            onSkipPrevious = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                connection.previous()
-            },
-            modifier = Modifier.weight(1f, fill = false).widthIn(max = 420.dp),
-        )
-        Spacer(Modifier.height(20.dp))
+        // The cover sits centred in whatever height is left, so the controls hug the bottom
+        // instead of leaving an empty band under them on tall phones.
+        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+            CoverStack(
+                state = state,
+                onSkipNext = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    connection.next()
+                },
+                onSkipPrevious = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    connection.previous()
+                },
+                modifier = Modifier.widthIn(max = 420.dp),
+            )
+        }
 
         // Title, artist and like.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -290,9 +295,22 @@ private fun PlayerContent(
                 { connection.setShuffle(!state.shuffle) },
                 tint = if (state.shuffle) colors.text else colors.textSecondary,
             )
-            FrequencyIconButton(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), connection::previous)
+            FrequencyIconButton(
+                Icons.Rounded.SkipPrevious,
+                stringResource(R.string.player_previous),
+                connection::previous,
+                iconSize = 44.dp,
+                buttonSize = 64.dp,
+            )
             PlayPauseButton(isPlaying = state.isPlaying, onClick = connection::togglePlay)
-            FrequencyIconButton(Icons.Rounded.SkipNext, stringResource(R.string.player_next), connection::next, enabled = state.hasNext)
+            FrequencyIconButton(
+                Icons.Rounded.SkipNext,
+                stringResource(R.string.player_next),
+                connection::next,
+                enabled = state.hasNext,
+                iconSize = 44.dp,
+                buttonSize = 64.dp,
+            )
             FrequencyIconButton(
                 if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 stringResource(
@@ -307,14 +325,15 @@ private fun PlayerContent(
             )
         }
 
-        // Tool row, icons only.
+        // Tool row: labelled tiles for lyrics, the queue, comments and more.
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            FrequencyIconButton(Icons.Rounded.FormatQuote, stringResource(R.string.player_lyrics), onOpenLyrics)
-            FrequencyIconButton(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.player_up_next), onOpenUpNext)
+            ToolTile(Icons.Rounded.FormatQuote, stringResource(R.string.player_lyrics), onOpenLyrics, Modifier.weight(1f))
+            ToolTile(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.player_up_next), onOpenUpNext, Modifier.weight(1f))
             CommentsButton(
+                modifier = Modifier.weight(1f),
                 countText = commentState.countText.takeIf { commentState.songId == song.id },
                 off = commentState.status == CommentsStatus.TurnedOff && commentState.target == CommentsTarget.Song,
                 onClick = onOpenComments,
@@ -324,7 +343,7 @@ private fun PlayerContent(
             val equalizerLabel = stringResource(R.string.player_equalizer)
             val detailsLabel = stringResource(R.string.details_title)
             val detailsValue = state.stream?.let { stringResource(R.string.details_kbps, it.kbps) }
-            FrequencyIconButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_more), {
+            ToolTile(Icons.Rounded.MoreHoriz, stringResource(R.string.player_more), modifier = Modifier.weight(1f), onClick = {
                 actions.showSongOptions(
                     song,
                     listOf(
@@ -403,33 +422,55 @@ private fun CoverStack(
 
 /** The comments icon with its count; dimmed with no number when comments are off. */
 @Composable
-private fun CommentsButton(countText: String?, off: Boolean, onClick: () -> Unit) {
-    val colors = FrequencyTheme.colors
-    val label = when {
+private fun CommentsButton(countText: String?, off: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val description = when {
         off -> stringResource(R.string.player_comments_off)
         countText != null -> stringResource(R.string.player_comments_count, countText)
         else -> stringResource(R.string.player_comments)
     }
-    Box(contentAlignment = Alignment.TopEnd) {
-        FrequencyIconButton(
-            Icons.Rounded.ChatBubbleOutline,
+    // The tile shows the count when there is one; the screen reader hears the full sentence.
+    ToolTile(
+        Icons.Rounded.ChatBubbleOutline,
+        if (!off && countText != null) countText else stringResource(R.string.player_comments),
+        onClick,
+        modifier,
+        dimmed = off,
+        description = description,
+    )
+}
+
+/** A player tool: icon over a short label on a soft tile. */
+@Composable
+private fun ToolTile(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    dimmed: Boolean = false,
+    description: String = label,
+) {
+    val colors = FrequencyTheme.colors
+    val tint = if (dimmed) colors.textSecondary else colors.text
+    Column(
+        modifier
+            .clip(FrequencyShapes.Small)
+            .background(colors.text.copy(alpha = 0.08f))
+            .clickable(onClick = onClick, role = Role.Button)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .heightIn(min = 60.dp)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Text(
             label,
-            onClick,
-            tint = if (off) colors.textSecondary.copy(alpha = 0.5f) else colors.text,
+            style = FrequencyTheme.type.caption,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics { },
         )
-        if (!off && countText != null) {
-            Text(
-                countText,
-                style = FrequencyTheme.type.caption,
-                color = colors.background,
-                maxLines = 1,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .clip(CircleShape)
-                    .background(colors.text)
-                    .padding(horizontal = 5.dp),
-            )
-        }
     }
 }
 
