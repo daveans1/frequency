@@ -16,7 +16,7 @@
     <string name="home_new_releases">New releases</string>
     <string name="account_menu">Account menu</string>
     <string name="home_play_mix">Play %1$s</string>
-    <string name="home_failed">Couldn't load Home. Check your connection.</string>
+    <string name="home_failed">Couldn\'t load Home. Check your connection.</string>
     <string name="home_try_again">Try again</string>
     <string name="home_source">Home</string>
 </resources>
