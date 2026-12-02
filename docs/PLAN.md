@@ -92,5 +92,6 @@ A review of the plan on 2 December 2026 closed these gaps (details in [ARCHITECT
 
 ## Still open
 
+- **Community and donate links (before phase 4b).** David may add a Telegram group and a donate link to About. Ask him for them when 4b starts. Keep them in the remote config so they can change without an app update.
 - **Where to publish.** Google Play removes apps that stream or download from YouTube, so GitHub Releases plus IzzyOnDroid is recommended. David will decide later.
 - Remaining design work (large text, loading placeholders, a few banners): see the end of [DESIGN.md](DESIGN.md).
