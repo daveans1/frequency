@@ -27,6 +27,13 @@ Adapted code (none yet in phase 0):
 Third-party components
 -------------------------------------------------------------------------------
 
+NewPipe Extractor (stream fallback)
+  Copyright Team NewPipe and contributors (https://github.com/TeamNewPipe/NewPipeExtractor)
+  GNU General Public License 3.0. Used as a library, unmodified.
+
+Media3 / ExoPlayer, OkHttp, Coil
+  Apache License 2.0
+
 Inter Tight typeface
   Copyright 2022 The Inter Project Authors (https://github.com/rsms/inter-tight)
   SIL Open Font License 1.1, see core/design/OFL-InterTight.txt
