@@ -49,6 +49,16 @@ jobs:
             exit 1
           fi
 
+      - name: Build preview APK (release speed, test signing)
+        run: ./gradlew assemblePreview --stacktrace
+
+      - name: Upload preview APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: frequency-preview
+          path: app/build/outputs/apk/preview/*.apk
+          retention-days: 14
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v5
         with:
