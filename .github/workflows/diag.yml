@@ -4,8 +4,9 @@ on:
 jobs:
   diag:
     strategy:
+      fail-fast: false
       matrix:
-        ref: [main, 950992c]
+        ref: [main, 950992c949026f4c87cfe1cc9441ac89eecd036c]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
