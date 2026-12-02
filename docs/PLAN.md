@@ -43,7 +43,7 @@ Every feature the app should have, where a person finds it, and the phase that b
 | Account | YouTube Music sign-in (sync your library, post comments), sign out. No Frequency account | Account menu, Settings › Accounts | 4 |
 | Settings | Theme: system, light or dark; tint the player from the cover | Account menu (quick switch), Settings › Appearance | 0 |
 | Settings | App language, content country | Settings › Appearance | 3 |
-| Settings | Backup file saved to any folder or cloud app (Google Drive, Nextcloud…), weekly automatic backup, restore; import from the old Frequency app | Settings › Backup | 3 (automatic: 4) |
+| Settings | Backup file saved to any folder or cloud app (Google Drive, Nextcloud…), weekly automatic backup, restore | Settings › Backup | 3 (automatic: 4) |
 | Settings | About: version, open-source licences, source code, terms, privacy policy | Settings › About | 0 |
 | Settings | About extras: the GitHub repository, report a bug (opens a new GitHub issue with the app version filled in), what's new in this version, the developer's GitHub profile | Settings › About | 4b |
 | Settings | App updates: check for updates now, automatic daily check (can be turned off), a banner with Update that downloads the new APK from GitHub Releases and opens Android's installer | Settings › About, Home banner | 4b |

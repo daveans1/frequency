@@ -45,6 +45,10 @@ class Downloads private constructor(context: Context, private val deps: Playback
         addListener(Listener())
     }
 
+    init {
+        reconcile()
+    }
+
     private val _progress = MutableStateFlow<Map<String, Float>>(emptyMap())
 
     /** Progress (0 to 1) of downloads in flight, by song id. */
@@ -78,6 +82,30 @@ class Downloads private constructor(context: Context, private val deps: Playback
         val wanted = requirementsFor(wifiOnly)
         if (manager.requirements != wanted) {
             DownloadService.sendSetRequirements(app, FrequencyDownloadService::class.java, wanted, false)
+        }
+    }
+
+    /**
+     * Brings the Downloads list in line with Media3's own index, for anything that finished or
+     * failed while the app wasn't listening (for example after the app was closed mid-download).
+     */
+    private fun reconcile() {
+        Executors.newSingleThreadExecutor().execute {
+            runCatching {
+                manager.downloadIndex.getDownloads().use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val d = cursor.download
+                        val state = when (d.state) {
+                            Download.STATE_COMPLETED -> DownloadState.Done
+                            Download.STATE_FAILED -> DownloadState.Failed
+                            Download.STATE_DOWNLOADING -> DownloadState.Downloading
+                            Download.STATE_REMOVING -> null
+                            else -> DownloadState.Queued
+                        } ?: continue
+                        deps.onDownloadChanged(d.request.id, songOf(d), state, d.bytesDownloaded)
+                    }
+                }
+            }
         }
     }
 

@@ -44,6 +44,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -162,12 +163,20 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
         }
     }
 
+    /**
+     * Download changes are written one at a time, in the order they happen. Written in parallel,
+     * a late "downloading" could land after "done" and leave a finished song looking stuck.
+     */
+    private val downloadWrites = Channel<suspend () -> Unit>(Channel.UNLIMITED).also { channel ->
+        appScope.launch { for (write in channel) runCatching { write() } }
+    }
+
     override fun onDownloadChanged(songId: String, song: Song?, state: DownloadState, bytes: Long) {
-        appScope.launch { downloadRepository.record(song, songId, state, bytes) }
+        downloadWrites.trySend { downloadRepository.record(song, songId, state, bytes) }
     }
 
     override fun onDownloadRemoved(songId: String) {
-        appScope.launch { downloadRepository.remove(songId) }
+        downloadWrites.trySend { downloadRepository.remove(songId) }
     }
 
     /**

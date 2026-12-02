@@ -38,9 +38,20 @@ data class PlaybackState(
     val sleepEndOfSong: Boolean = false,
     /** The player's audio session, for the phone's equalizer. 0 when unknown. */
     val audioSessionId: Int = 0,
+    /** The built-in equalizer's bands and presets, or null when the phone has none. */
+    val equalizer: EqualizerInfo? = null,
 ) {
     val hasNext get() = currentIndex in 0 until queue.lastIndex || repeatMode != Player.REPEAT_MODE_OFF
 }
+
+/** What the phone's equalizer offers: band centres in Hz, the level range and levels in millibels, presets. */
+data class EqualizerInfo(
+    val bandsHz: List<Int>,
+    val levels: List<Int>,
+    val minLevel: Int,
+    val maxLevel: Int,
+    val presets: List<String>,
+)
 
 /** A playback problem in plain terms. */
 sealed interface PlaybackError {
@@ -223,6 +234,15 @@ class PlayerConnection(private val context: Context) {
                 sleepAtMs = c.sessionExtras.getLong(PlaybackService.EXTRA_SLEEP_AT).takeIf { it > 0 },
                 sleepEndOfSong = c.sessionExtras.getBoolean(PlaybackService.EXTRA_SLEEP_END_OF_SONG),
                 audioSessionId = c.sessionExtras.getInt(PlaybackService.EXTRA_AUDIO_SESSION),
+                equalizer = c.sessionExtras.getIntArray(PlaybackService.EXTRA_EQ_BANDS)?.let { bands ->
+                    EqualizerInfo(
+                        bandsHz = bands.toList(),
+                        levels = c.sessionExtras.getIntArray(PlaybackService.EXTRA_EQ_LEVELS)?.toList().orEmpty(),
+                        minLevel = c.sessionExtras.getInt(PlaybackService.EXTRA_EQ_MIN, -1500),
+                        maxLevel = c.sessionExtras.getInt(PlaybackService.EXTRA_EQ_MAX, 1500),
+                        presets = c.sessionExtras.getStringArrayList(PlaybackService.EXTRA_EQ_PRESETS).orEmpty(),
+                    )
+                },
             )
         }
     }

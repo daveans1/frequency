@@ -71,7 +71,7 @@
     <string name="settings_downloads">Downloads and storage</string>
     <string name="settings_downloads_summary">Storage limit, Wi-Fi only, auto-download likes</string>
     <string name="settings_backup">Backup</string>
-    <string name="settings_backup_summary">Back up to a file, restore, import from the old Frequency</string>
+    <string name="settings_backup_summary">Back up to a file or restore one</string>
     <string name="audio_quality_wifi">Quality on Wi-Fi</string>
     <string name="audio_quality_mobile">Quality on mobile data</string>
     <string name="audio_quality_auto">Auto (High unless the network is metered)</string>
@@ -113,8 +113,6 @@
     <string name="backup_now_summary">Save one file with your library and settings. Pick any folder, including Google Drive.</string>
     <string name="backup_restore">Restore from a backup</string>
     <string name="backup_restore_summary">Replace this phone\'s library and settings with a backup file</string>
-    <string name="backup_import_old">Import from the old Frequency</string>
-    <string name="backup_import_old_summary">Add likes, playlists and history from an old Frequency backup file</string>
     <string name="backup_note">The backup holds your library, playlists, listening history and settings. It never holds a password or sign-in. Downloads are not included.</string>
     <string name="backup_working">Working on it…</string>
     <string name="backup_saved">Backup saved</string>
@@ -124,7 +122,4 @@
     <string name="backup_restore_title">Restore this backup?</string>
     <string name="backup_restore_body">Your library, playlists, history and settings on this phone are replaced by the backup\'s. Frequency restarts afterwards.</string>
     <string name="backup_restore_confirm">Restore</string>
-    <string name="backup_imported_title">Imported</string>
-    <string name="backup_imported_body">Liked songs: %1$d\nPlaylists: %2$d\nAlbums: %3$d\nArtists: %4$d\nPlays in history: %5$d</string>
-    <string name="backup_done">Done</string>
 </resources>

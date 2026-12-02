@@ -119,6 +119,7 @@ fun PlayerOverlay(
     onOpenUpNext: () -> Unit,
     onOpenComments: () -> Unit,
     onOpenSleepTimer: () -> Unit,
+    onOpenEqualizer: () -> Unit,
     onTryAnotherMethod: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -161,6 +162,7 @@ fun PlayerOverlay(
                         onOpenComments = onOpenComments,
                         onOpenLyrics = { showLyrics = true },
                         onOpenSleepTimer = onOpenSleepTimer,
+                        onOpenEqualizer = onOpenEqualizer,
                         onTryAnotherMethod = onTryAnotherMethod,
                     )
                 }
@@ -181,6 +183,7 @@ private fun PlayerContent(
     onOpenComments: () -> Unit,
     onOpenLyrics: () -> Unit,
     onOpenSleepTimer: () -> Unit,
+    onOpenEqualizer: () -> Unit,
     onTryAnotherMethod: () -> Unit,
 ) {
     val colors = FrequencyTheme.colors
@@ -314,15 +317,12 @@ private fun PlayerContent(
             )
             val sleepLabel = sleepTimerLabel(state)
             val equalizerLabel = stringResource(R.string.player_equalizer)
-            val noEqualizer = stringResource(R.string.player_equalizer_missing)
             FrequencyIconButton(Icons.Rounded.MoreHoriz, stringResource(R.string.player_more), {
                 actions.showSongOptions(
                     song,
                     listOf(
                         SongOptionExtra(sleepLabel, Icons.Rounded.Bedtime, onOpenSleepTimer),
-                        SongOptionExtra(equalizerLabel, Icons.Rounded.Equalizer) {
-                            if (!openEqualizer(context, state.audioSessionId)) actions.showMessage(noEqualizer)
-                        },
+                        SongOptionExtra(equalizerLabel, Icons.Rounded.Equalizer, onOpenEqualizer),
                     ),
                 )
             })
@@ -574,20 +574,25 @@ internal fun formatTime(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
-/** Opens Android's own output picker (phone, Bluetooth), or Bluetooth settings on older phones. */
-/** Opens the phone's own equalizer for the player's audio. False when the phone has none. */
-private fun openEqualizer(context: Context, audioSessionId: Int): Boolean {
-    val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+private fun phoneEqualizerIntent(audioSessionId: Int, packageName: String) =
+    Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
         .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
-        .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+        .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
         .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-    return try {
-        context.startActivity(intent)
-        true
-    } catch (e: ActivityNotFoundException) {
-        false
-    }
+
+/** True when the phone has its own equalizer app that can attach to the player's audio. */
+fun hasPhoneEqualizer(context: Context): Boolean =
+    phoneEqualizerIntent(0, context.packageName).resolveActivity(context.packageManager) != null
+
+/** Opens the phone's own equalizer for the player's audio. False when the phone has none. */
+fun openPhoneEqualizer(context: Context, audioSessionId: Int): Boolean = try {
+    context.startActivity(phoneEqualizerIntent(audioSessionId, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    true
+} catch (e: ActivityNotFoundException) {
+    false
 }
+
+/** Opens Android's own output picker (phone, Bluetooth), or Bluetooth settings on older phones. */
 
 private fun openOutputSwitcher(context: Context) {
     val panel = Intent("com.android.settings.panel.action.MEDIA_OUTPUT")

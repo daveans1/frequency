@@ -5,7 +5,6 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.daveans.frequency.core.database.FrequencyDatabase
-import com.daveans.frequency.core.database.OldAppImporter
 import com.daveans.frequency.feature.settings.BackupActions
 import com.daveans.frequency.feature.settings.RestoreOutcome
 import kotlinx.coroutines.Dispatchers
@@ -19,8 +18,7 @@ import kotlin.system.exitProcess
 /**
  * The backup file: one zip with the database and the settings, written through Android's file
  * picker so it can go to the phone, an SD card or a cloud app. It never holds a sign-in.
- * Restoring a Frequency backup replaces the library and restarts the app; an old Frequency
- * backup (`song.db` inside) is added to the library instead.
+ * Restoring a backup replaces the library and settings and restarts the app.
  */
 class BackupManager(
     private val app: Application,
@@ -51,20 +49,12 @@ class BackupManager(
         }.getOrDefault(false)
     }
 
-    override suspend fun restore(uri: Uri, oldAppOnly: Boolean): RestoreOutcome = withContext(Dispatchers.IO) {
+    override suspend fun restore(uri: Uri): RestoreOutcome = withContext(Dispatchers.IO) {
         val work = File(app.cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
         try {
             val found = unzip(uri, work) ?: return@withContext RestoreOutcome.NotABackup
-            val newDb = found[DB_ENTRY]
-            val oldDb = found[OLD_DB_ENTRY]
-            when {
-                newDb != null && !oldAppOnly -> replaceWith(newDb, found[SETTINGS_ENTRY])
-                oldDb != null -> {
-                    if (!isSqlite(oldDb)) return@withContext RestoreOutcome.NotABackup
-                    RestoreOutcome.Imported(OldAppImporter(container.database).import(oldDb))
-                }
-                else -> RestoreOutcome.NotABackup
-            }
+            val db = found[DB_ENTRY] ?: return@withContext RestoreOutcome.NotABackup
+            replaceWith(db, found[SETTINGS_ENTRY])
         } catch (e: Exception) {
             RestoreOutcome.Failed
         } finally {
@@ -116,26 +106,11 @@ class BackupManager(
         }
     }.getOrNull()
 
-    private fun isSqlite(file: File): Boolean =
-        file.length() > 16 && file.inputStream().use { String(it.readNBytesCompat(15)) == "SQLite format 3" }
-
-    private fun java.io.InputStream.readNBytesCompat(n: Int): ByteArray {
-        val buffer = ByteArray(n)
-        var read = 0
-        while (read < n) {
-            val r = read(buffer, read, n - read)
-            if (r < 0) break
-            read += r
-        }
-        return buffer.copyOf(read)
-    }
-
     private companion object {
         const val MANIFEST = "frequency-backup.json"
         const val DB_ENTRY = "frequency.db"
         const val SETTINGS_ENTRY = "settings.json"
-        const val OLD_DB_ENTRY = "song.db"
-        val KNOWN = setOf(MANIFEST, DB_ENTRY, SETTINGS_ENTRY, OLD_DB_ENTRY)
+        val KNOWN = setOf(MANIFEST, DB_ENTRY, SETTINGS_ENTRY)
 
         /** The database version this app reads; a backup from a newer app is refused. */
         const val DATABASE_VERSION = 3

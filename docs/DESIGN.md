@@ -90,7 +90,7 @@ Search settings, then groups that each open their own page:
 - **Listening:** Playback and audio, Lyrics, Downloads and storage
 - **Comments and privacy:** comment dots on the seek bar, hidden people, listening history
 - **Connected apps:** Android Auto, Last.fm
-- **Backup:** back up to a file now, automatic weekly backup to a folder you pick (Google Drive and similar apps work), restore, import from the old Frequency
+- **Backup:** back up to a file now, automatic weekly backup to a folder you pick (Google Drive and similar apps work), restore
 - **About:** version, check for updates (and an automatic daily check switch), what's new, source code on GitHub, report a bug, the developer's GitHub, open-source licences, terms, privacy policy
 
 ### Settings › Playback and audio
@@ -110,14 +110,14 @@ Full screen on the player's cover tint: small song header, synced lines in big E
 - **Turned off:** "Comments are off for this song" with one action, "Show music video comments" when a linked video has them.
 
 ### Welcome (first run)
-Shown once. Logo, "Welcome to Frequency", one line on what the app is, then Theme (System / Light / Dark), Content country (taken from the phone) and "Coming from the old Frequency? Import your backup file". "Start listening" is the main button; "Sign in to YouTube Music" sits under it as optional; Skip is top right. A small line says the app is free, open source and not affiliated with YouTube or Google. In dark mode the background is brand navy.
+Shown once. Logo, "Welcome to Frequency", one line on what the app is, then Theme (System / Light / Dark), Content country (taken from the phone). "Start listening" is the main button; "Sign in to YouTube Music" sits under it as optional; Skip is top right. A small line says the app is free, open source and not affiliated with YouTube or Google. In dark mode the background is brand navy.
 
 ### Sign in to YouTube Music
 Opens only when you try to comment or turn on sync. Says everything works without it, lists what signing in adds (library sync, posting comments, history and recommendations), and three plain notes: you sign in on Google's own page and the sign-in stays encrypted on the phone; comments are public on YouTube under your channel name; YouTube can rarely flag accounts used in unofficial apps. Buttons: "Continue to Google sign-in" and "Not now".
 
 ### Offline, empty and playback blocked
 - **Offline (Home):** a slim "You're offline. Showing downloads." banner, mood chips and Daily Mix greyed out with "Needs a connection", then Your downloads. The mini player keeps playing downloaded music.
-- **Empty (Library):** "Songs you like show up here", "Find music", and "Import from the old Frequency". The dock has no mini player because nothing has played yet.
+- **Empty (Library):** "Songs you like show up here" and "Find music". The dock has no mini player because nothing has played yet.
 - **Playback blocked (Player):** a card "Playback is down right now" with the reason in plain words, "Try another method" and "Play downloads". The play button becomes Try again.
 
 ## Motion and gestures
