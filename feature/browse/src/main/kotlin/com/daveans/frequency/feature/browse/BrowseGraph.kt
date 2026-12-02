@@ -112,7 +112,7 @@ internal fun PageFrame(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = pad, end = pad, bottom = LocalDockClearance.current + 24.dp),
         ) {
-            item(key = "top") {
+            item(key = "page-top") {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

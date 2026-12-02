@@ -192,7 +192,7 @@ fun SearchScreen(
                 item(key = "mood-header-${section.title}") {
                     SectionHeader(title = section.title, modifier = Modifier.padding(top = 12.dp))
                 }
-                items(section.categories.chunked(2), key = { pair -> "mood-${section.title}-${pair.first().title}" }) { pair ->
+                items(section.categories.chunked(2)) { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
                         pair.forEach { category ->
                             BrowseTile(
@@ -290,7 +290,7 @@ private fun LazyListScope.results(
                     )
                 }
             }
-            items(results.items, key = { item -> "item-${item.id}" }) { item ->
+            items(results.items.distinctBy { it.id }, key = { item -> "item-${item.id}" }) { item ->
                 if (item is SongItem) {
                     SongListRow(
                         song = item.song,

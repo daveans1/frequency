@@ -321,7 +321,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                         )
                     }
                 }
-                itemsIndexed(shown, key = { _, s -> "song-${s.id}" }) { index, song ->
+                itemsIndexed(shown, key = { i, s -> if (kind == PlaylistKind.YouTube) "song-$i-${s.id}" else "song-${s.id}" }) { index, song ->
                     val extras = when (kind) {
                         PlaylistKind.Local -> listOf(
                             SongOptionExtra(removeFromPlaylist, Icons.Rounded.RemoveCircleOutline) {
