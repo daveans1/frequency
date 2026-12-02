@@ -161,7 +161,13 @@ fun FrequencyApp(
                 playerSheet.collapse()
             },
             openTab = { tab ->
-                navController.navigateToTab(if (tab == AppMusicActions.Tab.Search) TopLevel.Search else TopLevel.Home)
+                navController.navigateToTab(
+                    when (tab) {
+                        AppMusicActions.Tab.Search -> TopLevel.Search
+                        AppMusicActions.Tab.Library -> TopLevel.Library
+                        AppMusicActions.Tab.Home -> TopLevel.Home
+                    },
+                )
             },
             requestNotifications = {
                 if (Build.VERSION.SDK_INT >= 33 &&
@@ -380,9 +386,13 @@ fun FrequencyApp(
             // Songs from some lists don't carry their album; look it up so "Go to album" can show.
             var albumId by remember(song.id) { mutableStateOf(song.album?.id) }
             LaunchedEffect(song.id) {
-                if (albumId == null && !song.isVideo) {
+                if (albumId == null) {
+                    // A music video has no album itself; its linked studio song version does.
                     albumId = runCatching {
-                        container.youTubeMusic.next(song.id).items.firstOrNull { it.id == song.id }?.album?.id
+                        val ytm = container.youTubeMusic
+                        val playId = song.songVersionId ?: ytm.songVersionOf(song.id)
+                        val items = ytm.next(playId).items
+                        (items.firstOrNull { it.id == playId } ?: items.firstOrNull())?.album?.id
                     }.getOrNull()
                 }
             }
