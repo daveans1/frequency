@@ -37,6 +37,8 @@ data class Artist(
     val id: String,
     val name: String,
     val thumbnailUrl: String? = null,
+    /** "1.2M subscribers" or "Artist", as YouTube words it. */
+    val subtitle: String? = null,
 )
 
 data class Playlist(
@@ -48,7 +50,7 @@ data class Playlist(
     val isLocal: Boolean = false,
 )
 
-/** A YouTube comment on the playing song. */
+/** A YouTube comment on the playing song (or on its linked music video). */
 data class Comment(
     val id: String,
     val authorName: String,
@@ -56,10 +58,14 @@ data class Comment(
     val authorAvatarUrl: String?,
     val text: String,
     val publishedText: String,
-    val likeCount: Long,
+    /** As YouTube shows it ("1.2K"), or null when nobody liked it. */
+    val likeCountText: String?,
     val replyCount: Int,
     /** The moment the comment mentions, in milliseconds, when it has one. */
     val momentMs: Long? = null,
+    /** Token that loads this comment's replies, when it has any. */
+    val repliesToken: String? = null,
+    val isPinned: Boolean = false,
     val isOwn: Boolean = false,
 )
 
@@ -93,3 +99,17 @@ data class PlaylistItem(val playlist: Playlist, val author: String? = null) : Br
     override val title get() = playlist.title
     override val thumbnailUrl get() = playlist.thumbnailUrl
 }
+
+/** A row of items on Home, an artist page or a mood page, e.g. "New releases". */
+data class Shelf(
+    val title: String,
+    val items: List<BrowseItem>,
+    val subtitle: String? = null,
+)
+
+/** A play of a song, for Listening history. */
+data class HistoryEntry(
+    val id: Long,
+    val song: Song,
+    val playedAt: Long,
+)

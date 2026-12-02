@@ -81,7 +81,7 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
         SearchHistoryRepository(database.searchHistoryDao())
     }
 
-    val libraryRepository: LibraryRepository by lazy { LibraryRepository(database.songDao()) }
+    val libraryRepository: LibraryRepository by lazy { LibraryRepository(database) }
 
     override val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()

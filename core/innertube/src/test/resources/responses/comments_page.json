@@ -1,0 +1,178 @@
+{
+ "onResponseReceivedEndpoints": [
+  {
+   "reloadContinuationItemsCommand": {
+    "slot": "RELOAD_CONTINUATION_SLOT_HEADER",
+    "continuationItems": [
+     {
+      "commentsHeaderRenderer": {
+       "countText": {
+        "runs": [
+         {
+          "text": "1,234"
+         },
+         {
+          "text": " Comments"
+         }
+        ]
+       },
+       "sortMenu": {
+        "sortFilterSubMenuRenderer": {
+         "subMenuItems": [
+          {
+           "title": "Top comments",
+           "serviceEndpoint": {
+            "continuationCommand": {
+             "token": "sortTopToken"
+            }
+           }
+          },
+          {
+           "title": "Newest first",
+           "serviceEndpoint": {
+            "continuationCommand": {
+             "token": "sortNewestToken"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "reloadContinuationItemsCommand": {
+    "slot": "RELOAD_CONTINUATION_SLOT_BODY",
+    "continuationItems": [
+     {
+      "commentThreadRenderer": {
+       "commentViewModel": {
+        "commentViewModel": {
+         "commentKey": "key1",
+         "pinnedText": "Pinned by Rema"
+        }
+       },
+       "replies": {
+        "commentRepliesRenderer": {
+         "contents": [
+          {
+           "continuationItemRenderer": {
+            "continuationEndpoint": {
+             "continuationCommand": {
+              "token": "repliesToken1"
+             }
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     {
+      "commentThreadRenderer": {
+       "commentViewModel": {
+        "commentViewModel": {
+         "commentKey": "key2"
+        }
+       }
+      }
+     },
+     {
+      "commentThreadRenderer": {
+       "commentViewModel": {
+        "commentViewModel": {
+         "commentKey": "keyMissing"
+        }
+       }
+      }
+     },
+     {
+      "continuationItemRenderer": {
+       "continuationEndpoint": {
+        "continuationCommand": {
+         "token": "commentsPage2"
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "frameworkUpdates": {
+  "entityBatchUpdate": {
+   "mutations": [
+    {
+     "entityKey": "key1",
+     "payload": {
+      "commentEntityPayload": {
+       "properties": {
+        "commentId": "Ugx1",
+        "content": {
+         "content": "2:21 this part!!",
+         "commandRuns": [
+          {
+           "startIndex": 0,
+           "length": 4,
+           "onTap": {
+            "innertubeCommand": {
+             "watchEndpoint": {
+              "videoId": "vidCalmDown",
+              "startTimeSeconds": 141
+             }
+            }
+           }
+          }
+         ]
+        },
+        "publishedTime": "2 days ago"
+       },
+       "author": {
+        "channelId": "UCama",
+        "displayName": "@ama",
+        "avatarThumbnailUrl": "https://yt3.example/UCama"
+       },
+       "toolbar": {
+        "likeCountNotliked": "1.2K",
+        "replyCount": "14"
+       }
+      }
+     }
+    },
+    {
+     "entityKey": "key2",
+     "payload": {
+      "commentEntityPayload": {
+       "properties": {
+        "commentId": "Ugx2",
+        "content": {
+         "content": "Who's here in 2026?"
+        },
+        "publishedTime": "1 month ago"
+       },
+       "author": {
+        "channelId": "UCkofi",
+        "displayName": "@kofi",
+        "avatarThumbnailUrl": "https://yt3.example/UCkofi"
+       },
+       "toolbar": {
+        "likeCountNotliked": "0",
+        "replyCount": "0"
+       }
+      }
+     }
+    },
+    {
+     "entityKey": "other",
+     "payload": {
+      "engagementToolbarStateEntityPayload": {}
+     }
+    }
+   ]
+  }
+ }
+}

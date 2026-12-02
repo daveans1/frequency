@@ -11,8 +11,8 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * The daily "canary": checks against the real YouTube Music that search, the song-version swap
- * and stream links still work. Skipped in normal test runs; the scheduled CI job runs it with
+ * The daily "canary": checks against the real YouTube Music that search, the song-version swap,
+ * stream links, pages and comments still work. Skipped in normal test runs; the scheduled CI job runs it with
  * `-Pcanary`, and opens an issue when it fails. With `-PcanaryDump=dir`, the raw responses are
  * saved so they can become new parser fixtures.
  */
@@ -80,6 +80,44 @@ class CanaryTest {
         dump("suggestions.json") {
             innerTube.post(YouTubeClient.WEB_REMIX, "music/get_search_suggestions") { put("input", "daft pu") }
         }
+    }
+
+    @Test
+    fun `home, pages and comments load`() = runBlocking {
+        assumeTrue("Canary only runs with -Pcanary", enabled)
+
+        val home = youTube.home()
+        println("Canary: home has ${home.shelves.size} shelves, ${home.chips.size} chips")
+        assertTrue("Home has no shelves", home.shelves.isNotEmpty())
+
+        val albumId = youTube.search("Daft Punk Random Access Memories", SearchFilter.Albums).items.firstOrNull()?.id
+        assertTrue("Album search returned nothing", albumId != null)
+        val album = youTube.album(albumId!!)
+        println("Canary: album ${album.album.title} has ${album.songs.size} songs")
+        assertTrue("Album page has no songs", album.songs.isNotEmpty())
+
+        val artistId = youTube.search("Daft Punk", SearchFilter.Artists).let { it.topResult?.takeIf { r -> r is com.daveans.frequency.core.model.ArtistItem } ?: it.items.firstOrNull() }?.id
+        assertTrue("Artist search returned nothing", artistId != null)
+        val artist = youTube.artist(artistId!!)
+        println("Canary: artist ${artist.artist.name}, ${artist.topSongs.size} top songs, ${artist.shelves.size} shelves")
+        assertTrue("Artist page has no songs", artist.topSongs.isNotEmpty())
+
+        val moods = youTube.moods()
+        println("Canary: ${moods.sumOf { it.categories.size }} moods and genres")
+        assertTrue("No moods or genres", moods.isNotEmpty())
+
+        val start = youTube.commentsStart(OFFICIAL_VIDEO)
+        println("Canary: comments start $start")
+        assertTrue("Comments are not readable", start is CommentsStart.Ready)
+        val page = youTube.comments((start as CommentsStart.Ready).token, OFFICIAL_VIDEO)
+        println("Canary: ${page.comments.size} comments, count ${page.countText}, sorts ${page.sortTokens.keys}")
+        assertTrue("Comment page is empty", page.comments.isNotEmpty())
+
+        dump("home.json") { innerTube.post(YouTubeClient.WEB_REMIX, "browse") { put("browseId", "FEmusic_home") } }
+        dump("album.json") { innerTube.post(YouTubeClient.WEB_REMIX, "browse") { put("browseId", albumId) } }
+        dump("artist.json") { innerTube.post(YouTubeClient.WEB_REMIX, "browse") { put("browseId", artistId) } }
+        dump("watch_comments.json") { innerTube.post(YouTubeClient.WEB, "next") { put("videoId", OFFICIAL_VIDEO) } }
+        dump("comments_page.json") { innerTube.post(YouTubeClient.WEB, "next") { put("continuation", start.token) } }
     }
 
     /** Asks for the first bytes of a stream; 200 or 206 means it really plays. */

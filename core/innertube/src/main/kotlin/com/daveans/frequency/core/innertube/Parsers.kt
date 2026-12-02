@@ -21,14 +21,14 @@ import kotlinx.serialization.json.JsonObject
  */
 internal object Parsers {
 
-    private const val ARTIST = "MUSIC_PAGE_TYPE_ARTIST"
-    private const val USER_CHANNEL = "MUSIC_PAGE_TYPE_USER_CHANNEL"
-    private const val ALBUM = "MUSIC_PAGE_TYPE_ALBUM"
-    private const val PLAYLIST = "MUSIC_PAGE_TYPE_PLAYLIST"
+    internal const val ARTIST = "MUSIC_PAGE_TYPE_ARTIST"
+    internal const val USER_CHANNEL = "MUSIC_PAGE_TYPE_USER_CHANNEL"
+    internal const val ALBUM = "MUSIC_PAGE_TYPE_ALBUM"
+    internal const val PLAYLIST = "MUSIC_PAGE_TYPE_PLAYLIST"
     private const val SONG_TYPE = "MUSIC_VIDEO_TYPE_ATV"
     private val SEPARATOR = Regex("^\\s*[•·]\\s*$")
-    private val DURATION = Regex("^\\d{1,2}(:\\d{2}){1,2}$")
-    private val YEAR = Regex("^\\d{4}$")
+    internal val DURATION = Regex("^\\d{1,2}(:\\d{2}){1,2}$")
+    internal val YEAR = Regex("^\\d{4}$")
     private val TYPE_LABELS = setOf("Song", "Video", "Episode", "Podcast", "Album", "Single", "EP", "Playlist", "Artist")
 
     // ---- search ----
@@ -98,7 +98,8 @@ internal object Parsers {
         val watch = r.at("overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint")
             ?: columns.getOrNull(0).at("runs", 0, "navigationEndpoint", "watchEndpoint")
         val videoId = r.at("playlistItemData", "videoId").str ?: watch.at("videoId").str ?: return null
-        return SongItem(song(videoId, title, subtitleRuns, thumbnail, watch.musicVideoType()))
+        val fixed = r.at("fixedColumns", 0, "musicResponsiveListItemFixedColumnRenderer", "text").text()
+        return SongItem(song(videoId, title, subtitleRuns, thumbnail, watch.musicVideoType(), fixed))
     }
 
     private fun cardItem(card: JsonObject): BrowseItem? {
@@ -117,7 +118,7 @@ internal object Parsers {
         return browseItem(pageType, browseId, title, subtitleRuns, thumbnail)
     }
 
-    private fun browseItem(
+    internal fun browseItem(
         pageType: String,
         browseId: String,
         title: String,
@@ -141,16 +142,18 @@ internal object Parsers {
         else -> null
     }
 
-    private fun song(
+    internal fun song(
         videoId: String,
         title: String,
         subtitleRuns: List<JsonObject>,
         thumbnail: String?,
         musicVideoType: String?,
+        durationText: String? = null,
     ): Song {
         val groups = groups(subtitleRuns)
         val albumRun = subtitleRuns.firstOrNull { it.at("navigationEndpoint", "browseEndpoint").pageType() == ALBUM }
-        val duration = groups.lastOrNull()?.singleOrNull()?.get("text").str?.trim()?.takeIf(DURATION::matches)
+        val duration = durationText?.trim()?.takeIf(DURATION::matches)
+            ?: groups.lastOrNull()?.singleOrNull()?.get("text").str?.trim()?.takeIf(DURATION::matches)
         var artists = artistsOf(subtitleRuns)
         if (artists.isEmpty()) {
             // Artists without links (e.g. "Various Artists"): the first plain group, skipping the
@@ -179,7 +182,7 @@ internal object Parsers {
         )
     }
 
-    private fun artistsOf(runs: List<JsonObject>): List<ArtistRef> = runs.mapNotNull { run ->
+    internal fun artistsOf(runs: List<JsonObject>): List<ArtistRef> = runs.mapNotNull { run ->
         val browse = run.at("navigationEndpoint", "browseEndpoint") ?: return@mapNotNull null
         val type = browse.pageType()
         val id = browse.at("browseId").str
@@ -191,7 +194,7 @@ internal object Parsers {
     }.filter { it.name.isNotEmpty() }.distinctBy { it.id ?: it.name }
 
     /** Splits subtitle runs on the " • " separators. */
-    private fun groups(runs: List<JsonObject>): List<List<JsonObject>> {
+    internal fun groups(runs: List<JsonObject>): List<List<JsonObject>> {
         val result = mutableListOf<MutableList<JsonObject>>(mutableListOf())
         for (run in runs) {
             if (SEPARATOR.matches(run["text"].str.orEmpty())) result += mutableListOf<JsonObject>() else result.last() += run
@@ -199,10 +202,10 @@ internal object Parsers {
         return result.filter { it.isNotEmpty() }
     }
 
-    private fun JsonElement?.pageType(): String? =
+    internal fun JsonElement?.pageType(): String? =
         at("browseEndpointContextSupportedConfigs", "browseEndpointContextMusicConfig", "pageType").str
 
-    private fun JsonElement?.musicVideoType(): String? =
+    internal fun JsonElement?.musicVideoType(): String? =
         at("watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType").str
 
     // ---- player ----
@@ -243,6 +246,7 @@ internal object Parsers {
             "watchNextTabbedResultsRenderer", "tabs", 0, "tabRenderer", "content",
             "musicQueueRenderer", "content", "playlistPanelRenderer",
         ) ?: root.findFirst("playlistPanelRenderer")
+            ?: root.at("continuationContents", "playlistPanelContinuation")
         val songs = panel.at("contents").objects.mapNotNull { row ->
             runCatching { queueRow(row) }.getOrNull()
         }

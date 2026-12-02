@@ -12,4 +12,8 @@ data class UserSettings(
     /** A streaming client the person pinned, or null for Automatic. */
     val pinnedStreamClient: String? = null,
     val hideVideoOnlyResults: Boolean = false,
+    /** Add similar songs when the queue ends. */
+    val autoplay: Boolean = true,
+    /** Stop adding plays to Listening history. */
+    val historyPaused: Boolean = false,
 )

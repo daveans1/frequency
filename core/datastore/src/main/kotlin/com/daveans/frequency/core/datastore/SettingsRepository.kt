@@ -39,6 +39,14 @@ class SettingsRepository internal constructor(
         dataStore.updateData { it.copy(hideVideoOnlyResults = hide) }
     }
 
+    suspend fun setAutoplay(enabled: Boolean) {
+        dataStore.updateData { it.copy(autoplay = enabled) }
+    }
+
+    suspend fun setHistoryPaused(paused: Boolean) {
+        dataStore.updateData { it.copy(historyPaused = paused) }
+    }
+
     suspend fun setHasFinishedWelcome(done: Boolean) {
         dataStore.updateData { it.copy(hasFinishedWelcome = done) }
     }
