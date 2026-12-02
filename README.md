@@ -4,7 +4,9 @@
 
 A light, fast music app for Android, streaming from YouTube Music, with each song's YouTube comments and the moments people mention marked on the seek bar.
 
-> **Status: phase 1 (play music).** Search YouTube Music and listen: full player, mini player in the dock, Up next, notification and lock-screen controls, playback cache. Home feed, album and artist pages, and comments arrive in phase 2.
+> **Status: phase 3 (offline and lyrics).** Everything from phases 1 and 2 (search, the player, Home, album, artist and playlist pages, the library, history, autoplay and YouTube comments with seek-bar dots), plus downloads with a storage limit, synced lyrics from LRCLIB, audio settings (quality, normalize volume, skip silence, fades, the phone's equalizer), a sleep timer, a backup file with restore and import from the old app, content language and country, and the optional Piped proxy. YouTube Music sign-in and posting comments arrive in phase 4.
+>
+> **Testing:** install `frequency-preview` from a CI run. It is the optimized release build signed with a throwaway test key; `frequency-debug` is much slower.
 > The previous app lives on as [`frequency-legacy`](https://github.com/daveans1/frequency-legacy).
 
 ## What Frequency is
@@ -55,7 +57,7 @@ Debug builds install as `com.daveans.frequency.debug`, next to a release build. 
 | `feature:home`, `feature:search`, `feature:library`, `feature:player`, `feature:settings` | One per area of the app |
 | `build-logic` | Shared Gradle setup for all modules |
 
-`core:download` and `core:sync` join in the phases that need them. A daily CI job (`canary.yml`) checks search and stream links against the real YouTube Music.
+Downloads live in `core:player` (they share its stream resolver and caches) rather than a separate `core:download` module; `core:sync` joins in phase 4. A daily CI job (`canary.yml`) checks search and stream links against the real YouTube Music.
 
 ## Licence
 
