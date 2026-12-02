@@ -33,7 +33,7 @@ jobs:
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest :core:model:test --stacktrace
+        run: ./gradlew testDebugUnitTest :core:model:test :core:innertube:test --stacktrace
 
       - name: Lint
         run: ./gradlew :app:lintDebug --stacktrace

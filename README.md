@@ -4,7 +4,7 @@
 
 A light, fast music app for Android, streaming from YouTube Music, with each song's YouTube comments and the moments people mention marked on the seek bar.
 
-> **Status: phase 0 (foundation).** The app builds and shows its shell in light and dark: Home, Search and Library tabs, the account menu, Settings and About. Music playback arrives in phase 1.
+> **Status: phase 1 (play music).** Search YouTube Music and listen: full player, mini player in the dock, Up next, notification and lock-screen controls, playback cache. Home feed, album and artist pages, and comments arrive in phase 2.
 > The previous app lives on as [`frequency-legacy`](https://github.com/daveans1/frequency-legacy).
 
 ## What Frequency is
@@ -47,13 +47,15 @@ Debug builds install as `com.daveans.frequency.debug`, next to a release build. 
 |---|---|
 | `app` | Activity, splash, navigation, the dock |
 | `core:model` | Plain data types (Song, Album, Artist, Playlist, Comment, settings) |
+| `core:innertube` | YouTube Music: search, suggestions, the `next` queue, stream links with the client fallback chain, NewPipe fallback |
+| `core:player` | The Media3 playback service, stream resolving and cache, saved queue, and the screens' connection to it |
 | `core:design` | Colour tokens, Inter Tight type, shapes, shared components, the logo |
 | `core:database` | Room database (songs, search history, hidden comment authors) |
 | `core:datastore` | Settings file and the remote config format |
-| `feature:home`, `feature:search`, `feature:library`, `feature:settings` | One per area of the app |
+| `feature:home`, `feature:search`, `feature:library`, `feature:player`, `feature:settings` | One per area of the app |
 | `build-logic` | Shared Gradle setup for all modules |
 
-`core:innertube`, `core:player`, `core:download` and `core:sync` join in the phases that need them.
+`core:download` and `core:sync` join in the phases that need them. A daily CI job (`canary.yml`) checks search and stream links against the real YouTube Music.
 
 ## Licence
 

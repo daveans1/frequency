@@ -17,6 +17,13 @@
     <string name="settings_title">Settings</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_appearance_summary">Theme, player colour</string>
+    <string name="settings_playback">Playback and audio</string>
+    <string name="settings_playback_summary">Streaming method, video-only results</string>
+    <string name="playback_method">Streaming method</string>
+    <string name="playback_method_note">Automatic tries several ways to reach YouTube and remembers the one that works. It is best for most people. Pick one only to test, or if one works best on your network.</string>
+    <string name="playback_method_automatic">Automatic (recommended)</string>
+    <string name="playback_hide_video_only">Hide video-only results</string>
+    <string name="playback_hide_video_only_summary">Music videos already play as their song version. This hides the rest from search.</string>
     <string name="settings_comments_privacy">Comments and privacy</string>
     <string name="settings_comments_privacy_summary">Comment dots on the seek bar</string>
     <string name="settings_about">About</string>

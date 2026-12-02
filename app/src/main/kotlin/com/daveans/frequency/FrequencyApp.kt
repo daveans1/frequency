@@ -41,7 +41,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.daveans.frequency.core.design.component.Dock
 import com.daveans.frequency.core.design.component.DockTab
+import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyMotion
+import com.daveans.frequency.core.design.theme.LocalDockClearance
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.UserSettings
 import com.daveans.frequency.feature.home.HomeRoute
@@ -52,7 +59,15 @@ import com.daveans.frequency.feature.search.SearchRoute
 import com.daveans.frequency.feature.search.searchScreen
 import com.daveans.frequency.feature.settings.AccountMenuSheet
 import com.daveans.frequency.feature.settings.AppInfo
+import com.daveans.frequency.feature.settings.PlaybackRoute
 import com.daveans.frequency.feature.settings.SettingsRoute
+import com.daveans.frequency.feature.player.MiniPlayer
+import com.daveans.frequency.feature.player.PlayerOverlay
+import com.daveans.frequency.feature.player.PlayerViewModel
+import com.daveans.frequency.feature.player.UpNextSheet
+import com.daveans.frequency.feature.player.rememberPlayerSheetState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.daveans.frequency.feature.settings.settingsGraph
 import kotlinx.coroutines.launch
 
@@ -74,6 +89,10 @@ fun FrequencyApp(
     val destination = backStackEntry?.destination
     val currentTab = TopLevel.entries.firstOrNull { destination.isTab(it) }
     var showAccountMenu by rememberSaveable { mutableStateOf(false) }
+    var showUpNext by rememberSaveable { mutableStateOf(false) }
+    val playerViewModel = viewModel { PlayerViewModel(container.playerConnection, container.libraryRepository) }
+    val playback by playerViewModel.state.collectAsStateWithLifecycle()
+    val playerSheet = rememberPlayerSheetState()
     val scope = rememberCoroutineScope()
     val appInfo = remember(appInfoVersionName, appInfoVersionCode) {
         AppInfo(versionName = appInfoVersionName, versionCode = appInfoVersionCode)
@@ -89,42 +108,53 @@ fun FrequencyApp(
             .fillMaxSize()
             .background(FrequencyTheme.colors.background),
     ) {
-        NavHost(
-            navController = navController,
-            startDestination = HomeRoute,
-            modifier = Modifier.fillMaxSize(),
-            // Tabs crossfade; pages slide a short way from the end edge while fading.
-            enterTransition = {
-                if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
-                    fadeIn(FrequencyMotion.short())
-                } else {
-                    fadeIn(FrequencyMotion.enter()) + slideInHorizontally(FrequencyMotion.enter()) { pageShiftPx }
-                }
-            },
-            exitTransition = {
-                if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
-                    fadeOut(FrequencyMotion.short())
-                } else {
-                    fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT))
-                }
-            },
-            popEnterTransition = { fadeIn(FrequencyMotion.enter()) },
-            popExitTransition = {
-                fadeOut(FrequencyMotion.exit()) + slideOutHorizontally(FrequencyMotion.exit()) { pageShiftPx }
-            },
-        ) {
-            homeScreen(onOpenAccount = openAccount, onFindMusic = findMusic)
-            searchScreen(history = container.searchHistoryRepository, onOpenAccount = openAccount)
-            libraryScreen(
-                library = container.libraryRepository,
-                onOpenAccount = openAccount,
-                onFindMusic = findMusic,
-            )
-            settingsGraph(
+        val clearance = FrequencyDimens.DockClearance +
+            (if (playback.current != null) FrequencyDimens.MiniPlayerHeight else 0.dp) +
+            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        CompositionLocalProvider(LocalDockClearance provides clearance) {
+            NavHost(
                 navController = navController,
-                settingsRepository = container.settingsRepository,
-                appInfo = appInfo,
-            )
+                startDestination = HomeRoute,
+                modifier = Modifier.fillMaxSize(),
+                // Tabs crossfade; pages slide a short way from the end edge while fading.
+                enterTransition = {
+                    if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
+                        fadeIn(FrequencyMotion.short())
+                    } else {
+                        fadeIn(FrequencyMotion.enter()) + slideInHorizontally(FrequencyMotion.enter()) { pageShiftPx }
+                    }
+                },
+                exitTransition = {
+                    if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
+                        fadeOut(FrequencyMotion.short())
+                    } else {
+                        fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT))
+                    }
+                },
+                popEnterTransition = { fadeIn(FrequencyMotion.enter()) },
+                popExitTransition = {
+                    fadeOut(FrequencyMotion.exit()) + slideOutHorizontally(FrequencyMotion.exit()) { pageShiftPx }
+                },
+            ) {
+                homeScreen(onOpenAccount = openAccount, onFindMusic = findMusic)
+                searchScreen(
+                    history = container.searchHistoryRepository,
+                    youTube = container.youTubeMusic,
+                    hideVideoOnly = { container.settings.value.hideVideoOnlyResults },
+                    onPlay = { songs, index -> container.playerConnection.play(songs, index) },
+                    onOpenAccount = openAccount,
+                )
+                libraryScreen(
+                    library = container.libraryRepository,
+                    onOpenAccount = openAccount,
+                    onFindMusic = findMusic,
+                )
+                settingsGraph(
+                    navController = navController,
+                    settingsRepository = container.settingsRepository,
+                    appInfo = appInfo,
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -144,10 +174,29 @@ fun FrequencyApp(
                 ),
                 selectedIndex = currentTab?.ordinal ?: 0,
                 onSelect = { index -> navController.navigateToTab(TopLevel.entries[index]) },
-                // The mini player joins the dock in phase 1, once something has played.
-                miniPlayer = null,
+                // The mini player only appears once something has played.
+                miniPlayer = if (playback.current != null) {
+                    { MiniPlayer(viewModel = playerViewModel, sheet = playerSheet) }
+                } else {
+                    null
+                },
             )
         }
+
+        PlayerOverlay(
+            viewModel = playerViewModel,
+            sheet = playerSheet,
+            tintFromCover = settings.tintPlayerFromCover,
+            onOpenUpNext = { showUpNext = true },
+            onTryAnotherMethod = {
+                playerSheet.collapse()
+                navController.navigate(PlaybackRoute)
+            },
+        )
+    }
+
+    if (showUpNext) {
+        UpNextSheet(viewModel = playerViewModel, onDismiss = { showUpNext = false })
     }
 
     if (showAccountMenu) {

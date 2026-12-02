@@ -1,5 +1,6 @@
 package com.daveans.frequency.core.database
 
+import com.daveans.frequency.core.model.Song
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -20,7 +21,28 @@ class SearchHistoryRepository(private val dao: SearchHistoryDao) {
     suspend fun clear() = dao.clear()
 }
 
-/** Liked songs, read by the Library tab. */
+/** Liked songs, read by the Library tab and changed from the player. */
 class LibraryRepository(private val songDao: SongDao) {
     fun likedCount(): Flow<Int> = songDao.observeLikedCount()
+
+    fun isLiked(songId: String): Flow<Boolean> = songDao.observeIsLiked(songId).map { it == true }
+
+    suspend fun setLiked(song: Song, liked: Boolean) {
+        val existing = songDao.get(song.id)
+        val likedAt = if (liked) System.currentTimeMillis() else null
+        songDao.upsert(
+            SongEntity(
+                id = song.id,
+                title = song.title,
+                artistsText = song.artistsText,
+                albumId = song.album?.id,
+                albumTitle = song.album?.title,
+                durationMs = song.durationMs,
+                thumbnailUrl = song.thumbnailUrl,
+                isVideo = song.isVideo,
+                likedAt = likedAt,
+                addedAt = existing?.addedAt ?: System.currentTimeMillis(),
+            ),
+        )
+    }
 }

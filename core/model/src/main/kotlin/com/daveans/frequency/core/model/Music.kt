@@ -62,3 +62,34 @@ data class Comment(
     val momentMs: Long? = null,
     val isOwn: Boolean = false,
 )
+
+/** Anything a list can show: search results, shelves, library rows. */
+sealed interface BrowseItem {
+    val id: String
+    val title: String
+    val thumbnailUrl: String?
+}
+
+data class SongItem(val song: Song) : BrowseItem {
+    override val id get() = song.id
+    override val title get() = song.title
+    override val thumbnailUrl get() = song.thumbnailUrl
+}
+
+data class AlbumItem(val album: Album) : BrowseItem {
+    override val id get() = album.id
+    override val title get() = album.title
+    override val thumbnailUrl get() = album.thumbnailUrl
+}
+
+data class ArtistItem(val artist: Artist) : BrowseItem {
+    override val id get() = artist.id
+    override val title get() = artist.name
+    override val thumbnailUrl get() = artist.thumbnailUrl
+}
+
+data class PlaylistItem(val playlist: Playlist, val author: String? = null) : BrowseItem {
+    override val id get() = playlist.id
+    override val title get() = playlist.title
+    override val thumbnailUrl get() = playlist.thumbnailUrl
+}

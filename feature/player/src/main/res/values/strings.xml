@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_collapse">Close player</string>
+    <string name="player_now_playing">Now playing</string>
+    <string name="player_output">Audio output</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_next">Next</string>
+    <string name="player_previous">Previous</string>
+    <string name="player_shuffle_on">Shuffle on</string>
+    <string name="player_shuffle_off">Shuffle off</string>
+    <string name="player_repeat_off">Repeat off</string>
+    <string name="player_repeat_all">Repeat all</string>
+    <string name="player_repeat_one">Repeat one</string>
+    <string name="player_like">Like</string>
+    <string name="player_unlike">Remove like</string>
+    <string name="player_lyrics">Lyrics</string>
+    <string name="player_up_next">Up next</string>
+    <string name="player_comments">Comments</string>
+    <string name="player_more">More</string>
+    <string name="player_seek">Song position</string>
+    <string name="player_open">Open player</string>
+    <string name="player_blocked_title">Playback is down right now</string>
+    <string name="player_blocked_detail">YouTube is refusing every streaming method at the moment. Downloads still play.</string>
+    <string name="player_try_another">Try another method</string>
+    <string name="player_unavailable">This song isn\'t available</string>
+    <string name="player_offline">You\'re offline</string>
+    <string name="player_error_other">Something went wrong (%1$s)</string>
+    <string name="player_try_again">Try again</string>
+    <string name="up_next_title">Up next</string>
+    <string name="up_next_now_playing">Now playing</string>
+    <string name="up_next_next_in_queue">Next in queue</string>
+    <string name="up_next_clear">Clear</string>
+    <string name="up_next_reorder">Drag to reorder</string>
+    <string name="up_next_removed">Removed %1$s</string>
+    <string name="up_next_undo">Undo</string>
+    <string name="up_next_empty">Nothing else queued</string>
+</resources>

@@ -9,4 +9,7 @@ data class UserSettings(
     val tintPlayerFromCover: Boolean = true,
     val commentDotsOnSeekBar: Boolean = true,
     val hasFinishedWelcome: Boolean = false,
+    /** A streaming client the person pinned, or null for Automatic. */
+    val pinnedStreamClient: String? = null,
+    val hideVideoOnlyResults: Boolean = false,
 )

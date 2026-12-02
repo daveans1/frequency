@@ -1,0 +1,55 @@
+name: Canary
+
+# Once a day, check against the real YouTube Music that search, the song-version swap and
+# stream links still work. When it fails, an issue is opened so a fix can start before most
+# people notice. See docs/ARCHITECTURE.md › Testing and early warning.
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Check YouTube Music
+        id: check
+        run: ./gradlew :core:innertube:test --tests '*CanaryTest*' -Pcanary -PcanaryDump="$RUNNER_TEMP/responses" --stacktrace
+
+      - name: Keep the raw responses (for new parser fixtures)
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: canary-responses
+          path: ${{ runner.temp }}/responses
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Open an issue when it fails
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Canary: YouTube Music check failed"
+          existing=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "Still failing: $RUN_URL"
+          else
+            gh issue create --title "$title" --body "The daily check against YouTube Music failed. Search, the song-version swap or stream links may be broken. Details: $RUN_URL"
+          fi

@@ -1,0 +1,27 @@
+{"contents": {"singleColumnMusicWatchNextResultsRenderer": {"tabbedRenderer": {"watchNextTabbedResultsRenderer": {"tabs": [
+  {"tabRenderer": {"content": {"musicQueueRenderer": {"content": {"playlistPanelRenderer": {
+    "contents": [
+      {"playlistPanelVideoWrapperRenderer": {
+        "primaryRenderer": {"playlistPanelVideoRenderer": {
+          "videoId": "5NV6Rdv1a3I", "title": {"runs": [{"text": "Get Lucky (Official Video)"}]},
+          "longBylineText": {"runs": [{"text": "Daft Punk"}, {"text": " • "}, {"text": "1B views"}]},
+          "lengthText": {"runs": [{"text": "4:48"}]},
+          "navigationEndpoint": {"watchEndpoint": {"videoId": "5NV6Rdv1a3I", "watchEndpointMusicSupportedConfigs": {"watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_OMV"}}}}
+        }},
+        "counterpart": [{"counterpartRenderer": {"playlistPanelVideoRenderer": {
+          "videoId": "h5EofwRzit0", "title": {"runs": [{"text": "Get Lucky"}]},
+          "longBylineText": {"runs": [{"text": "Daft Punk"}, {"text": " • "}, {"text": "Random Access Memories"}, {"text": " • "}, {"text": "2013"}]},
+          "lengthText": {"runs": [{"text": "6:10"}]},
+          "navigationEndpoint": {"watchEndpoint": {"videoId": "h5EofwRzit0", "watchEndpointMusicSupportedConfigs": {"watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}}}}
+        }}}]
+      }},
+      {"playlistPanelVideoRenderer": {
+        "videoId": "nextSong001", "title": {"runs": [{"text": "Around the World"}]},
+        "longBylineText": {"runs": [{"text": "Daft Punk"}, {"text": " • "}, {"text": "Homework"}, {"text": " • "}, {"text": "1997"}]},
+        "lengthText": {"runs": [{"text": "7:09"}]},
+        "navigationEndpoint": {"watchEndpoint": {"videoId": "nextSong001", "watchEndpointMusicSupportedConfigs": {"watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}}}}
+      }}
+    ],
+    "continuations": [{"nextRadioContinuationData": {"continuation": "RADIO_CONT"}}]
+  }}}}}}
+]}}}}}

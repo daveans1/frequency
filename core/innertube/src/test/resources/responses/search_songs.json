@@ -1,0 +1,59 @@
+{
+  "responseContext": {"visitorData": "CgtWSVNJVE9SX0lE"},
+  "contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
+    {"musicCardShelfRenderer": {
+      "title": {"runs": [{"text": "Get Lucky", "navigationEndpoint": {"watchEndpoint": {"videoId": "h5EofwRzit0",
+        "watchEndpointMusicSupportedConfigs": {"watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}}}}}]},
+      "subtitle": {"runs": [{"text": "Song"}, {"text": " • "},
+        {"text": "Daft Punk", "navigationEndpoint": {"browseEndpoint": {"browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+          "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}},
+        {"text": " • "}, {"text": "6:10"}]},
+      "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+        {"url": "https://lh3.example/small", "width": 60, "height": 60},
+        {"url": "https://lh3.example/big", "width": 544, "height": 544}]}}}
+    }},
+    {"musicShelfRenderer": {"contents": [
+      {"musicResponsiveListItemRenderer": {
+        "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://lh3.example/a", "width": 120}]}}},
+        "overlay": {"musicItemThumbnailOverlayRenderer": {"content": {"musicPlayButtonRenderer": {"playNavigationEndpoint": {"watchEndpoint": {"videoId": "5NV6Rdv1a3I",
+          "watchEndpointMusicSupportedConfigs": {"watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_OMV"}}}}}}}},
+        "flexColumns": [
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Get Lucky (Official Video)"}]}}},
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+            {"text": "Daft Punk", "navigationEndpoint": {"browseEndpoint": {"browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+              "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}},
+            {"text": " • "}, {"text": "4:48"}]}}}
+        ]
+      }},
+      {"musicResponsiveListItemRenderer": {
+        "playlistItemData": {"videoId": "abc123def45"},
+        "flexColumns": [
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Lose Yourself to Dance"}]}}},
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+            {"text": "Daft Punk", "navigationEndpoint": {"browseEndpoint": {"browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+              "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}},
+            {"text": " & "},
+            {"text": "Pharrell Williams", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCphar",
+              "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}},
+            {"text": " • "},
+            {"text": "Random Access Memories", "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_ram",
+              "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}}}}},
+            {"text": " • "}, {"text": "5:53"}]}}}
+        ]
+      }},
+      {"musicResponsiveListItemRenderer": {
+        "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_ram",
+          "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}}}},
+        "flexColumns": [
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Random Access Memories"}]}}},
+          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Album"}, {"text": " • "},
+            {"text": "Daft Punk", "navigationEndpoint": {"browseEndpoint": {"browseId": "UC_kRDKYrUlrbtrSiyu5Tflg",
+              "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}},
+            {"text": " • "}, {"text": "2013"}]}}}
+        ]
+      }},
+      {"musicResponsiveListItemRenderer": {"flexColumns": []}}
+    ],
+    "continuations": [{"nextContinuationData": {"continuation": "CONT_TOKEN"}}]}}
+  ]}}}}]}}
+}

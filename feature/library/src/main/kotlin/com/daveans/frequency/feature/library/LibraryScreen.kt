@@ -44,6 +44,7 @@ import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.TabHeader
 import com.daveans.frequency.core.design.theme.FrequencyDimens
+import com.daveans.frequency.core.design.theme.LocalDockClearance
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import kotlinx.serialization.Serializable
@@ -85,7 +86,7 @@ fun LibraryScreen(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(bottom = FrequencyDimens.DockClearance + 24.dp),
+        contentPadding = PaddingValues(bottom = LocalDockClearance.current + 24.dp),
     ) {
         item {
             TabHeader(

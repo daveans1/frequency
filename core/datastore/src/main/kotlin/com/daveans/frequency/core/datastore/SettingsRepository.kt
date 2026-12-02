@@ -31,6 +31,14 @@ class SettingsRepository internal constructor(
         dataStore.updateData { it.copy(commentDotsOnSeekBar = enabled) }
     }
 
+    suspend fun setPinnedStreamClient(name: String?) {
+        dataStore.updateData { it.copy(pinnedStreamClient = name) }
+    }
+
+    suspend fun setHideVideoOnlyResults(hide: Boolean) {
+        dataStore.updateData { it.copy(hideVideoOnlyResults = hide) }
+    }
+
     suspend fun setHasFinishedWelcome(done: Boolean) {
         dataStore.updateData { it.copy(hasFinishedWelcome = done) }
     }

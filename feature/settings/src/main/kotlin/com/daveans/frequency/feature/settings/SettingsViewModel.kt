@@ -23,6 +23,14 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
         viewModelScope.launch { repository.setTintPlayerFromCover(enabled) }
     }
 
+    fun setPinnedStreamClient(name: String?) {
+        viewModelScope.launch { repository.setPinnedStreamClient(name) }
+    }
+
+    fun setHideVideoOnly(hide: Boolean) {
+        viewModelScope.launch { repository.setHideVideoOnlyResults(hide) }
+    }
+
     fun setCommentDots(enabled: Boolean) {
         viewModelScope.launch { repository.setCommentDotsOnSeekBar(enabled) }
     }

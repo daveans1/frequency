@@ -1,0 +1,11 @@
+{
+  "playabilityStatus": {"status": "OK"},
+  "streamingData": {"expiresInSeconds": "21540", "adaptiveFormats": [
+    {"itag": 137, "mimeType": "video/mp4; codecs=\"avc1.640028\"", "bitrate": 4000000, "url": "https://v.example/video"},
+    {"itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 130000, "contentLength": "4800000", "url": "https://v.example/140"},
+    {"itag": 249, "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 56000, "url": "https://v.example/249"},
+    {"itag": 251, "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 160000, "contentLength": "6000000", "url": "https://v.example/251"}
+  ]},
+  "playerConfig": {"audioConfig": {"loudnessDb": -6.5}},
+  "videoDetails": {"videoId": "h5EofwRzit0", "lengthSeconds": "369"}
+}

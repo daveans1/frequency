@@ -4,3 +4,14 @@
 # Keep line numbers for readable crash reports, but hide the source file names.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# NewPipe Extractor (stream fallback) runs YouTube's player code with Rhino, which uses
+# reflection. Keep both, and ignore desktop-only classes they reference.
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.ClassFileWriter
+-dontwarn org.mozilla.javascript.tools.**
+-dontwarn javax.script.**
+-dontwarn java.beans.**
+-dontwarn jdk.dynalink.**
+-dontwarn com.google.re2j.**
