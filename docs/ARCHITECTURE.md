@@ -133,7 +133,7 @@ Frequency shows each song's own YouTube comments, the same ones YouTube Music sh
 
 ## 7. Distribution
 
-Google Play removes apps that stream or download from YouTube outside its official player, so publishing there is likely to fail. Recommended: GitHub Releases and IzzyOnDroid (an F-Droid repository), with an in-app "new version available" check against GitHub's releases API. Android itself refuses an update signed with a different key, so a tampered APK can't replace the app. Comments use YouTube's own reporting either way. _Decision pending._
+Google Play removes apps that stream or download from YouTube outside its official player, so publishing there is likely to fail. Recommended: GitHub Releases and IzzyOnDroid (an F-Droid repository), with an in-app update check against GitHub's releases API (decided 2 December 2026, phase 4b): a daily check, a banner with Update, and the app downloads the APK and opens Android's installer, which always asks the person to confirm. Android itself refuses an update signed with a different key, so a tampered APK can't replace the app. Comments use YouTube's own reporting either way. _Decision pending._
 
 **No proprietary libraries** (no Firebase, no Google Play Services sign-in, no closed analytics), so the app qualifies for IzzyOnDroid / F-Droid and runs on phones without Google services.
 

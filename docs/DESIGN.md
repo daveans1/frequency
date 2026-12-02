@@ -91,7 +91,7 @@ Search settings, then groups that each open their own page:
 - **Comments and privacy:** comment dots on the seek bar, hidden people, listening history
 - **Connected apps:** Android Auto, Last.fm
 - **Backup:** back up to a file now, automatic weekly backup to a folder you pick (Google Drive and similar apps work), restore, import from the old Frequency
-- **About:** version, source code, open-source licences, terms, privacy policy
+- **About:** version, check for updates (and an automatic daily check switch), what's new, source code on GitHub, report a bug, the developer's GitHub, open-source licences, terms, privacy policy
 
 ### Settings › Playback and audio
 Streaming quality on Wi-Fi and on mobile data (Auto / Normal / High, with data use per hour), Streaming method (Automatic / choose a client / Piped proxy, with a short note that Automatic is best for most people), normalize volume, skip silence, "Hide video-only results" (off; music videos are already swapped for their song version), crossfade (slider, off to 12 s), gapless playback, autoplay similar songs, equalizer (opens the phone's), resume when headphones connect.

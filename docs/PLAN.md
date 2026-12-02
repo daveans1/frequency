@@ -45,6 +45,8 @@ Every feature the app should have, where a person finds it, and the phase that b
 | Settings | App language, content country | Settings › Appearance | 3 |
 | Settings | Backup file saved to any folder or cloud app (Google Drive, Nextcloud…), weekly automatic backup, restore; import from the old Frequency app | Settings › Backup | 3 (automatic: 4) |
 | Settings | About: version, open-source licences, source code, terms, privacy policy | Settings › About | 0 |
+| Settings | About extras: the GitHub repository, report a bug (opens a new GitHub issue with the app version filled in), what's new in this version, the developer's GitHub profile | Settings › About | 4b |
+| Settings | App updates: check for updates now, automatic daily check (can be turned off), a banner with Update that downloads the new APK from GitHub Releases and opens Android's installer | Settings › About, Home banner | 4b |
 | Later | Android Auto, home screen widget, Last.fm, Chromecast, a Replies view from YouTube's notifications | Settings › Connected apps | 5 |
 
 **Dropped from the old app:** JioSaavn 320 kbps matching, Musixmatch lyrics and the Kizzy Discord status (their licences forbid reuse in a fork), the committed signing key, ViVi-hosted pages, and Listen Together on ViVi's servers.
@@ -58,7 +60,7 @@ Every feature the app should have, where a person finds it, and the phase that b
 | 2 · Browse and library | 2 weeks | Home feed, album / artist / playlist pages, likes, playlists, history, autoplay, share, reading YouTube comments with seek-bar dots | A full everyday music app |
 | 3 · Offline and lyrics | 2 weeks | Downloads, storage limits, synced lyrics, audio settings, crossfade, sleep timer, backup file, import from the old app | Works offline |
 | 4 · Sign-in and posting | 2 weeks | YouTube Music sign-in and two-way sync, posting / replying / liking comments, automatic backup to a folder | Your library everywhere, and your own comments |
-| 4b · Polish and release | 1 week | Baseline Profiles, performance checks against budgets, accessibility pass, GitHub Pages site (privacy policy, terms, remote config) | First public release |
+| 4b · Polish and release | 1 week | Baseline Profiles, performance checks against budgets, accessibility pass, GitHub Pages site (privacy policy, terms, remote config), in-app updates from GitHub Releases, About extras | First public release |
 | 5 · Extras | as wanted | Android Auto, widget, Last.fm, Replies view | |
 
 Times assume steady part-time work and can shift.
@@ -90,5 +92,6 @@ A review of the plan on 2 December 2026 closed these gaps (details in [ARCHITECT
 
 ## Still open
 
+- **Community and donate links (before phase 4b).** David may add a Telegram group and a donate link to About. Ask him for them when 4b starts. Keep them in the remote config so they can change without an app update.
 - **Where to publish.** Google Play removes apps that stream or download from YouTube, so GitHub Releases plus IzzyOnDroid is recommended. David will decide later.
 - Remaining design work (large text, loading placeholders, a few banners): see the end of [DESIGN.md](DESIGN.md).
