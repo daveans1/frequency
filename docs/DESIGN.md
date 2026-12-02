@@ -33,7 +33,7 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 | Brand cyan | `#1EC3F5` | Start of the gradient |
 | Brand green | `#1CF0A0` | End of the gradient |
 
-**How the brand fits the Stack look:** the app itself stays black, white and album art. The brand gradient appears only where it marks "this is Frequency": the app icon, the splash screen, the first-run and sign-in screens, and the README. Inside the app, the only brand touch is the small dot under the active tab (cyan in dark mode; a deeper teal `#0B8FB8` in light mode so it stays visible on white). This keeps the logo special and the music the focus.
+**How the brand fits the Stack look:** the app itself stays black, white and album art. The brand gradient appears only where it marks "this is Frequency": the app icon, the splash screen, the first-run and sign-in screens, and the README. Inside the app, the only brand touch is the small cyan dot under the active tab. The dock is dark in both themes, so cyan `#1EC3F5` works in light and dark. Where brand colour is ever used as text on white, it is the deeper `#0B7DA1`, which passes 4.5:1. This keeps the logo special and the music the focus.
 
 **Turning the mockup into production files (phase 0):**
 
@@ -56,7 +56,7 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 ## Screens
 
 ### Home
-Greeting and "For you" title, mood chips (All, Relax, Energize, Focus, Workout), a Daily Mix hero card with a play button, Jump back in (3 tiles), New releases (horizontal row). Account photo top right with a dot when there are unread notifications.
+Greeting and "For you" title, mood chips (All, Relax, Energize, Focus, Workout), a Daily Mix hero card with a play button, Jump back in (3 tiles), New releases (horizontal row). Account photo top right.
 
 ### Search
 - **Empty:** search field, Recent searches (each removable, plus Clear all), and a Browse grid of genres and moods.
@@ -95,6 +95,30 @@ Search settings, then groups that each open their own page:
 
 ### Settings › Playback and audio
 Streaming quality on Wi-Fi and on mobile data (Auto / Normal / High, with data use per hour), Streaming method (Automatic / choose a client / Piped proxy, with a short note that Automatic is best for most people), normalize volume, skip silence, "Hide video-only results" (off; music videos are already swapped for their song version), crossfade (slider, off to 12 s), gapless playback, autoplay similar songs, equalizer (opens the phone's), resume when headphones connect.
+
+### Album, Artist and Playlist pages
+One shared layout: back and More at the top, the cover (round photo for an artist, a 2 × 2 mosaic for your own playlist), an ExtraBold title, one line of details, then one row of actions: secondary actions as icons on the left (Save, Download, Share; Start radio on an artist; Edit and Add songs on your playlist), Shuffle and a big round Play on the right. Then the songs, each with a three-dot menu. An artist page adds Top songs and an "Albums and singles" row. Your playlist adds "Find in playlist", a sort button and downloaded markers.
+
+### Up next
+A sheet over the player: the playing song highlighted, "Next in queue" with Shuffle, Repeat and Clear, a drag handle on every song (swipe a song to remove it, with Undo), then an "Autoplay similar songs" switch and a faded preview of what autoplay will add.
+
+### Lyrics
+Full screen on the player's cover tint: small song header, synced lines in big ExtraBold type with the current line larger and full-contrast, tap any line to jump, a compact seek bar and controls at the bottom, and a small "Synced lyrics from LRCLIB" credit. More holds text size and "Report wrong lyrics".
+
+### Comments: signed out, and turned off
+- **Signed out:** comments read normally; the composer is a single button "Add a comment… Sign in", with "Reading is free. Sign in to YouTube Music to post, reply and like."
+- **Turned off:** "Comments are off for this song" with one action, "Show music video comments" when a linked video has them.
+
+### Welcome (first run)
+Shown once. Logo, "Welcome to Frequency", one line on what the app is, then Theme (System / Light / Dark), Content country (taken from the phone) and "Coming from the old Frequency? Import your backup file". "Start listening" is the main button; "Sign in to YouTube Music" sits under it as optional; Skip is top right. A small line says the app is free, open source and not affiliated with YouTube or Google. In dark mode the background is brand navy.
+
+### Sign in to YouTube Music
+Opens only when you try to comment or turn on sync. Says everything works without it, lists what signing in adds (library sync, posting comments, history and recommendations), and three plain notes: you sign in on Google's own page and the sign-in stays encrypted on the phone; comments are public on YouTube under your channel name; YouTube can rarely flag accounts used in unofficial apps. Buttons: "Continue to Google sign-in" and "Not now".
+
+### Offline, empty and playback blocked
+- **Offline (Home):** a slim "You're offline. Showing downloads." banner, mood chips and Daily Mix greyed out with "Needs a connection", then Your downloads. The mini player keeps playing downloaded music.
+- **Empty (Library):** "Songs you like show up here", "Find music", and "Import from the old Frequency". The dock has no mini player because nothing has played yet.
+- **Playback blocked (Player):** a card "Playback is down right now" with the reason in plain words, "Try another method" and "Play downloads". The play button becomes Try again.
 
 ## Design rules (from the design review)
 
@@ -143,7 +167,7 @@ These rules apply to every screen, in light and dark.
 
 ## Still to design
 
-- Album, Artist and Playlist pages, Up next, Lyrics, Your profile, Notifications inbox, sign-in.
-- First run: a short welcome (theme, content country, optional sign-in), skippable.
-- Empty, offline and error states for every list (no results, no connection, song unavailable, playback blocked), plus the "sign in again" banner for an expired YouTube Music session.
-- Large-font layouts (200% text size).
+- Large-font layouts (200% text size) for every screen.
+- Loading placeholders (grey shapes) drawn for Home, Search results and the album, artist and playlist pages.
+- The "Sign in to YouTube Music again" banner and the "song unavailable" message, drawn in place (described in the states table above).
+- Settings sub-pages other than Playback and audio (they reuse its layout).

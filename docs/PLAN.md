@@ -91,4 +91,4 @@ A review of the plan on 2 December 2026 closed these gaps (details in [ARCHITECT
 ## Still open
 
 - **Where to publish.** Google Play removes apps that stream or download from YouTube, so GitHub Releases plus IzzyOnDroid is recommended. David will decide later.
-- Screens still to design: see the list at the end of [DESIGN.md](DESIGN.md).
+- Remaining design work (large text, loading placeholders, a few banners): see the end of [DESIGN.md](DESIGN.md).
