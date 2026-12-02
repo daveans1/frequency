@@ -46,6 +46,9 @@ class StreamResolver(
     /** A client the person pinned in Settings, or null for Automatic. */
     private val pinnedClient: () -> String? = { null },
     private val fallback: FallbackStreamSource? = null,
+    /** The optional Piped proxy; used last, or only when the person pinned it. */
+    private val piped: FallbackStreamSource? = null,
+    private val pipedEnabled: () -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     @Volatile
@@ -56,6 +59,7 @@ class StreamResolver(
 
     /** Clients in the order they will be tried right now. */
     fun plannedClients(avoid: Set<String> = emptySet()): List<YouTubeClient> {
+        if (pinnedClient() == PIPED_NAME && pipedEnabled()) return emptyList()
         val pinned = pinnedClient()?.let(YouTubeClient.known::get)?.takeIf { it.givesDirectUrls }
         if (pinned != null) return listOf(pinned)
         val names = (listOfNotNull(lastGood) + clientOrder()).distinct()
@@ -114,11 +118,23 @@ class StreamResolver(
             }
         }
 
-        if (fallback != null && FALLBACK_NAME !in avoid) {
+        val onlyPiped = pinnedClient() == PIPED_NAME && pipedEnabled()
+        if (fallback != null && FALLBACK_NAME !in avoid && !onlyPiped) {
             try {
                 val format = pickFormat(fallback.audioFormats(videoId).filter { it.url != null }, quality)
                 if (format != null) {
                     return ResolvedStream(videoId, format.url!!, format, null, null, FALLBACK_NAME)
+                }
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+
+        if (piped != null && pipedEnabled() && PIPED_NAME !in avoid) {
+            try {
+                val format = pickFormat(piped.audioFormats(videoId).filter { it.url != null }, quality)
+                if (format != null) {
+                    return ResolvedStream(videoId, format.url!!, format, null, null, PIPED_NAME)
                 }
             } catch (e: Exception) {
                 lastError = e
@@ -134,7 +150,7 @@ class StreamResolver(
 
     /** Called when a link from [source] failed during playback (for example HTTP 403). */
     fun reportPlaybackFailure(source: String) {
-        if (source == FALLBACK_NAME) return
+        if (source == FALLBACK_NAME || source == PIPED_NAME) return
         markFailed(source)
         if (lastGood == source) lastGood = null
     }
@@ -153,6 +169,7 @@ class StreamResolver(
 
     companion object {
         const val FALLBACK_NAME = "NEWPIPE"
+        const val PIPED_NAME = "PIPED"
         const val UNHEALTHY_FOR_MS = 30 * 60 * 1000L
 
         /** High: the best Opus (about 160 kbps). Normal: AAC 128 kbps, else the closest below it. */

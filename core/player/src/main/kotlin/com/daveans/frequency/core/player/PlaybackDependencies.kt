@@ -3,14 +3,20 @@ package com.daveans.frequency.core.player
 import com.daveans.frequency.core.innertube.AudioQuality
 import com.daveans.frequency.core.innertube.StreamResolver
 import com.daveans.frequency.core.innertube.YouTubeMusic
+import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.core.model.UserSettings
+import kotlinx.coroutines.flow.StateFlow
 import okhttp3.OkHttpClient
 
-/** What the playback service needs from the app. The Application implements [Provider]. */
+/** What the playback and download services need from the app. The Application implements [Provider]. */
 interface PlaybackDependencies {
     val okHttpClient: OkHttpClient
     val youTubeMusic: YouTubeMusic
     val streamResolver: StreamResolver
+
+    /** The person's settings, kept current (audio options, autoplay, download rules). */
+    val settings: StateFlow<UserSettings>
 
     /** The quality to stream at right now (depends on Wi-Fi or mobile data). */
     fun currentQuality(): AudioQuality
@@ -20,6 +26,12 @@ interface PlaybackDependencies {
 
     /** A song started playing; the app records it in Listening history unless paused. */
     fun onSongPlayed(song: Song)
+
+    /** A download changed state; the app keeps its Downloads list. [song] is known when it was added. */
+    fun onDownloadChanged(songId: String, song: Song?, state: DownloadState, bytes: Long)
+
+    /** A download was removed. */
+    fun onDownloadRemoved(songId: String)
 
     interface Provider {
         val playbackDependencies: PlaybackDependencies

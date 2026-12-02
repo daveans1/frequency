@@ -200,3 +200,46 @@ interface HistoryDao {
     @Query("DELETE FROM history")
     suspend fun clear()
 }
+
+/** A download row joined with its song. */
+data class DownloadRow(
+    val downloadState: Int,
+    val downloadBytes: Long,
+    val downloadAddedAt: Long,
+    @Embedded val song: SongEntity,
+)
+
+@Dao
+interface DownloadDao {
+    @Query(
+        """
+        SELECT d.state AS downloadState, d.bytes AS downloadBytes, d.addedAt AS downloadAddedAt, s.* FROM downloads d
+        JOIN songs s ON s.id = d.songId ORDER BY d.addedAt DESC
+        """,
+    )
+    fun observeAll(): Flow<List<DownloadRow>>
+
+    @Query("SELECT * FROM downloads")
+    fun observeStates(): Flow<List<DownloadEntity>>
+
+    @Query("SELECT * FROM downloads WHERE songId = :songId")
+    suspend fun get(songId: String): DownloadEntity?
+
+    @Query("SELECT COALESCE(SUM(bytes), 0) FROM downloads WHERE state = 2")
+    fun observeBytes(): Flow<Long>
+
+    @Upsert
+    suspend fun upsert(entry: DownloadEntity)
+
+    @Query("DELETE FROM downloads WHERE songId = :songId")
+    suspend fun delete(songId: String)
+}
+
+@Dao
+interface LyricsDao {
+    @Query("SELECT * FROM lyrics WHERE songId = :songId")
+    suspend fun get(songId: String): LyricsEntity?
+
+    @Upsert
+    suspend fun upsert(entry: LyricsEntity)
+}

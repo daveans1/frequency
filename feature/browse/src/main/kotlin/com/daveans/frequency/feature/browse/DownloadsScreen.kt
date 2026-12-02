@@ -1,0 +1,133 @@
+package com.daveans.frequency.feature.browse
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.daveans.frequency.core.design.component.EmptyState
+import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.music.CollectionHeader
+import com.daveans.frequency.core.design.music.CoverStyle
+import com.daveans.frequency.core.design.music.LocalDownloads
+import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.SongListRow
+import com.daveans.frequency.core.design.music.SongOptionExtra
+import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.model.DownloadState
+import com.daveans.frequency.core.model.QueueSource
+import com.daveans.frequency.core.model.Song
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object DownloadsRoute
+
+/** Download every song of a list; a tick when they all are, a spinner while they save. */
+@Composable
+internal fun DownloadAllButton(songs: List<Song>) {
+    if (songs.isEmpty()) return
+    val actions = LocalMusicActions.current
+    val downloads = LocalDownloads.current
+    val all = songs.all { downloads.isDownloaded(it.id) }
+    val pending = songs.any { downloads.isPending(it.id) }
+    val already = stringResource(R.string.downloads_already)
+    when {
+        pending -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(22.dp), color = FrequencyTheme.colors.text, strokeWidth = 2.dp)
+        }
+        all -> FrequencyIconButton(Icons.Rounded.DownloadDone, stringResource(R.string.downloads_done_all), { actions.showMessage(already) })
+        else -> FrequencyIconButton(Icons.Rounded.Download, stringResource(R.string.downloads_download_all), {
+            actions.download(songs.filterNot { downloads.isDownloaded(it.id) })
+        })
+    }
+}
+
+/** Every download: what is saved, what is still saving, and how much room it takes. */
+@Composable
+internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFindMusic: () -> Unit) {
+    val actions = LocalMusicActions.current
+    val context = LocalContext.current
+    val list by deps.downloads.all().collectAsStateWithLifecycle(initialValue = null)
+    val bytes by deps.downloads.bytesUsed().collectAsStateWithLifecycle(initialValue = 0L)
+    val limitMb by deps.downloadLimitMb.collectAsStateWithLifecycle()
+    val progress = LocalDownloads.current.progress
+    val title = stringResource(R.string.downloads_title)
+    val source = QueueSource(title, QueueSource.Kind.Downloads)
+    val removeLabel = stringResource(R.string.downloads_remove)
+
+    PageFrame(onBack = onBack) {
+        val items = list ?: return@PageFrame
+        val done = items.filter { it.state == DownloadState.Done }.map { it.song }
+        item(key = "header") {
+            CollectionHeader(
+                title = title,
+                details = stringResource(
+                    R.string.downloads_details,
+                    done.size,
+                    android.text.format.Formatter.formatShortFileSize(context, bytes),
+                    android.text.format.Formatter.formatShortFileSize(context, limitMb * 1024 * 1024),
+                ),
+                coverUrls = done.take(4).map { it.thumbnailUrl },
+                coverStyle = CoverStyle.Mosaic,
+                onPlay = { actions.play(done, 0, source) }.takeIf { done.isNotEmpty() },
+                onShuffle = { actions.play(done, 0, source, shuffle = true) }.takeIf { done.size > 1 },
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
+        if (items.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(
+                    message = stringResource(R.string.downloads_empty_title),
+                    detail = stringResource(R.string.downloads_empty_body),
+                    actionLabel = stringResource(R.string.browse_find_music),
+                    onAction = onFindMusic,
+                )
+            }
+        }
+        items(items, key = { it.song.id }) { entry ->
+            val song = entry.song
+            val status = when (entry.state) {
+                DownloadState.Done -> null
+                DownloadState.Queued -> stringResource(R.string.downloads_waiting)
+                DownloadState.Downloading -> stringResource(R.string.downloads_progress, ((progress[song.id] ?: 0f) * 100).toInt())
+                DownloadState.Failed -> stringResource(R.string.downloads_failed)
+            }
+            SongListRow(
+                song = song,
+                subtitle = status?.let { "$it • ${song.artistsText}" },
+                onClick = {
+                    when (entry.state) {
+                        DownloadState.Done -> actions.play(done, done.indexOfFirst { it.id == song.id }.coerceAtLeast(0), source)
+                        DownloadState.Failed -> actions.download(listOf(song))
+                        else -> Unit
+                    }
+                },
+                onMore = {
+                    actions.showSongOptions(song, listOf(SongOptionExtra(removeLabel, Icons.Rounded.Delete) { actions.removeDownload(song) }))
+                },
+            )
+        }
+        item(key = "note") {
+            Text(
+                stringResource(R.string.downloads_note),
+                style = FrequencyTheme.type.caption,
+                color = FrequencyTheme.colors.textSecondary,
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            )
+        }
+    }
+}

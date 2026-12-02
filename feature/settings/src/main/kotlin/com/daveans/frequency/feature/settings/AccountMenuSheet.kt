@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
@@ -40,6 +41,7 @@ fun AccountMenuSheet(
     onThemeModeChange: (ThemeMode) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -83,6 +85,11 @@ fun AccountMenuSheet(
                 title = stringResource(R.string.account_history),
                 icon = Icons.Rounded.History,
                 onClick = onOpenHistory,
+            )
+            NavigationRow(
+                title = stringResource(R.string.account_downloads),
+                icon = Icons.Rounded.Download,
+                onClick = onOpenDownloads,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
             Text(

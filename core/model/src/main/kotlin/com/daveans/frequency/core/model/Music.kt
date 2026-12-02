@@ -120,5 +120,11 @@ data class QueueSource(
     val kind: Kind,
     val id: String? = null,
 ) {
-    enum class Kind { Album, Artist, Playlist, LikedSongs, History, Search, Home, Mood, Radio }
+    enum class Kind { Album, Artist, Playlist, LikedSongs, History, Search, Home, Mood, Radio, Downloads }
 }
+
+/** Where a song's offline copy stands. */
+enum class DownloadState { Queued, Downloading, Done, Failed }
+
+/** A song in Downloads, with its state and size on the phone. */
+data class DownloadedSong(val song: Song, val state: DownloadState, val bytes: Long, val addedAt: Long)

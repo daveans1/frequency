@@ -64,6 +64,8 @@ data class NextPage(
     val items: List<Song>,
     /** Continue the radio from here when the queue runs out (phase 2 autoplay). */
     val continuation: String?,
+    /** The Lyrics tab of the first song, when YouTube Music has lyrics for it. */
+    val lyricsBrowseId: String? = null,
 )
 
 /** A chip at the top of Home ("Relax", "Energize"); [params] reloads Home filtered by it. */

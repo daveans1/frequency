@@ -54,4 +54,16 @@
     <string name="history_yesterday">Yesterday</string>
     <string name="history_remove">Remove from history</string>
     <string name="history_removed">Removed from history</string>
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_details">%1$d songs • %2$s of %3$s</string>
+    <string name="downloads_download_all">Download all</string>
+    <string name="downloads_done_all">Downloaded</string>
+    <string name="downloads_already">Already downloaded</string>
+    <string name="downloads_remove">Remove download</string>
+    <string name="downloads_waiting">Waiting</string>
+    <string name="downloads_progress">Saving %1$d%%</string>
+    <string name="downloads_failed">Failed, tap to try again</string>
+    <string name="downloads_empty_title">No downloads yet</string>
+    <string name="downloads_empty_body">Download songs, albums or playlists to listen without a connection.</string>
+    <string name="downloads_note">Downloads stay inside Frequency and are deleted if you uninstall the app.</string>
 </resources>

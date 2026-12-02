@@ -8,8 +8,10 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.daveans.frequency.core.innertube.AudioQuality
 import com.daveans.frequency.core.innertube.ResolvedStream
 import com.daveans.frequency.core.innertube.StreamResolver
 import com.daveans.frequency.core.innertube.StreamUnavailableException
@@ -33,14 +35,38 @@ internal class StreamDataSourceFactory(
     /** Songs whose current link failed and must be fetched again, avoiding that source. */
     private val avoid = ConcurrentHashMap<String, MutableSet<String>>()
 
+    /** Loudness YouTube reported for each song resolved this session, for volume normalizing. */
+    val loudness = ConcurrentHashMap<String, Double>()
+
+    /** Called on the resolving thread when a song's loudness becomes known. */
+    @Volatile
+    var onLoudness: ((String) -> Unit)? = null
+
+    /**
+     * What the player reads: a downloaded song from the download cache (never re-streamed),
+     * else the playback cache, else YouTube.
+     */
     fun create(): DataSource.Factory {
-        val upstream = OkHttpDataSource.Factory(deps.okHttpClient)
-        val resolving = ResolvingDataSource.Factory(upstream) { spec -> resolve(spec) }
-        return CacheDataSource.Factory()
+        val streaming = CacheDataSource.Factory()
             .setCache(cache(context))
-            .setUpstreamDataSourceFactory(resolving)
-            .setCacheKeyFactory { spec -> spec.key ?: spec.uri.songId() ?: spec.uri.toString() }
+            .setUpstreamDataSourceFactory(resolving { deps.currentQuality() })
+            .setCacheKeyFactory(KEYS)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        return CacheDataSource.Factory()
+            .setCache(downloadCache(context))
+            .setUpstreamDataSourceFactory(streaming)
+            .setCacheWriteDataSinkFactory(null)
+            .setCacheKeyFactory(KEYS)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
+
+    /** What downloads read from: YouTube at High quality, with a fresh link for each download. */
+    fun forDownloads(): DataSource.Factory = resolving(fresh = true) { AudioQuality.High }
+
+    private fun resolving(fresh: Boolean = false, quality: () -> AudioQuality): DataSource.Factory {
+        val upstream = OkHttpDataSource.Factory(deps.okHttpClient)
+        val map = if (fresh) downloadLinks else links
+        return ResolvingDataSource.Factory(upstream) { spec -> resolve(spec, quality(), fresh, map) }
     }
 
     /** Called by the service when a link stopped working (for example HTTP 403). */
@@ -50,15 +76,28 @@ internal class StreamDataSourceFactory(
         avoid.getOrPut(songId) { ConcurrentHashMap.newKeySet() } += stale.source
     }
 
-    private fun resolve(spec: DataSpec): DataSpec {
+    /**
+     * Downloads keep their own links: one download must read every range from the same format,
+     * and a download starts with a fresh link (from position 0).
+     */
+    private val downloadLinks = ConcurrentHashMap<String, ResolvedStream>()
+
+    private fun resolve(spec: DataSpec, quality: AudioQuality, fresh: Boolean, map: ConcurrentHashMap<String, ResolvedStream>): DataSpec {
         val songId = spec.uri.songId() ?: return spec
-        val cached = links[songId]?.takeIf { it.expiresAtMs == null || it.expiresAtMs!! - System.currentTimeMillis() > MARGIN_MS }
+        val cached = map[songId]
+            ?.takeIf { !fresh || spec.position > 0 }
+            ?.takeIf { it.expiresAtMs == null || it.expiresAtMs!! - System.currentTimeMillis() > MARGIN_MS }
         val stream = cached ?: try {
             runBlocking {
                 // A music video is swapped for its studio song version when YouTube Music links one.
                 val playId = deps.youTubeMusic.songVersionOf(songId)
-                deps.streamResolver.resolve(playId, deps.currentQuality(), avoid[songId].orEmpty())
-            }.also { links[songId] = it }
+                deps.streamResolver.resolve(playId, quality, avoid[songId].orEmpty())
+            }.also { stream ->
+                map[songId] = stream
+                stream.loudnessDb?.let { db ->
+                    if (loudness.put(songId, db) == null) onLoudness?.invoke(songId)
+                }
+            }
         } catch (e: StreamUnavailableException) {
             throw IOException("${e.kind.name}: ${e.message}", e)
         }
@@ -78,16 +117,40 @@ internal class StreamDataSourceFactory(
         private const val MARGIN_MS = 10 * 60 * 1000L
         private const val CACHE_BYTES = 256L * 1024 * 1024
 
+        private val KEYS = androidx.media3.datasource.cache.CacheKeyFactory { spec ->
+            spec.key ?: spec.uri.songId() ?: spec.uri.toString()
+        }
+
         @Volatile
         private var cache: SimpleCache? = null
 
-        /** One playback cache for the process. Downloads (phase 3) use their own, never evicted. */
+        @Volatile
+        private var downloads: SimpleCache? = null
+
+        @Volatile
+        private var database: StandaloneDatabaseProvider? = null
+
+        /** One database for Media3's cache and download indexes. */
+        fun database(context: Context): StandaloneDatabaseProvider = database ?: synchronized(this) {
+            database ?: StandaloneDatabaseProvider(context.applicationContext).also { database = it }
+        }
+
+        /** One playback cache for the process, oldest removed first. */
         fun cache(context: Context): SimpleCache = cache ?: synchronized(this) {
             cache ?: SimpleCache(
                 File(context.cacheDir, "media"),
                 LeastRecentlyUsedCacheEvictor(CACHE_BYTES),
-                StandaloneDatabaseProvider(context),
+                database(context),
             ).also { cache = it }
+        }
+
+        /** Downloads: app storage (not cache), never evicted; removed only when the person removes them. */
+        fun downloadCache(context: Context): SimpleCache = downloads ?: synchronized(this) {
+            downloads ?: SimpleCache(
+                File(context.filesDir, "downloads"),
+                NoOpCacheEvictor(),
+                database(context),
+            ).also { downloads = it }
         }
     }
 }

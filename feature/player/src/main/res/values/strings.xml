@@ -44,7 +44,8 @@
     <string name="comments_title">Comments</string>
     <string name="comments_sort_top">Top</string>
     <string name="comments_sort_newest">Newest</string>
-    <string name="comments_sort_by_time">By time</string>
+    <string name="comments_sort_by_time">Song moments</string>
+    <string name="comments_no_moments">No one has mentioned a moment in this song yet</string>
     <string name="comments_from">Comments from:</string>
     <string name="comments_from_song">Song</string>
     <string name="comments_from_video">Music video</string>
@@ -71,4 +72,21 @@
     <string name="comments_sign_in_later">Signing in to YouTube Music arrives in a later update.</string>
     <string name="comments_likes">%1$s likes</string>
     <string name="comments_pinned">Pinned</string>
+    <string name="player_equalizer">Equalizer</string>
+    <string name="player_equalizer_missing">This phone has no equalizer app</string>
+    <string name="lyrics_close">Back to the player</string>
+    <string name="lyrics_none">No lyrics for this song</string>
+    <string name="lyrics_offline">Couldn\'t load lyrics. Check your connection.</string>
+    <string name="lyrics_try_again">Try again</string>
+    <string name="lyrics_source">Lyrics from %1$s</string>
+    <string name="sleep_title">Sleep timer</string>
+    <string name="sleep_off">Turn off</string>
+    <string name="sleep_end_of_song">End of this song</string>
+    <string name="sleep_on_end_of_song">Sleep timer: end of song</string>
+    <string name="sleep_on_minutes_left">Sleep timer: %1$d min left</string>
+    <string name="sleep_pauses_in">Pauses in %1$s</string>
+    <plurals name="sleep_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
 </resources>

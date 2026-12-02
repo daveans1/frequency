@@ -14,7 +14,9 @@ import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.feature.browse.AlbumRoute
+import com.daveans.frequency.core.player.DownloadRefusal
 import com.daveans.frequency.feature.browse.ArtistRoute
+import com.daveans.frequency.feature.browse.DownloadsRoute
 import com.daveans.frequency.feature.browse.HistoryRoute
 import com.daveans.frequency.feature.browse.MoodRoute
 import com.daveans.frequency.feature.browse.PlaylistRoute
@@ -38,6 +40,8 @@ class AppMusicActions(
     private val snackbar: SnackbarHostState,
     private val onBeforeNavigate: () -> Unit,
     private val openTab: (Tab) -> Unit,
+    /** Asks for the notification permission (Android 13+) the first time something downloads. */
+    private val requestNotifications: () -> Unit,
 ) : MusicActions {
 
     enum class Tab { Home, Search }
@@ -114,6 +118,7 @@ class AppMusicActions(
             QueueSource.Kind.Radio -> if (id != null && id.startsWith("UC")) openArtist(id)
             QueueSource.Kind.Search -> { onBeforeNavigate(); openTab(Tab.Search) }
             QueueSource.Kind.Home, QueueSource.Kind.Mood -> { onBeforeNavigate(); openTab(Tab.Home) }
+            QueueSource.Kind.Downloads -> openDownloads()
         }
     }
 
@@ -126,6 +131,25 @@ class AppMusicActions(
             Intent.createChooser(send, context.getString(R.string.share_chooser)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
+
+    override fun download(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        requestNotifications()
+        when (container.downloads.add(songs)) {
+            DownloadRefusal.StorageLimit -> showMessage(context.getString(R.string.download_limit_reached))
+            null -> showMessage(
+                if (songs.size == 1) context.getString(R.string.download_started)
+                else context.resources.getQuantityString(R.plurals.download_started_many, songs.size, songs.size),
+            )
+        }
+    }
+
+    override fun removeDownload(song: Song) {
+        container.downloads.remove(song.id)
+        showMessage(context.getString(R.string.download_removed)) { download(listOf(song)) }
+    }
+
+    override fun openDownloads() = navigate(DownloadsRoute)
 
     /** Messages stay 5 seconds (the design's Undo window), and a new one replaces the last. */
     override fun showMessage(message: String, onUndo: (() -> Unit)?) {

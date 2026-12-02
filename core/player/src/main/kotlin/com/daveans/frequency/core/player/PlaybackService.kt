@@ -2,6 +2,8 @@ package com.daveans.frequency.core.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.audiofx.AudioEffect
+import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -17,6 +19,8 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -29,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.pow
 
 /**
  * The one player. It owns the queue, audio focus, "headphones unplugged" pause, the media
@@ -53,6 +58,18 @@ class PlaybackService : MediaLibraryService() {
     /** Whether the current queue item is already in history, so a pause and resume doesn't count twice. */
     private var recorded = false
     private var autoplayJob: Job? = null
+
+    // ---- what the screens learn through session extras ----
+    private var errorKind: String? = null
+    private var sleepAtMs: Long = 0
+    private var sleepEndOfSong = false
+    private var sleepJob: Job? = null
+
+    // ---- volume: normalizing and fades ----
+    private var fadeJob: Job? = null
+
+    /** The current song started by itself after the last one ended, so it fades in. */
+    private var fadeInCurrent = false
 
     override fun onCreate() {
         super.onCreate()
@@ -89,6 +106,18 @@ class PlaybackService : MediaLibraryService() {
             },
         )
         restoreQueue()
+
+        // Audio settings apply as soon as they change.
+        streams.onLoudness = { songId -> scope.launch { if (player.currentMediaItem?.mediaId == songId) applyVolume() } }
+        scope.launch {
+            deps.settings.collect { settings ->
+                player.skipSilenceEnabled = settings.skipSilence
+                applyVolume()
+                updateFadeTicker()
+            }
+        }
+        openEqualizerSession()
+        publishExtras()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
@@ -102,6 +131,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        closeEqualizerSession()
         saveQueueNow()
         scope.cancel()
         session.release()
@@ -124,6 +154,12 @@ class PlaybackService : MediaLibraryService() {
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 retriedSongId = null
                 recorded = false
+                applyVolume()
+            }
+            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) updateFadeTicker()
+            if (events.contains(Player.EVENT_AUDIO_SESSION_ID)) {
+                openEqualizerSession()
+                publishExtras()
             }
             // A play counts once the song actually starts.
             val item = player.currentMediaItem
@@ -133,6 +169,19 @@ class PlaybackService : MediaLibraryService() {
             }
             if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) maybeAutoplay()
             if (player.isPlaying || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) publishError(null)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            fadeInCurrent = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // "End of song" sleep timer: the player paused itself at the end of the song.
+            if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && sleepEndOfSong) {
+                player.pauseAtEndOfMediaItems = false
+                sleepEndOfSong = false
+                publishExtras()
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -168,6 +217,31 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(SessionCommand(COMMAND_SLEEP, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == COMMAND_SLEEP) {
+                setSleepTimer(args.getInt(ARG_MINUTES, 0))
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            return super.onCustomCommand(session, controller, customCommand, args)
+        }
+
         /**
          * Controllers (our screens, the notification, Bluetooth) add songs as MediaItems that
          * only carry ids and metadata; give them the `frequency://` link the data source resolves.
@@ -233,9 +307,121 @@ class PlaybackService : MediaLibraryService() {
 
     /** Tells the screens why playback stopped, in terms they can explain (see PlayerConnection). */
     private fun publishError(kind: String?) {
-        val current = session.sessionExtras.getString(EXTRA_ERROR)
-        if (current == kind) return
-        session.setSessionExtras(android.os.Bundle().apply { kind?.let { putString(EXTRA_ERROR, it) } })
+        if (errorKind == kind) return
+        errorKind = kind
+        publishExtras()
+    }
+
+    /** Everything screens read from the session: the error, the sleep timer and the audio session. */
+    private fun publishExtras() {
+        session.setSessionExtras(
+            Bundle().apply {
+                errorKind?.let { putString(EXTRA_ERROR, it) }
+                if (sleepAtMs > 0) putLong(EXTRA_SLEEP_AT, sleepAtMs)
+                if (sleepEndOfSong) putBoolean(EXTRA_SLEEP_END_OF_SONG, true)
+                putInt(EXTRA_AUDIO_SESSION, player.audioSessionId)
+            },
+        )
+    }
+
+    // ---- sleep timer ----
+
+    /** [minutes] > 0 pauses after that long, [SLEEP_END_OF_SONG] at the end of this song, 0 turns it off. */
+    private fun setSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        sleepAtMs = 0
+        sleepEndOfSong = false
+        player.pauseAtEndOfMediaItems = false
+        when {
+            minutes == SLEEP_END_OF_SONG -> {
+                sleepEndOfSong = true
+                player.pauseAtEndOfMediaItems = true
+            }
+            minutes > 0 -> {
+                sleepAtMs = System.currentTimeMillis() + minutes * 60_000L
+                sleepJob = scope.launch {
+                    delay(minutes * 60_000L)
+                    player.pause()
+                    sleepAtMs = 0
+                    publishExtras()
+                }
+            }
+        }
+        publishExtras()
+    }
+
+    // ---- volume ----
+
+    /**
+     * Normalizing: YouTube says how much louder than its target each song is; turn louder songs
+     * down to match (the player can't go above full volume). Fades multiply on top.
+     */
+    private fun applyVolume() {
+        val settings = deps.settings.value
+        val songId = player.currentMediaItem?.mediaId
+        val gain = if (settings.normalizeVolume && songId != null) {
+            streams.loudness[songId]?.let { db -> 10.0.pow(-db / 20.0).toFloat().coerceIn(0.1f, 1f) } ?: 1f
+        } else {
+            1f
+        }
+        player.volume = gain * fadeFactor(settings.crossfadeSeconds)
+    }
+
+    /**
+     * Fade between songs: the end of a song fades out over the chosen seconds, and the next one
+     * fades in over half that when it follows on by itself. Seeking or skipping doesn't fade in.
+     */
+    private fun fadeFactor(seconds: Int): Float {
+        if (seconds <= 0) return 1f
+        val window = seconds * 1000L
+        val position = player.currentPosition
+        val duration = player.duration
+        var factor = 1f
+        if (duration > window * 2 && player.hasNextMediaItem()) {
+            val left = duration - position
+            if (left < window) factor = (left.toFloat() / window).coerceIn(0f, 1f)
+        }
+        if (fadeInCurrent && position < window / 2) {
+            factor = minOf(factor, (position.toFloat() / (window / 2)).coerceIn(0.05f, 1f))
+        }
+        return factor
+    }
+
+    private fun updateFadeTicker() {
+        val wanted = deps.settings.value.crossfadeSeconds > 0 && player.isPlaying
+        if (!wanted) {
+            fadeJob?.cancel()
+            fadeJob = null
+            applyVolume()
+            return
+        }
+        if (fadeJob?.isActive == true) return
+        fadeJob = scope.launch {
+            while (isActive) {
+                applyVolume()
+                delay(FADE_TICK_MS)
+            }
+        }
+    }
+
+    // ---- the phone's equalizer ----
+
+    /** Lets the phone's own equalizer app attach to the player's audio. */
+    private fun openEqualizerSession() {
+        sendBroadcast(
+            Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+                .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, player.audioSessionId)
+                .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC),
+        )
+    }
+
+    private fun closeEqualizerSession() {
+        sendBroadcast(
+            Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
+                .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, player.audioSessionId)
+                .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName),
+        )
     }
 
     // ---- saving and restoring the queue ----
@@ -278,6 +464,13 @@ class PlaybackService : MediaLibraryService() {
 
     internal companion object {
         const val EXTRA_ERROR = "frequency.error"
+        const val EXTRA_SLEEP_AT = "frequency.sleepAt"
+        const val EXTRA_SLEEP_END_OF_SONG = "frequency.sleepEndOfSong"
+        const val EXTRA_AUDIO_SESSION = "frequency.audioSession"
+        const val COMMAND_SLEEP = "frequency.sleep"
+        const val ARG_MINUTES = "minutes"
+        const val SLEEP_END_OF_SONG = -1
+        const val FADE_TICK_MS = 100L
         const val ERROR_BLOCKED = "blocked"
         const val ERROR_UNAVAILABLE = "unavailable"
         const val ROOT_ID = "root"

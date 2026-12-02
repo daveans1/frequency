@@ -1,10 +1,13 @@
 package com.daveans.frequency.core.design.music
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
+import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
@@ -47,11 +50,32 @@ interface MusicActions {
 
     fun share(title: String, url: String)
 
+    /** Saves songs for offline listening (refuses with a message at the storage limit). */
+    fun download(songs: List<Song>)
+
+    /** Deletes a song's offline copy, with Undo. */
+    fun removeDownload(song: Song)
+
+    fun openDownloads()
+
     /** A short message; with [onUndo], an Undo action for 5 seconds. */
     fun showMessage(message: String, onUndo: (() -> Unit)? = null)
 }
 
 val LocalMusicActions = staticCompositionLocalOf<MusicActions> { error("MusicActions not provided") }
+
+/** Which songs are downloaded or downloading, for markers and the Download / Remove action. */
+@Immutable
+data class DownloadsView(
+    val states: Map<String, DownloadState> = emptyMap(),
+    /** Progress from 0 to 1 of downloads in flight. */
+    val progress: Map<String, Float> = emptyMap(),
+) {
+    fun isDownloaded(songId: String) = states[songId] == DownloadState.Done
+    fun isPending(songId: String) = states[songId] == DownloadState.Queued || states[songId] == DownloadState.Downloading
+}
+
+val LocalDownloads = compositionLocalOf { DownloadsView() }
 
 /** Opens an item from a list: songs play with their neighbours, anything else opens its page. */
 fun MusicActions.open(item: BrowseItem, neighbours: List<BrowseItem> = listOf(item), source: QueueSource? = null) {

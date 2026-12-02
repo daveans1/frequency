@@ -108,3 +108,39 @@ data class HistoryEntity(
     val songId: String,
     val playedAt: Long,
 )
+
+/**
+ * A song saved for offline listening (v3). Media3's DownloadManager holds the bytes and its own
+ * index; this row mirrors its state so lists can join it with the song's details.
+ */
+@Entity(
+    tableName = "downloads",
+    indices = [Index("state")],
+)
+data class DownloadEntity(
+    @PrimaryKey val songId: String,
+    /** One of [DownloadEntity.QUEUED], [DOWNLOADING], [DONE], [FAILED]. */
+    val state: Int,
+    val bytes: Long = 0,
+    val addedAt: Long,
+    val completedAt: Long? = null,
+) {
+    companion object {
+        const val QUEUED = 0
+        const val DOWNLOADING = 1
+        const val DONE = 2
+        const val FAILED = 3
+    }
+}
+
+/** Lyrics fetched for a song, so they load instantly and offline next time (v3). */
+@Entity(tableName = "lyrics")
+data class LyricsEntity(
+    @PrimaryKey val songId: String,
+    /** Synced lines as "timeMs<TAB>text" per line, or null. */
+    val synced: String? = null,
+    val plain: String? = null,
+    /** Where they came from (LRCLIB, LyricFind…), or null when none were found. */
+    val source: String? = null,
+    val fetchedAt: Long,
+)

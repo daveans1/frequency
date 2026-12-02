@@ -185,7 +185,11 @@ fun CommentsSheet(
                         if (state.comments.isEmpty()) {
                             item {
                                 Text(
-                                    stringResource(R.string.comments_empty, formatTime(position)),
+                                    if (state.order == CommentsOrder.ByTime) {
+                                        stringResource(R.string.comments_no_moments)
+                                    } else {
+                                        stringResource(R.string.comments_empty, formatTime(position))
+                                    },
                                     style = FrequencyTheme.type.body,
                                     color = colors.textSecondary,
                                     modifier = Modifier.padding(vertical = 32.dp),

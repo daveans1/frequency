@@ -237,6 +237,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                         onShuffle = { actions.play(shown, 0, source, shuffle = true) }.takeIf { shown.size > 1 },
                         modifier = Modifier.padding(bottom = 4.dp),
                     ) {
+                        DownloadAllButton(shown)
                         when (kind) {
                             PlaylistKind.YouTube -> {
                                 FrequencyIconButton(

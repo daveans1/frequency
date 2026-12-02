@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import com.daveans.frequency.core.database.DownloadRepository
 import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.theme.FrequencyDimens
@@ -59,6 +60,8 @@ data object HistoryRoute
 class BrowseDependencies(
     val youTube: YouTubeMusic,
     val library: LibraryRepository,
+    val downloads: DownloadRepository,
+    val downloadLimitMb: StateFlow<Long>,
     val historyPaused: StateFlow<Boolean>,
     val setHistoryPaused: (Boolean) -> Unit,
 )
@@ -83,6 +86,9 @@ fun NavGraphBuilder.browseGraph(
     }
     composable<HistoryRoute> {
         HistoryScreen(deps = deps, onBack = onBack, onFindMusic = onFindMusic)
+    }
+    composable<DownloadsRoute> {
+        DownloadsScreen(deps = deps, onBack = onBack, onFindMusic = onFindMusic)
     }
 }
 

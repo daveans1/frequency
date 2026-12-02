@@ -9,6 +9,7 @@ import com.daveans.frequency.core.model.ThemeMode
 import com.daveans.frequency.core.model.UserSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** Reads and changes the person's settings. One instance for the whole app. */
@@ -45,6 +46,25 @@ class SettingsRepository internal constructor(
 
     suspend fun setHistoryPaused(paused: Boolean) {
         dataStore.updateData { it.copy(historyPaused = paused) }
+    }
+
+    /** Changes any settings at once; used by the pages added in phase 3. */
+    suspend fun update(transform: (UserSettings) -> UserSettings) {
+        dataStore.updateData { StoredSettings.from(transform(it.toUserSettings())) }
+    }
+
+    /** The settings as a JSON text, for the backup file. */
+    suspend fun exportJson(): String =
+        StoredSettingsSerializer.json.encodeToString(StoredSettings.serializer(), dataStore.data.first())
+
+    /**
+     * Restores settings from a backup file. The welcome stays finished, and unknown or broken
+     * values fall back to defaults rather than failing the restore.
+     */
+    suspend fun importJson(text: String) {
+        val stored = runCatching { StoredSettingsSerializer.json.decodeFromString(StoredSettings.serializer(), text) }
+            .getOrNull() ?: return
+        dataStore.updateData { StoredSettings.from(stored.toUserSettings().copy(hasFinishedWelcome = true)) }
     }
 
     suspend fun setHasFinishedWelcome(done: Boolean) {

@@ -7,7 +7,6 @@
     <string name="undo">Undo</string>
     <string name="options_add_to_playlist">Add to playlist</string>
     <string name="options_download">Download</string>
-    <string name="options_download_later">Downloads arrive in a later update</string>
     <string name="options_share">Share</string>
     <string name="options_play_next">Play next</string>
     <string name="options_add_to_queue">Add to queue</string>
@@ -26,4 +25,13 @@
     <string name="radio_title">%1$s radio</string>
     <string name="play_failed">Couldn\'t load that. Check your connection.</string>
     <string name="share_chooser">Share</string>
+    <string name="download_started">Downloading</string>
+    <plurals name="download_started_many">
+        <item quantity="one">Downloading %d song</item>
+        <item quantity="other">Downloading %d songs</item>
+    </plurals>
+    <string name="download_removed">Download removed</string>
+    <string name="download_limit_reached">Downloads are full. Raise the limit in Settings or remove some.</string>
+    <string name="options_remove_download">Remove download</string>
+    <string name="options_downloading">Downloading…</string>
 </resources>
