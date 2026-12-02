@@ -68,6 +68,7 @@ Times assume steady part-time work and can shift.
 
 - Design: Stack, with light and dark modes. No radio or "MHz" ideas.
 - App id: `com.daveans.frequency`.
+- Name: **Frequency**, kept (2 December 2026). A check found no YouTube Music client with that name; other apps and US trademarks use the word, which is a low risk for a free, non-commercial open-source app. If a store listing needs to stand out, "Frequency Music" can be used as the listing title without renaming the app.
 - Repository: this new `frequency` repo; the old one is renamed `frequency-legacy`.
 - Comments are part of the app, backed by Supabase.
 - Reply notifications: in-app inbox at launch; optional push later, off by default.
@@ -93,5 +94,4 @@ A review of the plan on 2 December 2026 closed these gaps (details in [ARCHITECT
 - Screens still to design: see the list at the end of [DESIGN.md](DESIGN.md).
 - Whether to use Supabase Pro (about $25 a month) from the first public release, as recommended.
 - Check whether Ghana's Data Protection Act requires registering with the Data Protection Commission before comments go live.
-- **The name.** Checked on 2 December 2026: no YouTube Music client uses "Frequency", but an iOS app "Frequency – Streaming Radio" exists, many Android "Frequency Sound Generator" apps exist, and "Frequency" trademarks are registered in the US by other companies. A free, non-commercial open-source app is a low risk, but the name is generic and hard to find in search. Options: keep "Frequency", use a more distinctive store name such as "Frequency Music", or pick a new name.
 - **Backend provider.** Supabase is the recommendation (SQL database, sign-in, security rules, open source, can be self-hosted, no closed-source library in the app). Alternatives: PocketBase on a small server you run yourself (about $5 a month, more upkeep) or Firebase (closed-source library, blocks IzzyOnDroid / F-Droid).
