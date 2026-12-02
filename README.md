@@ -1,10 +1,10 @@
 # Frequency
 
-<img src="docs/brand/logo-mockup.png" alt="Frequency logo: a cyan-to-green f that flows into a sound wave, on a navy square" width="280">
+<img src="docs/brand/logo.svg" alt="Frequency logo: a cyan-to-green f that flows into a sound wave, on a navy square" width="160">
 
 A light, fast music app for Android, streaming from YouTube Music, with each song's YouTube comments and the moments people mention marked on the seek bar.
 
-> **Status: planning.** No app code yet. This repository holds the plan the app will be built from.
+> **Status: phase 0 (foundation).** The app builds and shows its shell in light and dark: Home, Search and Library tabs, the account menu, Settings and About. Music playback arrives in phase 1.
 > The previous app lives on as [`frequency-legacy`](https://github.com/daveans1/frequency-legacy).
 
 ## What Frequency is
@@ -28,3 +28,33 @@ A light, fast music app for Android, streaming from YouTube Music, with each son
 - **App id:** `com.daveans.frequency`
 - **Tech:** Kotlin, Jetpack Compose, Media3 (ExoPlayer), Room, DataStore, Coil. No backend server
 - **Licence:** GPL-3.0. Parts of the YouTube Music client are adapted from the earlier GPL-3.0 projects this app descends from; credits will be listed in the app's About screen.
+
+## Building
+
+You need JDK 17 and the Android SDK (Android Studio sets both up).
+
+```sh
+./gradlew assembleDebug          # app/build/outputs/apk/debug/
+./gradlew testDebugUnitTest      # unit tests
+./gradlew :app:lintDebug         # lint for every module
+```
+
+Debug builds install as `com.daveans.frequency.debug`, next to a release build. Release signing is described in [docs/SIGNING.md](docs/SIGNING.md); keys never go into git.
+
+### Modules
+
+| Module | Job |
+|---|---|
+| `app` | Activity, splash, navigation, the dock |
+| `core:model` | Plain data types (Song, Album, Artist, Playlist, Comment, settings) |
+| `core:design` | Colour tokens, Inter Tight type, shapes, shared components, the logo |
+| `core:database` | Room database (songs, search history, hidden comment authors) |
+| `core:datastore` | Settings file and the remote config format |
+| `feature:home`, `feature:search`, `feature:library`, `feature:settings` | One per area of the app |
+| `build-logic` | Shared Gradle setup for all modules |
+
+`core:innertube`, `core:player`, `core:download` and `core:sync` join in the phases that need them.
+
+## Licence
+
+GPL-3.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for credits.

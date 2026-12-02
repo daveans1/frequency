@@ -23,7 +23,7 @@ Frequency uses the **Stack** look: heavy black-and-white type, rounded cards, an
 
 ## Brand and app icon
 
-The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-to-green gradient on a navy rounded square. Current file: [brand/logo-mockup.png](brand/logo-mockup.png) (a mockup on a grey background, not yet a production file).
+The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-to-green gradient on a navy rounded square. Original mockup: [brand/logo-mockup.png](brand/logo-mockup.png). Vector redraw (phase 0): [brand/logo.svg](brand/logo.svg), with the Android icons in `app/src/main/res` and the in-app mark in `core/design`.
 
 **Brand colours (sampled from the logo):**
 

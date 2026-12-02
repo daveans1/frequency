@@ -1,0 +1,47 @@
+package com.daveans.frequency.core.datastore
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.DataStoreFactory
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.dataStoreFile
+import com.daveans.frequency.core.model.ThemeMode
+import com.daveans.frequency.core.model.UserSettings
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+/** Reads and changes the person's settings. One instance for the whole app. */
+class SettingsRepository internal constructor(
+    private val dataStore: DataStore<StoredSettings>,
+) {
+    val settings: Flow<UserSettings> = dataStore.data
+        .map { it.toUserSettings() }
+        .distinctUntilChanged()
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.updateData { it.copy(themeMode = mode.name) }
+    }
+
+    suspend fun setTintPlayerFromCover(enabled: Boolean) {
+        dataStore.updateData { it.copy(tintPlayerFromCover = enabled) }
+    }
+
+    suspend fun setCommentDotsOnSeekBar(enabled: Boolean) {
+        dataStore.updateData { it.copy(commentDotsOnSeekBar = enabled) }
+    }
+
+    suspend fun setHasFinishedWelcome(done: Boolean) {
+        dataStore.updateData { it.copy(hasFinishedWelcome = done) }
+    }
+
+    companion object {
+        fun create(context: Context): SettingsRepository = SettingsRepository(
+            DataStoreFactory.create(
+                serializer = StoredSettingsSerializer,
+                corruptionHandler = ReplaceFileCorruptionHandler { StoredSettings() },
+                produceFile = { context.applicationContext.dataStoreFile("settings.json") },
+            ),
+        )
+    }
+}

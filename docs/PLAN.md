@@ -4,7 +4,7 @@ _Last updated: 2 December 2026_
 
 ## Summary
 
-Frequency is rebuilt from scratch as a new Android app, `com.daveans.frequency`, in this repository. It keeps what people actually used in the old fork (YouTube Music streaming, a solid player, a library, downloads and lyrics), shows **each song's YouTube comments** with the moments people mention marked on the seek bar, needs no server or account of its own, and uses the **Stack** look in light and dark. No code is written until the plan is approved.
+Frequency is rebuilt from scratch as a new Android app, `com.daveans.frequency`, in this repository. It keeps what people actually used in the old fork (YouTube Music streaming, a solid player, a library, downloads and lyrics), shows **each song's YouTube comments** with the moments people mention marked on the seek bar, needs no server or account of its own, and uses the **Stack** look in light and dark. The plan was approved on 2 December 2026 and phase 0 is being built.
 
 ## Feature map
 

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_title">Search</string>
+    <string name="search_hint">Songs, albums, artists</string>
+    <string name="search_clear_field">Clear search</string>
+    <string name="search_recent">Recent searches</string>
+    <string name="search_clear_all">Clear all</string>
+    <string name="search_remove_recent">Remove %1$s from recent searches</string>
+    <string name="search_browse">Browse</string>
+    <string name="search_coming_title">Results arrive in the next update</string>
+    <string name="search_coming_detail">Your search for “%1$s” is saved in Recent searches.</string>
+    <string name="account_menu">Account menu</string>
+    <string name="genre_pop">Pop</string>
+    <string name="genre_hiphop">Hip-hop</string>
+    <string name="genre_afrobeats">Afrobeats</string>
+    <string name="genre_rnb">R&amp;B</string>
+    <string name="genre_rock">Rock</string>
+    <string name="genre_gospel">Gospel</string>
+    <string name="genre_chill">Chill</string>
+    <string name="genre_party">Party</string>
+</resources>

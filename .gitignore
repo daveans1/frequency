@@ -1,0 +1,21 @@
+# Gradle and build output
+.gradle/
+build/
+/local.properties
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Signing: never commit keys or their passwords
+*.jks
+*.keystore
+*.p12
+keystore.properties

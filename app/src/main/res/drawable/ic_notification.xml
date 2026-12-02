@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Frequency logo, redrawn as a vector from docs/brand/logo-mockup.png. Paths use the mockup's pixel coordinates; the group scales them. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:scaleX="0.0476"
+        android:scaleY="0.0476"
+        android:translateX="-21.49"
+        android:translateY="-5.85">
+        <path
+            android:pathData="M 674 340 C 672 308 674 270 702 256 C 727 244 767 240 784 234 C 804 227 802 206 780 209 C 742 214 692 220 667 248 C 642 276 640 338 624 398 C 612 448 612 508 600 532 C 590 552 562 545 562 505 C 562 468 574 436 586 410"
+            android:strokeWidth="40"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF" />
+        <path
+            android:pathData="M 522 378 C 545 360 575 348 605 360 C 630 370 650 392 680 375 C 705 360 720 290 745 292 C 772 294 775 405 800 405 C 825 405 830 340 852 340 C 868 340 872 366 885 368"
+            android:strokeWidth="40"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFFFF" />
+    </group>
+</vector>

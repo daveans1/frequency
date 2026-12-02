@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_title">Library</string>
+    <string name="library_new_playlist">New playlist</string>
+    <string name="library_filter_playlists">Playlists</string>
+    <string name="library_filter_albums">Albums</string>
+    <string name="library_filter_artists">Artists</string>
+    <string name="library_liked_songs">Liked songs</string>
+    <string name="library_downloaded">Downloaded</string>
+    <plurals name="library_song_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <string name="library_empty_title">Songs you like show up here</string>
+    <string name="library_find_music">Find music</string>
+    <string name="account_menu">Account menu</string>
+</resources>
