@@ -90,7 +90,7 @@ All of this is clean to reuse: the old app's client list and NewPipe-based code 
 - **Room tables:** songs, albums, artists, playlists and their songs, likes, listening history, search history, queue, downloads, lyrics cache, hidden comment authors, sync outbox.
 - **Settings:** Proto DataStore, a small typed file read once at start and watched for changes.
 - **Images:** Coil with the memory cache capped at about 15% of app memory and a 100 MB disk cache, decoding each image at the size it is shown.
-- **Backup file:** export and import one file (database plus settings) without any account. It is saved through Android's file picker, so it can go to the phone, an SD card, or any cloud app that offers a folder there (Google Drive, Nextcloud, Proton Drive). An optional automatic backup writes it to the chosen folder once a week. An importer reads the old Frequency backup so your library carries over.
+- **Backup file:** export and import one file (database plus settings) without any account. It is saved through Android's file picker, so it can go to the phone, an SD card, or any cloud app that offers a folder there (Google Drive, Nextcloud, Proton Drive). An optional automatic backup writes it to the chosen folder once a week.
 
 ## 5. Syncing
 
@@ -137,7 +137,7 @@ Google Play removes apps that stream or download from YouTube outside its offici
 
 **No proprietary libraries** (no Firebase, no Google Play Services sign-in, no closed analytics), so the app qualifies for IzzyOnDroid / F-Droid and runs on phones without Google services.
 
-**Moving from the old app:** the app id changes to `com.daveans.frequency`, so the new app installs alongside the old one rather than updating it. People move their library with the old app's backup file and the importer (phase 3).
+**Moving from the old app:** the app id changes to `com.daveans.frequency`, so the new app installs alongside the old one rather than updating it. There is no importer from the old app.
 
 **Website:** the privacy policy, terms and remote config file are served from GitHub Pages on this repository. There is no account to delete, because Frequency has none.
 

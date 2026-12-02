@@ -12,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -32,7 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
-import com.daveans.frequency.core.database.OldAppImportResult
 import com.daveans.frequency.core.datastore.SettingsRepository
 import com.daveans.frequency.core.design.component.NavigationRow
 import com.daveans.frequency.core.design.component.PrimaryButton
@@ -64,19 +62,13 @@ interface BackupActions {
     /** Writes a backup file to [uri]. False if it failed. */
     suspend fun backup(uri: Uri): Boolean
 
-    /**
-     * Reads a Frequency backup (replaces everything, then restarts) or an old-app backup (adds
-     * to the library). With [oldAppOnly], a Frequency backup is refused instead of replacing.
-     */
-    suspend fun restore(uri: Uri, oldAppOnly: Boolean): RestoreOutcome
+    /** Reads a Frequency backup: replaces the library and settings, then restarts. */
+    suspend fun restore(uri: Uri): RestoreOutcome
 }
 
 sealed interface RestoreOutcome {
     /** The library and settings were replaced; the app restarts now. */
     data object Restarting : RestoreOutcome
-
-    /** An old Frequency backup was added to the library. */
-    data class Imported(val result: OldAppImportResult) : RestoreOutcome
 
     data object NotABackup : RestoreOutcome
 
@@ -308,7 +300,6 @@ internal fun NavGraphBuilder.listeningGraph(
         val scope = rememberCoroutineScope()
         var busy by remember { mutableStateOf(false) }
         var pendingRestore by remember { mutableStateOf<Uri?>(null) }
-        var imported by remember { mutableStateOf<OldAppImportResult?>(null) }
         val savedText = stringResource(R.string.backup_saved)
         val failedText = stringResource(R.string.backup_failed)
         val notBackupText = stringResource(R.string.backup_not_a_backup)
@@ -324,12 +315,11 @@ internal fun NavGraphBuilder.listeningGraph(
                 toast(if (ok) savedText else failedText)
             }
         }
-        fun runRestore(uri: Uri, oldAppOnly: Boolean) {
+        fun runRestore(uri: Uri) {
             busy = true
             scope.launch {
-                when (val outcome = extras.backup.restore(uri, oldAppOnly)) {
+                when (extras.backup.restore(uri)) {
                     RestoreOutcome.Restarting -> Unit
-                    is RestoreOutcome.Imported -> imported = outcome.result
                     RestoreOutcome.NotABackup -> toast(notBackupText)
                     RestoreOutcome.TooNew -> toast(tooNewText)
                     RestoreOutcome.Failed -> toast(failedText)
@@ -340,9 +330,6 @@ internal fun NavGraphBuilder.listeningGraph(
         val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) pendingRestore = uri
         }
-        val openOld = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) runRestore(uri, oldAppOnly = true)
-        }
 
         pendingRestore?.let { uri ->
             AlertDialog(
@@ -352,34 +339,13 @@ internal fun NavGraphBuilder.listeningGraph(
                 confirmButton = {
                     PrimaryButton(stringResource(R.string.backup_restore_confirm), {
                         pendingRestore = null
-                        runRestore(uri, oldAppOnly = false)
+                        runRestore(uri)
                     })
                 },
                 dismissButton = { QuietButton(stringResource(R.string.settings_cancel), { pendingRestore = null }) },
                 containerColor = FrequencyTheme.colors.background,
             )
         }
-        imported?.let { result ->
-            AlertDialog(
-                onDismissRequest = { imported = null },
-                title = { Text(stringResource(R.string.backup_imported_title)) },
-                text = {
-                    Text(
-                        stringResource(
-                            R.string.backup_imported_body,
-                            result.likedSongs,
-                            result.playlists,
-                            result.savedAlbums,
-                            result.savedArtists,
-                            result.plays,
-                        ),
-                    )
-                },
-                confirmButton = { PrimaryButton(stringResource(R.string.backup_done), { imported = null }) },
-                containerColor = FrequencyTheme.colors.background,
-            )
-        }
-
         SettingsPage(title = stringResource(R.string.settings_backup), onBack = back) {
             item {
                 NavigationRow(
@@ -395,14 +361,6 @@ internal fun NavGraphBuilder.listeningGraph(
                     summary = stringResource(R.string.backup_restore_summary),
                     icon = Icons.Rounded.Restore,
                     onClick = { if (!busy) open.launch(arrayOf("*/*")) },
-                )
-            }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.backup_import_old),
-                    summary = stringResource(R.string.backup_import_old_summary),
-                    icon = Icons.Rounded.History,
-                    onClick = { if (!busy) openOld.launch(arrayOf("*/*")) },
                 )
             }
             item {
