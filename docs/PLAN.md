@@ -12,7 +12,8 @@ Every feature the app should have, where a person finds it, and the phase that b
 
 | Area | Feature | Where it lives | Phase |
 |---|---|---|---|
-| Playback | Stream audio from YouTube Music (audio only, no video player; the audio track is preferred over the music video), gapless, background play | Player, mini player in the dock | 1 |
+| Playback | Stream audio from YouTube Music (audio only, no video player), gapless, background play | Player, mini player in the dock | 1 |
+| Playback | Music videos are swapped for their studio song version when one exists; option to hide video-only results | Everywhere; Settings › Playback and audio | 1 |
 | Playback | Notification, lock screen, Bluetooth and headset buttons | System | 1 |
 | Playback | Play / pause, next, previous, seek, swipe the cover to skip | Player | 1 |
 | Playback | Shuffle, repeat, reorder and remove in the queue | Player › Up next | 1 |
@@ -69,7 +70,7 @@ Times assume steady part-time work and can shift.
 - Design: Stack, with light and dark modes. No radio or "MHz" ideas.
 - App id: `com.daveans.frequency`.
 - Name: **Frequency**, kept (2 December 2026). A check found no YouTube Music client with that name; other apps and US trademarks use the word, which is a low risk for a free, non-commercial open-source app. If a store listing needs to stand out, "Frequency Music" can be used as the listing title without renaming the app.
-- Audio only (2 December 2026): no video playback anywhere; the audio track is played even when a music video exists; downloads are audio.
+- Audio only (2 December 2026): no video playback anywhere; a music video is swapped for its studio song version when one exists, and video-only tracks play as audio; downloads are audio.
 - Repository: this new `frequency` repo; the old one is renamed `frequency-legacy`.
 - Comments come from YouTube (2 December 2026): each song's own YouTube comments, readable without any account; posting, replying and liking use the YouTube Music sign-in and appear publicly on YouTube. This replaces the earlier Supabase plan.
 - No Frequency server and no Frequency account. Backup is a file; the remote config is a static file on GitHub Pages.

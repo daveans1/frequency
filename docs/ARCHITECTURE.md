@@ -26,7 +26,11 @@ The app is split into small modules with one job each, so a bug or a YouTube cha
 
 **Player service.** One Media3 ExoPlayer inside a `MediaLibraryService` (the same service later powers Android Auto). It owns the queue, audio focus, "headphones unplugged" pause, the media notification, lock screen, Bluetooth and headset buttons. The UI only sends commands to it, so music keeps playing when the screens are closed and their memory is freed.
 
-**Audio only.** Frequency plays and downloads audio, never video, and has no video player. It requests only audio formats, which saves data, memory and battery. When a song exists both as an audio track and as a music video, the audio track is always played (YouTube Music links the two; the audio track has the studio version without video intros or skits). A music video that has no linked audio track, such as a live session, plays as audio. Video ids are used only to read that video's comments when asked (section 6).
+**Audio only.** Frequency plays and downloads audio, never video, and has no video player. It requests only audio formats, which saves data, memory and battery. - **Song version first.** YouTube Music links many music videos to their studio "song" version (the Song / Video switch in its own app). Whenever a music video appears, in search results, a playlist someone made, a shared link or radio, Frequency swaps it for the linked song version, which has the clean studio audio without intros, skits or edits. The swap uses the link YouTube Music returns with the track (`counterpart` in the `next` response), costs no extra request, and is cached.
+- **Video-only tracks** (a live session, a video with no studio release) play their audio as they are.
+- **Setting:** Settings › Playback and audio › "Hide video-only results" (off by default) removes the remaining video-only items from search, albums and artist pages for people who want studio songs only.
+- **What the old app did:** it also played audio only, and had a "Hide video songs" switch, but it played a music video's own audio rather than swapping to the song version, and it had an animated "canvas" video behind the cover. The swap is new; the canvas video is dropped.
+- Video ids are used only to read that video's comments when asked (section 6).
 
 **Getting the stream.** The app asks YouTube Music's internal API ("InnerTube") for the song's audio formats right before playing, never earlier, because stream links expire after about 6 hours.
 
