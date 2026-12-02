@@ -43,6 +43,7 @@ jobs:
           if [ -n "$(git status --porcelain core/database/schemas)" ]; then
             echo "::warning::Room schema changed. Commit core/database/schemas so migrations can be checked."
             git status --porcelain core/database/schemas
+            find core/database/schemas -name '*.json' -print -exec cat {} \;
           fi
 
       - name: Upload debug APK
