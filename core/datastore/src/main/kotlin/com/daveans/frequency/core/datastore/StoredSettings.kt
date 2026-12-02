@@ -2,6 +2,7 @@ package com.daveans.frequency.core.datastore
 
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.Serializer
+import com.daveans.frequency.core.model.StreamQuality
 import com.daveans.frequency.core.model.ThemeMode
 import com.daveans.frequency.core.model.UserSettings
 import kotlinx.serialization.SerializationException
@@ -25,6 +26,17 @@ internal data class StoredSettings(
     val hideVideoOnlyResults: Boolean = false,
     val autoplay: Boolean = true,
     val historyPaused: Boolean = false,
+    val qualityWifi: String = StreamQuality.High.name,
+    val qualityMobile: String = StreamQuality.Normal.name,
+    val normalizeVolume: Boolean = true,
+    val skipSilence: Boolean = false,
+    val crossfadeSeconds: Int = 0,
+    val downloadWifiOnly: Boolean = true,
+    val downloadLimitMb: Long = 5L * 1024,
+    val autoDownloadLiked: Boolean = false,
+    val contentLanguage: String? = null,
+    val contentCountry: String? = null,
+    val pipedInstance: String? = null,
 ) {
     fun toUserSettings() = UserSettings(
         themeMode = ThemeMode.entries.firstOrNull { it.name == themeMode } ?: ThemeMode.System,
@@ -35,11 +47,46 @@ internal data class StoredSettings(
         hideVideoOnlyResults = hideVideoOnlyResults,
         autoplay = autoplay,
         historyPaused = historyPaused,
+        qualityWifi = StreamQuality.entries.firstOrNull { it.name == qualityWifi } ?: StreamQuality.High,
+        qualityMobile = StreamQuality.entries.firstOrNull { it.name == qualityMobile } ?: StreamQuality.Normal,
+        normalizeVolume = normalizeVolume,
+        skipSilence = skipSilence,
+        crossfadeSeconds = crossfadeSeconds.coerceIn(0, 12),
+        downloadWifiOnly = downloadWifiOnly,
+        downloadLimitMb = downloadLimitMb.coerceAtLeast(256),
+        autoDownloadLiked = autoDownloadLiked,
+        contentLanguage = contentLanguage,
+        contentCountry = contentCountry,
+        pipedInstance = pipedInstance,
     )
+
+    companion object {
+        fun from(s: UserSettings) = StoredSettings(
+            themeMode = s.themeMode.name,
+            tintPlayerFromCover = s.tintPlayerFromCover,
+            commentDotsOnSeekBar = s.commentDotsOnSeekBar,
+            hasFinishedWelcome = s.hasFinishedWelcome,
+            pinnedStreamClient = s.pinnedStreamClient,
+            hideVideoOnlyResults = s.hideVideoOnlyResults,
+            autoplay = s.autoplay,
+            historyPaused = s.historyPaused,
+            qualityWifi = s.qualityWifi.name,
+            qualityMobile = s.qualityMobile.name,
+            normalizeVolume = s.normalizeVolume,
+            skipSilence = s.skipSilence,
+            crossfadeSeconds = s.crossfadeSeconds,
+            downloadWifiOnly = s.downloadWifiOnly,
+            downloadLimitMb = s.downloadLimitMb,
+            autoDownloadLiked = s.autoDownloadLiked,
+            contentLanguage = s.contentLanguage,
+            contentCountry = s.contentCountry,
+            pipedInstance = s.pipedInstance,
+        )
+    }
 }
 
 internal object StoredSettingsSerializer : Serializer<StoredSettings> {
-    private val json = Json {
+    val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }

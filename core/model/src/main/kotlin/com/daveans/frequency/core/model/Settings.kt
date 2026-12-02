@@ -3,17 +3,37 @@ package com.daveans.frequency.core.model
 /** How the app picks light or dark. */
 enum class ThemeMode { System, Light, Dark }
 
+/** Streaming quality for one kind of network. Auto picks High on unmetered networks. */
+enum class StreamQuality { Auto, Normal, High }
+
 /** The person's settings as the screens see them. Stored by core:datastore. */
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val tintPlayerFromCover: Boolean = true,
     val commentDotsOnSeekBar: Boolean = true,
     val hasFinishedWelcome: Boolean = false,
-    /** A streaming client the person pinned, or null for Automatic. */
+    /** A streaming client the person pinned, or null for Automatic. "PIPED" pins the proxy. */
     val pinnedStreamClient: String? = null,
     val hideVideoOnlyResults: Boolean = false,
     /** Add similar songs when the queue ends. */
     val autoplay: Boolean = true,
     /** Stop adding plays to Listening history. */
     val historyPaused: Boolean = false,
+    val qualityWifi: StreamQuality = StreamQuality.High,
+    val qualityMobile: StreamQuality = StreamQuality.Normal,
+    /** Even out loudness between songs with the value YouTube sends. */
+    val normalizeVolume: Boolean = true,
+    val skipSilence: Boolean = false,
+    /** Seconds of fade between songs; 0 is off. */
+    val crossfadeSeconds: Int = 0,
+    val downloadWifiOnly: Boolean = true,
+    /** The most downloads may take, in megabytes. */
+    val downloadLimitMb: Long = 5L * 1024,
+    val autoDownloadLiked: Boolean = false,
+    /** A language tag for YouTube content, or null to follow the phone. */
+    val contentLanguage: String? = null,
+    /** A two-letter country for YouTube content, or null to follow the phone. */
+    val contentCountry: String? = null,
+    /** The Piped instance's API address, or null when the proxy is off. */
+    val pipedInstance: String? = null,
 )
