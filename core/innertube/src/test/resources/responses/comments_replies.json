@@ -1,0 +1,57 @@
+{
+ "onResponseReceivedEndpoints": [
+  {
+   "appendContinuationItemsAction": {
+    "continuationItems": [
+     {
+      "commentViewModel": {
+       "commentKey": "r1"
+      }
+     },
+     {
+      "continuationItemRenderer": {
+       "button": {
+        "buttonRenderer": {
+         "command": {
+          "continuationCommand": {
+           "token": "moreReplies"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "frameworkUpdates": {
+  "entityBatchUpdate": {
+   "mutations": [
+    {
+     "entityKey": "r1",
+     "payload": {
+      "commentEntityPayload": {
+       "properties": {
+        "commentId": "Ugx1.r1",
+        "content": {
+         "content": "Same here"
+        },
+        "publishedTime": "1 day ago"
+       },
+       "author": {
+        "channelId": "UCyaw",
+        "displayName": "@yaw",
+        "avatarThumbnailUrl": "https://yt3.example/UCyaw"
+       },
+       "toolbar": {
+        "likeCountNotliked": "3",
+        "replyCount": "0"
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

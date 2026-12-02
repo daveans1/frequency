@@ -1,0 +1,33 @@
+{
+ "contents": {
+  "twoColumnWatchNextResults": {
+   "results": {
+    "results": {
+     "contents": [
+      {
+       "videoPrimaryInfoRenderer": {}
+      },
+      {
+       "itemSectionRenderer": {
+        "contents": [
+         {
+          "messageRenderer": {
+           "text": {
+            "runs": [
+             {
+              "text": "Comments are turned off."
+             }
+            ]
+           }
+          }
+         }
+        ],
+        "sectionIdentifier": "comment-item-section"
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

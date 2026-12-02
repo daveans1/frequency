@@ -5,3 +5,8 @@ plugins {
 android {
     namespace = "com.daveans.frequency.feature.home"
 }
+
+dependencies {
+    implementation(project(":core:database"))
+    implementation(project(":core:innertube"))
+}

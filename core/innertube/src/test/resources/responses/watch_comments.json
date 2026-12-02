@@ -1,0 +1,46 @@
+{
+ "contents": {
+  "twoColumnWatchNextResults": {
+   "results": {
+    "results": {
+     "contents": [
+      {
+       "videoPrimaryInfoRenderer": {}
+      },
+      {
+       "itemSectionRenderer": {
+        "contents": [
+         {
+          "commentsEntryPointHeaderRenderer": {
+           "commentCount": {
+            "simpleText": "1.2K"
+           }
+          }
+         }
+        ],
+        "sectionIdentifier": "comments-entry-point"
+       }
+      },
+      {
+       "itemSectionRenderer": {
+        "contents": [
+         {
+          "continuationItemRenderer": {
+           "continuationEndpoint": {
+            "continuationCommand": {
+             "token": "commentsFirstToken"
+            }
+           }
+          }
+         }
+        ],
+        "sectionIdentifier": "comment-item-section",
+        "targetId": "comments-section"
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

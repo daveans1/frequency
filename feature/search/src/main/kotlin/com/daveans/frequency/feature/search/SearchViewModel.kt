@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.daveans.frequency.core.database.SearchHistoryRepository
 import com.daveans.frequency.core.innertube.SearchFilter
 import com.daveans.frequency.core.innertube.YouTubeMusic
+import com.daveans.frequency.core.innertube.MoodSection
+import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
 import kotlinx.coroutines.FlowPreview
@@ -22,13 +24,28 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The filters offered in phase 1. Albums, artists and playlists join with their pages in phase 2. */
-enum class ResultFilter(val api: SearchFilter) { All(SearchFilter.All), Songs(SearchFilter.Songs), Videos(SearchFilter.Videos) }
+enum class ResultFilter(val api: SearchFilter) {
+    All(SearchFilter.All),
+    Songs(SearchFilter.Songs),
+    Albums(SearchFilter.Albums),
+    Artists(SearchFilter.Artists),
+    Playlists(SearchFilter.Playlists),
+    Videos(SearchFilter.Videos),
+}
 
 sealed interface Results {
     data object Loading : Results
-    data class Loaded(val songs: List<Song>) : Results
+    data class Loaded(val top: BrowseItem?, val items: List<BrowseItem>) : Results {
+        val songs: List<Song> get() = (listOfNotNull(top) + items).filterIsInstance<SongItem>().map { it.song }
+    }
     data object Failed : Results
+}
+
+/** Search's Browse grid: YouTube Music's moods and genres, or null until they load. */
+sealed interface Moods {
+    data object Loading : Moods
+    data object Failed : Moods
+    data class Loaded(val sections: List<MoodSection>) : Moods
 }
 
 data class SearchUiState(
@@ -39,6 +56,7 @@ data class SearchUiState(
     val results: Results = Results.Loading,
     val suggestions: List<String> = emptyList(),
     val recentSearches: List<String> = emptyList(),
+    val moods: Moods = Moods.Loading,
 )
 
 @OptIn(FlowPreview::class)
@@ -56,6 +74,7 @@ class SearchViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
     init {
+        loadMoods()
         // Suggestions while typing, a quarter second after the last key.
         input.map { if (it.submittedQuery == null) it.query.trim() else "" }
             .distinctUntilChanged()
@@ -88,6 +107,14 @@ class SearchViewModel(
 
     fun retry() = load()
 
+    fun loadMoods() {
+        input.update { it.copy(moods = Moods.Loading) }
+        viewModelScope.launch {
+            val result = runCatching { youTube.moods() }
+            input.update { it.copy(moods = result.fold({ sections -> Moods.Loaded(sections) }, { Moods.Failed })) }
+        }
+    }
+
     private fun load() {
         val state = input.value
         val query = state.submittedQuery ?: return
@@ -100,12 +127,13 @@ class SearchViewModel(
                 current.copy(
                     results = result.fold(
                         onSuccess = { page ->
-                            val songs = (listOfNotNull(page.topResult) + page.items)
-                                .filterIsInstance<SongItem>()
-                                .map { it.song }
-                                .distinctBy { it.id }
-                                .filterNot { hideVideoOnly() && it.isVideo && state.filter != ResultFilter.Videos }
-                            Results.Loaded(songs)
+                            fun keep(item: BrowseItem) = !(
+                                hideVideoOnly() && item is SongItem && item.song.isVideo && state.filter != ResultFilter.Videos
+                                )
+                            Results.Loaded(
+                                top = page.topResult?.takeIf(::keep),
+                                items = page.items.filter(::keep).distinctBy { it.id },
+                            )
                         },
                         onFailure = { Results.Failed },
                     ),

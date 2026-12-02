@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_play">Play</string>
+    <string name="design_shuffle">Shuffle</string>
+    <string name="design_more">More options</string>
+    <string name="design_options_for">Options for %1$s</string>
+    <string name="design_back">Back</string>
+    <string name="design_type_song">Song</string>
+    <string name="design_type_video">Video</string>
+    <string name="design_type_album">Album</string>
+    <string name="design_type_artist">Artist</string>
+    <string name="design_type_playlist">Playlist</string>
+    <string name="design_try_again">Try again</string>
+    <string name="design_load_failed">Couldn\'t load this. Check your connection.</string>
+</resources>

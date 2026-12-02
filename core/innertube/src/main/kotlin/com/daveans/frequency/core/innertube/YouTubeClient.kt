@@ -42,6 +42,16 @@ data class YouTubeClient(
             givesDirectUrls = false,
         )
 
+        /** YouTube's own web app. Used only to read comments, which YouTube Music's web app doesn't serve. */
+        val WEB = YouTubeClient(
+            name = "WEB",
+            clientName = "WEB",
+            clientVersion = "2.20250514.01.00",
+            clientId = 1,
+            userAgent = WEB_UA,
+            givesDirectUrls = false,
+        )
+
         val VISIONOS = YouTubeClient(
             name = "VISIONOS",
             clientName = "VISIONOS",

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -58,6 +61,7 @@ import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SectionHeader
+import com.daveans.frequency.core.design.component.SwitchRow
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -73,7 +77,13 @@ private val RowHeight = 64.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UpNextSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
+fun UpNextSheet(
+    viewModel: PlayerViewModel,
+    autoplay: Boolean,
+    onAutoplayChange: (Boolean) -> Unit,
+    loadAutoplayPreview: suspend (lastSongId: String) -> List<Song>,
+    onDismiss: () -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val connection = viewModel.connection
     val colors = FrequencyTheme.colors
@@ -87,6 +97,16 @@ fun UpNextSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
     var draggingIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val listState = rememberLazyListState()
+    val lastId = state.queue.lastOrNull()?.id
+    var preview by remember { mutableStateOf<List<Song>>(emptyList()) }
+    LaunchedEffect(lastId, autoplay, state.repeatMode) {
+        preview = if (autoplay && lastId != null && state.repeatMode == Player.REPEAT_MODE_OFF) {
+            val queued = state.queue.map { it.id }.toSet()
+            runCatching { loadAutoplayPreview(lastId) }.getOrDefault(emptyList()).filter { it.id !in queued }.take(3)
+        } else {
+            emptyList()
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -129,7 +149,7 @@ fun UpNextSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
                         modifier = Modifier.padding(vertical = 16.dp),
                     )
                 }
-                LazyColumn(state = listState) {
+                LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                     itemsIndexed(upcoming, key = { _, item -> "${item.index}-${item.value.id}" }) { position, (queueIndex, song) ->
                         val isDragging = draggingIndex == position
                         val dismiss = rememberSwipeToDismissBoxState(
@@ -200,6 +220,18 @@ fun UpNextSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
                                 },
                             )
                         }
+                    }
+                    item(key = "autoplay") {
+                        SwitchRow(
+                            title = stringResource(R.string.up_next_autoplay),
+                            summary = stringResource(R.string.up_next_autoplay_summary),
+                            checked = autoplay,
+                            onCheckedChange = onAutoplayChange,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    items(preview, key = { "preview-${it.id}" }) { song ->
+                        Box(Modifier.alpha(0.45f)) { QueueRow(song, highlighted = false, onClick = {}, handle = null) }
                     }
                 }
             }

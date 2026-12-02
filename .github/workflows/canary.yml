@@ -51,5 +51,5 @@ jobs:
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "Still failing: $RUN_URL"
           else
-            gh issue create --title "$title" --body "The daily check against YouTube Music failed. Search, the song-version swap or stream links may be broken. Details: $RUN_URL"
+            gh issue create --title "$title" --body "The daily check against YouTube Music failed. Search, stream links, pages or comments may be broken. Details: $RUN_URL"
           fi

@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.net.URLEncoder
 import java.util.Locale
 
 /** Where content is shown: language and country, taken from the phone until the setting exists. */
@@ -47,6 +48,7 @@ class InnerTube(
     suspend fun post(
         client: YouTubeClient,
         endpoint: String,
+        query: Map<String, String> = emptyMap(),
         body: JsonObjectBuilder.() -> Unit,
     ): JsonObject = withContext(Dispatchers.IO) {
         val payload = buildJsonObject {
@@ -67,7 +69,12 @@ class InnerTube(
             body()
         }
         val request = Request.Builder()
-            .url("${client.host}/youtubei/v1/$endpoint?prettyPrint=false")
+            .url(
+                buildString {
+                    append("${client.host}/youtubei/v1/$endpoint?prettyPrint=false")
+                    for ((k, v) in query) append("&").append(k).append("=").append(URLEncoder.encode(v, "UTF-8"))
+                },
+            )
             .post(payload.toString().toRequestBody(JSON_TYPE))
             .header("User-Agent", client.userAgent)
             .header("X-Goog-Api-Format-Version", "1")

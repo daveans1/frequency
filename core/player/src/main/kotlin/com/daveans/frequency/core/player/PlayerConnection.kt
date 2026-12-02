@@ -9,6 +9,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.delay
@@ -55,6 +56,11 @@ sealed interface PlaybackError {
 @OptIn(UnstableApi::class)
 class PlayerConnection(private val context: Context) {
 
+    private val _source = MutableStateFlow<QueueSource?>(null)
+
+    /** Where the queue came from, for "Playing from …". Kept while the app runs. */
+    val source: StateFlow<QueueSource?> = _source.asStateFlow()
+
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
@@ -100,10 +106,23 @@ class PlayerConnection(private val context: Context) {
 
     // ---- commands ----
 
-    fun play(songs: List<Song>, startIndex: Int = 0) = withController { c ->
-        c.setMediaItems(songs.map { it.toMediaItem() }, startIndex.coerceIn(0, (songs.size - 1).coerceAtLeast(0)), 0L)
-        c.prepare()
-        c.play()
+    fun play(songs: List<Song>, startIndex: Int = 0, source: QueueSource? = null, shuffle: Boolean = false) {
+        if (songs.isEmpty()) return
+        _source.value = source
+        withController { c ->
+            val start = if (shuffle) songs.indices.random() else startIndex.coerceIn(0, songs.lastIndex)
+            c.shuffleModeEnabled = shuffle
+            c.setMediaItems(songs.map { it.toMediaItem() }, start, 0L)
+            c.prepare()
+            c.play()
+        }
+    }
+
+    /** Adds songs at the end of the queue, skipping ones already in it. */
+    fun append(songs: List<Song>) = withController { c ->
+        val have = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }.toSet()
+        val fresh = songs.filter { it.id !in have }.distinctBy { it.id }
+        if (fresh.isNotEmpty()) c.addMediaItems(fresh.map { it.toMediaItem() })
     }
 
     fun playNext(song: Song) = withController { c ->
@@ -158,6 +177,7 @@ class PlayerConnection(private val context: Context) {
 
     /** Stops playback and clears the queue (swiping the mini player away). */
     fun stopAndClear() = withController { c ->
+        _source.value = null
         c.stop()
         c.clearMediaItems()
     }

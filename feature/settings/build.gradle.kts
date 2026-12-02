@@ -9,4 +9,5 @@ android {
 dependencies {
     implementation(project(":core:datastore"))
     implementation(project(":core:innertube"))
+    implementation(project(":core:database"))
 }

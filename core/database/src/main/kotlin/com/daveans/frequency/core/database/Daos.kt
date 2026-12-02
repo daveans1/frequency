@@ -1,6 +1,9 @@
 package com.daveans.frequency.core.database
 
 import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +21,9 @@ interface SongDao {
 
     @Query("SELECT * FROM songs WHERE id = :id")
     suspend fun get(id: String): SongEntity?
+
+    @Query("SELECT id FROM songs WHERE likedAt IS NOT NULL")
+    fun observeLikedIds(): Flow<List<String>>
 
     @Upsert
     suspend fun upsert(song: SongEntity)
@@ -51,4 +57,146 @@ interface HiddenCommentAuthorDao {
 
     @Query("DELETE FROM hidden_comment_authors WHERE channelId = :channelId")
     suspend fun unhide(channelId: String)
+}
+
+/** A local playlist with its size and first cover, for lists. */
+data class PlaylistSummary(
+    val id: String,
+    val title: String,
+    val updatedAt: Long,
+    val songCount: Int,
+    val thumbnailUrl: String?,
+)
+
+@Dao
+interface PlaylistDao {
+    @Query(
+        """
+        SELECT p.id, p.title, p.updatedAt, COUNT(ps.songId) AS songCount,
+            (SELECT s.thumbnailUrl FROM playlist_songs ps2 JOIN songs s ON s.id = ps2.songId
+             WHERE ps2.playlistId = p.id ORDER BY ps2.position LIMIT 1) AS thumbnailUrl
+        FROM playlists p LEFT JOIN playlist_songs ps ON ps.playlistId = p.id
+        GROUP BY p.id ORDER BY p.updatedAt DESC
+        """,
+    )
+    fun observeAll(): Flow<List<PlaylistSummary>>
+
+    @Query("SELECT * FROM playlists WHERE id = :id")
+    fun observe(id: String): Flow<PlaylistEntity?>
+
+    @Query(
+        """
+        SELECT s.* FROM playlist_songs ps JOIN songs s ON s.id = ps.songId
+        WHERE ps.playlistId = :playlistId ORDER BY ps.position
+        """,
+    )
+    fun observeSongs(playlistId: String): Flow<List<SongEntity>>
+
+    @Query("SELECT songId FROM playlist_songs WHERE playlistId = :playlistId ORDER BY position")
+    suspend fun songIds(playlistId: String): List<String>
+
+    @Insert
+    suspend fun insert(playlist: PlaylistEntity)
+
+    @Query("UPDATE playlists SET title = :title, updatedAt = :now WHERE id = :id")
+    suspend fun rename(id: String, title: String, now: Long)
+
+    @Query("UPDATE playlists SET updatedAt = :now WHERE id = :id")
+    suspend fun touch(id: String, now: Long)
+
+    @Query("DELETE FROM playlists WHERE id = :id")
+    suspend fun deletePlaylist(id: String)
+
+    @Query("DELETE FROM playlist_songs WHERE playlistId = :id")
+    suspend fun deleteAllSongs(id: String)
+
+    @Query("SELECT COALESCE(MAX(position), -1) FROM playlist_songs WHERE playlistId = :playlistId")
+    suspend fun lastPosition(playlistId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSong(entry: PlaylistSongEntity): Long
+
+    @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId")
+    suspend fun removeSong(playlistId: String, songId: String)
+
+    @Query("UPDATE playlist_songs SET position = :position WHERE playlistId = :playlistId AND songId = :songId")
+    suspend fun setPosition(playlistId: String, songId: String, position: Int)
+}
+
+@Dao
+interface SavedDao {
+    @Query("SELECT * FROM saved_albums ORDER BY savedAt DESC")
+    fun observeAlbums(): Flow<List<SavedAlbumEntity>>
+
+    @Query("SELECT * FROM saved_artists ORDER BY savedAt DESC")
+    fun observeArtists(): Flow<List<SavedArtistEntity>>
+
+    @Query("SELECT * FROM saved_playlists ORDER BY savedAt DESC")
+    fun observePlaylists(): Flow<List<SavedPlaylistEntity>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM saved_albums WHERE id = :id)")
+    fun observeAlbumSaved(id: String): Flow<Boolean>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM saved_artists WHERE id = :id)")
+    fun observeArtistSaved(id: String): Flow<Boolean>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM saved_playlists WHERE id = :id)")
+    fun observePlaylistSaved(id: String): Flow<Boolean>
+
+    @Upsert
+    suspend fun saveAlbum(album: SavedAlbumEntity)
+
+    @Upsert
+    suspend fun saveArtist(artist: SavedArtistEntity)
+
+    @Upsert
+    suspend fun savePlaylist(playlist: SavedPlaylistEntity)
+
+    @Query("DELETE FROM saved_albums WHERE id = :id")
+    suspend fun removeAlbum(id: String)
+
+    @Query("DELETE FROM saved_artists WHERE id = :id")
+    suspend fun removeArtist(id: String)
+
+    @Query("DELETE FROM saved_playlists WHERE id = :id")
+    suspend fun removePlaylist(id: String)
+}
+
+/** A history row joined with its song. */
+data class HistoryRow(
+    val historyId: Long,
+    val playedAt: Long,
+    @Embedded val song: SongEntity,
+)
+
+@Dao
+interface HistoryDao {
+    @Insert
+    suspend fun insert(entry: HistoryEntity): Long
+
+    @Query(
+        """
+        SELECT h.id AS historyId, h.playedAt AS playedAt, s.* FROM history h
+        JOIN songs s ON s.id = h.songId ORDER BY h.playedAt DESC LIMIT :limit
+        """,
+    )
+    fun observeRecent(limit: Int): Flow<List<HistoryRow>>
+
+    /** Songs played lately, each once, newest first ("Jump back in"). */
+    @Query(
+        """
+        SELECT s.* FROM songs s JOIN (SELECT songId, MAX(playedAt) AS lastPlayed FROM history GROUP BY songId) h
+        ON h.songId = s.id ORDER BY h.lastPlayed DESC LIMIT :limit
+        """,
+    )
+    fun observeRecentSongs(limit: Int): Flow<List<SongEntity>>
+
+    @Query("SELECT * FROM history WHERE id = :id")
+    suspend fun get(id: Long): HistoryEntity?
+
+    @Query("DELETE FROM history WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM history")
+    suspend fun clear()
 }

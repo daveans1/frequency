@@ -1,0 +1,145 @@
+package com.daveans.frequency.feature.browse
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.daveans.frequency.core.design.component.ErrorState
+import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.SectionHeader
+import com.daveans.frequency.core.design.music.CollectionHeader
+import com.daveans.frequency.core.design.music.CollectionPlaceholder
+import com.daveans.frequency.core.design.music.CoverStyle
+import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.ShareLinks
+import com.daveans.frequency.core.design.music.ShelfRow
+import com.daveans.frequency.core.design.music.SongListRow
+import com.daveans.frequency.core.design.music.longPress
+import com.daveans.frequency.core.design.music.open
+import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.innertube.ArtistPage
+import com.daveans.frequency.core.model.QueueSource
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+internal class ArtistViewModel(private val id: String, private val deps: BrowseDependencies) : ViewModel() {
+    private val _page = MutableStateFlow<Load<ArtistPage>>(Load.Loading)
+    val page: StateFlow<Load<ArtistPage>> = _page.asStateFlow()
+    val saved: StateFlow<Boolean> = deps.library.isArtistSaved(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    init { load() }
+
+    fun load() {
+        _page.value = Load.Loading
+        viewModelScope.launch {
+            _page.value = runCatching { deps.youTube.artist(id) }.fold({ Load.Ready(it) }, { Load.Failed })
+        }
+    }
+
+    fun toggleSaved() {
+        val artist = (page.value as? Load.Ready)?.value?.artist ?: return
+        viewModelScope.launch { deps.library.setArtistSaved(artist, !saved.value) }
+    }
+}
+
+@Composable
+internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Unit) {
+    val viewModel = viewModel(key = "artist-$id") { ArtistViewModel(id, deps) }
+    val load by viewModel.page.collectAsStateWithLifecycle()
+    val saved by viewModel.saved.collectAsStateWithLifecycle()
+    val actions = LocalMusicActions.current
+
+    PageFrame(onBack = onBack) {
+        when (val state = load) {
+            Load.Loading -> item { CollectionPlaceholder() }
+            Load.Failed -> item {
+                ErrorState(stringResource(R.string.browse_load_failed), stringResource(R.string.browse_try_again), viewModel::load)
+            }
+            is Load.Ready -> {
+                val page = state.value
+                val source = QueueSource(page.artist.name, QueueSource.Kind.Artist, page.artist.id)
+                item(key = "header") {
+                    CollectionHeader(
+                        title = page.artist.name,
+                        details = page.artist.subtitle,
+                        coverUrls = listOf(page.artist.thumbnailUrl),
+                        coverStyle = CoverStyle.Round,
+                        onPlay = { actions.play(page.topSongs, 0, source) }.takeIf { page.topSongs.isNotEmpty() },
+                        onShuffle = {
+                            val shuffleId = page.shufflePlaylistId
+                            if (shuffleId != null) actions.playPlaylist(shuffleId, source, shuffle = true)
+                            else actions.play(page.topSongs, 0, source, shuffle = true)
+                        }.takeIf { page.topSongs.isNotEmpty() || page.shufflePlaylistId != null },
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    ) {
+                        FrequencyIconButton(
+                            if (saved) Icons.Rounded.PersonRemove else Icons.Rounded.PersonAdd,
+                            stringResource(if (saved) R.string.browse_following else R.string.browse_follow),
+                            viewModel::toggleSaved,
+                        )
+                        page.radioPlaylistId?.let { radioId ->
+                            FrequencyIconButton(Icons.Rounded.Radio, stringResource(R.string.browse_start_radio), {
+                                actions.playPlaylist(radioId, source.copy(kind = QueueSource.Kind.Radio))
+                            })
+                        }
+                        FrequencyIconButton(Icons.Rounded.Share, stringResource(R.string.browse_share), {
+                            actions.share(page.artist.name, ShareLinks.artist(page.artist.id))
+                        })
+                    }
+                }
+                if (page.topSongs.isNotEmpty()) {
+                    item(key = "top") { SectionHeader(stringResource(R.string.browse_top_songs)) }
+                    itemsIndexed(page.topSongs, key = { _, s -> "song-${s.id}" }) { index, song ->
+                        SongListRow(
+                            song = song,
+                            onClick = { actions.play(page.topSongs, index, source) },
+                            onMore = { actions.showSongOptions(song) },
+                            subtitle = song.album?.title ?: song.artistsText,
+                        )
+                    }
+                }
+                page.shelves.forEachIndexed { i, shelf ->
+                    item(key = "shelf-$i") {
+                        ShelfRow(
+                            shelf = shelf,
+                            onItemClick = { actions.open(it, shelf.items, source) },
+                            onItemLongClick = actions::longPress,
+                            horizontalPadding = 0.dp,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                    }
+                }
+                page.description?.takeIf { it.isNotBlank() }?.let { about ->
+                    item(key = "about") {
+                        Text(
+                            about,
+                            style = FrequencyTheme.type.body,
+                            color = FrequencyTheme.colors.textSecondary,
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 20.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

@@ -10,9 +10,15 @@
     <string name="search_filter_all">All</string>
     <string name="search_filter_songs">Songs</string>
     <string name="search_filter_videos">Videos</string>
+    <string name="search_filter_albums">Albums</string>
+    <string name="search_filter_artists">Artists</string>
+    <string name="search_filter_playlists">Playlists</string>
+    <string name="search_top_result">Top result</string>
+    <string name="search_play">Play</string>
+    <string name="search_source">Search</string>
     <string name="search_failed">Search didn\'t work. Check your connection.</string>
     <string name="search_try_again">Try again</string>
-    <string name="search_no_results">No songs found</string>
+    <string name="search_no_results">Nothing found</string>
     <string name="search_song_options">Options for %1$s</string>
     <string name="search_fill">Put %1$s in the search field</string>
     <string name="account_menu">Account menu</string>

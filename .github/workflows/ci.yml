@@ -44,6 +44,8 @@ jobs:
             echo "::error::Room schema changed. Commit core/database/schemas so migrations can be checked."
             git status --porcelain core/database/schemas
             git diff core/database/schemas
+            # New schema files are untracked, so print them in full to copy into the repo.
+            for f in $(git ls-files --others --exclude-standard core/database/schemas); do echo "== $f"; cat "$f"; done
             exit 1
           fi
 

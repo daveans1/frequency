@@ -1,0 +1,152 @@
+package com.daveans.frequency
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.navigation.NavHostController
+import com.daveans.frequency.core.design.music.MusicActions
+import com.daveans.frequency.core.design.music.SongOptionExtra
+import com.daveans.frequency.core.model.QueueSource
+import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.feature.browse.AlbumRoute
+import com.daveans.frequency.feature.browse.ArtistRoute
+import com.daveans.frequency.feature.browse.HistoryRoute
+import com.daveans.frequency.feature.browse.MoodRoute
+import com.daveans.frequency.feature.browse.PlaylistRoute
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** The options sheet's subject: a song and any extra rows from where it was opened. */
+data class OptionsRequest(val song: Song, val extras: List<SongOptionExtra>)
+
+/**
+ * The app's one implementation of [MusicActions]. Screens call it through LocalMusicActions;
+ * it plays through the PlayerConnection, navigates, and shows the shared sheets and messages.
+ */
+class AppMusicActions(
+    private val context: Context,
+    private val container: AppContainer,
+    private val navController: NavHostController,
+    private val scope: CoroutineScope,
+    private val snackbar: SnackbarHostState,
+    private val onBeforeNavigate: () -> Unit,
+    private val openTab: (Tab) -> Unit,
+) : MusicActions {
+
+    enum class Tab { Home, Search }
+
+    /** The song whose options sheet is open, if any. */
+    var options by mutableStateOf<OptionsRequest?>(null)
+
+    /** Songs waiting for the person to pick a playlist. */
+    var addingToPlaylist by mutableStateOf<List<Song>?>(null)
+
+    private val player get() = container.playerConnection
+    private var messageJob: Job? = null
+
+    override fun play(songs: List<Song>, startIndex: Int, source: QueueSource?, shuffle: Boolean) =
+        player.play(songs, startIndex, source, shuffle)
+
+    override fun startRadio(song: Song) {
+        player.play(listOf(song), 0, QueueSource(context.getString(R.string.radio_title, song.title), QueueSource.Kind.Radio))
+        scope.launch {
+            runCatching { container.youTubeMusic.radio(song.id) }
+                .onSuccess { page -> player.append(page.items.filter { it.id != song.id }) }
+        }
+    }
+
+    override fun playPlaylist(playlistId: String, source: QueueSource, shuffle: Boolean) {
+        scope.launch {
+            runCatching {
+                if (playlistId.startsWith("RD")) container.youTubeMusic.next(null, playlistId).items
+                else container.youTubeMusic.playlist(playlistId, maxPages = 3).songs
+            }.onSuccess { songs ->
+                if (songs.isEmpty()) showMessage(context.getString(R.string.play_failed))
+                else player.play(songs, 0, source, shuffle)
+            }.onFailure { showMessage(context.getString(R.string.play_failed)) }
+        }
+    }
+
+    override fun playNext(song: Song) {
+        player.playNext(song)
+        showMessage(context.getString(R.string.options_playing_next))
+    }
+
+    override fun addToQueue(song: Song) {
+        player.addToQueue(song)
+        showMessage(context.getString(R.string.options_added_to_queue))
+    }
+
+    override fun showSongOptions(song: Song, extras: List<SongOptionExtra>) {
+        options = OptionsRequest(song, extras)
+    }
+
+    override fun addToPlaylist(songs: List<Song>) {
+        addingToPlaylist = songs
+    }
+
+    private fun navigate(route: Any) {
+        onBeforeNavigate()
+        navController.navigate(route)
+    }
+
+    override fun openAlbum(id: String) = navigate(AlbumRoute(id))
+    override fun openArtist(id: String) = navigate(ArtistRoute(id))
+    override fun openPlaylist(id: String) = navigate(PlaylistRoute(id))
+    override fun openMood(browseId: String, params: String?, title: String) = navigate(MoodRoute(browseId, params, title))
+    fun openHistory() = navigate(HistoryRoute)
+
+    override fun openSource(source: QueueSource) {
+        val id = source.id
+        when (source.kind) {
+            QueueSource.Kind.Album -> id?.let(::openAlbum)
+            QueueSource.Kind.Artist -> id?.let(::openArtist)
+            QueueSource.Kind.Playlist -> id?.let(::openPlaylist)
+            QueueSource.Kind.LikedSongs -> openPlaylist(PlaylistRoute.LIKED)
+            QueueSource.Kind.History -> openHistory()
+            QueueSource.Kind.Radio -> if (id != null && id.startsWith("UC")) openArtist(id)
+            QueueSource.Kind.Search -> { onBeforeNavigate(); openTab(Tab.Search) }
+            QueueSource.Kind.Home, QueueSource.Kind.Mood -> { onBeforeNavigate(); openTab(Tab.Home) }
+        }
+    }
+
+    override fun share(title: String, url: String) {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, title)
+            .putExtra(Intent.EXTRA_TEXT, url)
+        context.startActivity(
+            Intent.createChooser(send, context.getString(R.string.share_chooser)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
+    /** Messages stay 5 seconds (the design's Undo window), and a new one replaces the last. */
+    override fun showMessage(message: String, onUndo: (() -> Unit)?) {
+        messageJob?.cancel()
+        snackbar.currentSnackbarData?.dismiss()
+        messageJob = scope.launch {
+            val dismiss = launch {
+                delay(UNDO_WINDOW_MS)
+                snackbar.currentSnackbarData?.dismiss()
+            }
+            val result = snackbar.showSnackbar(
+                message = message,
+                actionLabel = onUndo?.let { context.getString(R.string.undo) },
+                duration = SnackbarDuration.Indefinite,
+            )
+            dismiss.cancel()
+            if (result == SnackbarResult.ActionPerformed) onUndo?.invoke()
+        }
+    }
+
+    private companion object {
+        const val UNDO_WINDOW_MS = 5_000L
+    }
+}

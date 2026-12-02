@@ -1,0 +1,100 @@
+{
+ "onResponseReceivedEndpoints": [
+  {
+   "appendContinuationItemsAction": {
+    "continuationItems": [
+     {
+      "commentThreadRenderer": {
+       "comment": {
+        "commentRenderer": {
+         "commentId": "Ugx3",
+         "authorText": {
+          "simpleText": "@esi"
+         },
+         "authorThumbnail": {
+          "thumbnails": [
+           {
+            "url": "https://yt3.example/esi",
+            "width": 88,
+            "height": 88
+           }
+          ]
+         },
+         "authorEndpoint": {
+          "browseEndpoint": {
+           "browseId": "UCesi"
+          }
+         },
+         "contentText": {
+          "runs": [
+           {
+            "text": "1:05:30",
+            "navigationEndpoint": {
+             "watchEndpoint": {
+              "videoId": "vidOther",
+              "startTimeSeconds": 3930
+             }
+            }
+           },
+           {
+            "text": " and also "
+           },
+           {
+            "text": "0:45",
+            "navigationEndpoint": {
+             "watchEndpoint": {
+              "videoId": "vidCalmDown",
+              "startTimeSeconds": 45
+             }
+            }
+           }
+          ]
+         },
+         "publishedTimeText": {
+          "runs": [
+           {
+            "text": "3 years ago (edited)"
+           }
+          ]
+         },
+         "voteCount": {
+          "simpleText": "57"
+         },
+         "replyCount": 3
+        }
+       },
+       "replies": {
+        "commentRepliesRenderer": {
+         "contents": [
+          {
+           "continuationItemRenderer": {
+            "continuationEndpoint": {
+             "continuationCommand": {
+              "token": "repliesOld"
+             }
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     {
+      "continuationItemRenderer": {
+       "button": {
+        "buttonRenderer": {
+         "command": {
+          "continuationCommand": {
+           "token": "commentsPage3"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

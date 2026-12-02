@@ -23,6 +23,8 @@ internal data class StoredSettings(
     val hasFinishedWelcome: Boolean = false,
     val pinnedStreamClient: String? = null,
     val hideVideoOnlyResults: Boolean = false,
+    val autoplay: Boolean = true,
+    val historyPaused: Boolean = false,
 ) {
     fun toUserSettings() = UserSettings(
         themeMode = ThemeMode.entries.firstOrNull { it.name == themeMode } ?: ThemeMode.System,
@@ -31,6 +33,8 @@ internal data class StoredSettings(
         hasFinishedWelcome = hasFinishedWelcome,
         pinnedStreamClient = pinnedStreamClient,
         hideVideoOnlyResults = hideVideoOnlyResults,
+        autoplay = autoplay,
+        historyPaused = historyPaused,
     )
 }
 

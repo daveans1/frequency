@@ -1,0 +1,451 @@
+package com.daveans.frequency.feature.browse
+
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.HeartBroken
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.daveans.frequency.core.database.LibraryRepository
+import com.daveans.frequency.core.design.component.EmptyState
+import com.daveans.frequency.core.design.component.ErrorState
+import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.PrimaryButton
+import com.daveans.frequency.core.design.component.QuietButton
+import com.daveans.frequency.core.design.music.CollectionHeader
+import com.daveans.frequency.core.design.music.CollectionPlaceholder
+import com.daveans.frequency.core.design.music.CoverStyle
+import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.ShareLinks
+import com.daveans.frequency.core.design.music.SongListRow
+import com.daveans.frequency.core.design.music.SongOptionExtra
+import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.innertube.PlaylistPage
+import com.daveans.frequency.core.model.QueueSource
+import com.daveans.frequency.core.model.Song
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+internal enum class PlaylistKind { YouTube, Local, Liked }
+
+internal enum class SongSort { Custom, Title, Artist }
+
+internal data class PlaylistUi(
+    val title: String,
+    val author: String?,
+    val subtitle: String?,
+    val coverUrls: List<String?>,
+    val songs: List<Song>,
+    val page: PlaylistPage? = null,
+)
+
+internal class PlaylistViewModel(val id: String, private val deps: BrowseDependencies) : ViewModel() {
+    val kind = when {
+        id == PlaylistRoute.LIKED -> PlaylistKind.Liked
+        LibraryRepository.isLocalPlaylist(id) -> PlaylistKind.Local
+        else -> PlaylistKind.YouTube
+    }
+    private val remote = MutableStateFlow<Load<PlaylistPage>>(Load.Loading)
+
+    val ui: StateFlow<Load<PlaylistUi>> = when (kind) {
+        PlaylistKind.YouTube -> remote.map { load ->
+            when (load) {
+                is Load.Ready -> Load.Ready(
+                    PlaylistUi(
+                        title = load.value.playlist.title,
+                        author = load.value.author,
+                        subtitle = load.value.subtitle,
+                        coverUrls = listOf(load.value.playlist.thumbnailUrl),
+                        songs = load.value.songs,
+                        page = load.value,
+                    ),
+                )
+                Load.Loading -> Load.Loading
+                Load.Failed -> Load.Failed
+            }
+        }
+        PlaylistKind.Local -> combine(deps.library.playlistTitle(id), deps.library.playlistSongs(id)) { title, songs ->
+            if (title == null) Load.Failed else Load.Ready(PlaylistUi(title, null, null, songs.map { it.thumbnailUrl }, songs))
+        }
+        PlaylistKind.Liked -> deps.library.likedSongs().map { songs ->
+            Load.Ready(PlaylistUi("", null, null, songs.map { it.thumbnailUrl }, songs))
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load.Loading)
+
+    val saved: StateFlow<Boolean> = (if (kind == PlaylistKind.YouTube) deps.library.isPlaylistSaved(id) else flowOf(false))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    init {
+        if (kind == PlaylistKind.YouTube) load()
+    }
+
+    fun load() {
+        remote.value = Load.Loading
+        viewModelScope.launch {
+            remote.value = runCatching { deps.youTube.playlist(id) }.fold({ Load.Ready(it) }, { Load.Failed })
+        }
+    }
+
+    fun toggleSaved() {
+        val page = (remote.value as? Load.Ready)?.value ?: return
+        viewModelScope.launch { deps.library.setPlaylistSaved(page.playlist, page.author, !saved.value) }
+    }
+
+    fun rename(title: String) = viewModelScope.launch { deps.library.renamePlaylist(id, title) }
+
+    fun delete() = viewModelScope.launch { deps.library.deletePlaylist(id) }
+
+    fun remove(song: Song) = viewModelScope.launch { deps.library.removeFromPlaylist(id, song.id) }
+
+    fun restore(song: Song, index: Int) = viewModelScope.launch { deps.library.restoreToPlaylist(id, song, index) }
+
+    fun unlike(song: Song) = viewModelScope.launch { deps.library.setLiked(song, false) }
+
+    fun relike(song: Song) = viewModelScope.launch { deps.library.setLiked(song, true) }
+
+    fun reorder(songIds: List<String>) = viewModelScope.launch { deps.library.reorderPlaylist(id, songIds) }
+}
+
+@Composable
+internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> Unit, onFindMusic: () -> Unit) {
+    val viewModel = viewModel(key = "playlist-$id") { PlaylistViewModel(id, deps) }
+    val load by viewModel.ui.collectAsStateWithLifecycle()
+    val saved by viewModel.saved.collectAsStateWithLifecycle()
+    val actions = LocalMusicActions.current
+    val kind = viewModel.kind
+    var query by rememberSaveable { mutableStateOf("") }
+    var finding by rememberSaveable { mutableStateOf(false) }
+    var sort by rememberSaveable { mutableStateOf(SongSort.Custom) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val likedTitle = stringResource(R.string.browse_liked_songs)
+    val removedFromLiked = stringResource(R.string.browse_removed_from_liked)
+    val removeFromLiked = stringResource(R.string.browse_remove_from_liked)
+    val removeFromPlaylist = stringResource(R.string.browse_remove_from_playlist)
+    val removedFrom = stringResource(R.string.browse_removed_from_playlist, "%s")
+    val haptics = LocalHapticFeedback.current
+    val rowPx = with(LocalDensity.current) { 64.dp.toPx() }
+    var draggingIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+
+    val ui = (load as? Load.Ready)?.value
+    val title = if (kind == PlaylistKind.Liked) likedTitle else ui?.title.orEmpty()
+
+    PageFrame(
+        onBack = onBack,
+        actions = {
+            if (kind == PlaylistKind.Local && ui != null) {
+                Box {
+                    FrequencyIconButton(Icons.Rounded.MoreVert, stringResource(R.string.browse_more), { showMenu = true })
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_delete_playlist)) },
+                            onClick = { showMenu = false; confirmDelete = true },
+                        )
+                    }
+                }
+            }
+        },
+    ) {
+        when (val state = load) {
+            Load.Loading -> item { CollectionPlaceholder() }
+            Load.Failed -> item {
+                ErrorState(stringResource(R.string.browse_load_failed), stringResource(R.string.browse_try_again), viewModel::load)
+            }
+            is Load.Ready -> {
+                val page = state.value
+                val source = QueueSource(
+                    title,
+                    if (kind == PlaylistKind.Liked) QueueSource.Kind.LikedSongs else QueueSource.Kind.Playlist,
+                    id,
+                )
+                val shown = page.songs
+                    .let { songs ->
+                        when (sort) {
+                            SongSort.Custom -> songs
+                            SongSort.Title -> songs.sortedBy { it.title.lowercase() }
+                            SongSort.Artist -> songs.sortedBy { it.artistsText.lowercase() }
+                        }
+                    }
+                    .filter { query.isBlank() || it.title.contains(query, true) || it.artistsText.contains(query, true) }
+                val canReorder = kind == PlaylistKind.Local && sort == SongSort.Custom && query.isBlank()
+
+                item(key = "header") {
+                    val details = listOfNotNull(
+                        page.author,
+                        page.subtitle ?: pluralStringResource(R.plurals.browse_song_count, page.songs.size, page.songs.size),
+                    ).joinToString(" • ")
+                    CollectionHeader(
+                        title = title,
+                        details = details,
+                        coverUrls = page.coverUrls,
+                        coverStyle = if (kind == PlaylistKind.YouTube) CoverStyle.Square else CoverStyle.Mosaic,
+                        onPlay = { actions.play(shown, 0, source) }.takeIf { shown.isNotEmpty() },
+                        onShuffle = { actions.play(shown, 0, source, shuffle = true) }.takeIf { shown.size > 1 },
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    ) {
+                        when (kind) {
+                            PlaylistKind.YouTube -> {
+                                FrequencyIconButton(
+                                    if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    stringResource(if (saved) R.string.browse_saved else R.string.browse_save),
+                                    viewModel::toggleSaved,
+                                )
+                                FrequencyIconButton(Icons.Rounded.Share, stringResource(R.string.browse_share), {
+                                    actions.share(title, ShareLinks.playlist(id))
+                                })
+                            }
+                            PlaylistKind.Local -> {
+                                FrequencyIconButton(Icons.Rounded.Edit, stringResource(R.string.browse_edit), { renaming = true })
+                                FrequencyIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.browse_add_songs), onFindMusic)
+                            }
+                            PlaylistKind.Liked -> Unit
+                        }
+                    }
+                }
+                if (kind != PlaylistKind.YouTube && page.songs.isNotEmpty()) {
+                    item(key = "tools") {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            if (finding) {
+                                OutlinedTextField(
+                                    value = query,
+                                    onValueChange = { query = it },
+                                    singleLine = true,
+                                    placeholder = { Text(stringResource(R.string.browse_find_in_playlist)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                FrequencyIconButton(Icons.Rounded.Close, stringResource(R.string.browse_cancel), {
+                                    query = ""
+                                    finding = false
+                                })
+                            } else {
+                                QuietButton(stringResource(R.string.browse_find_in_playlist), { finding = true })
+                                Box(Modifier.weight(1f))
+                            }
+                            Box {
+                                FrequencyIconButton(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.browse_sort), { showSortMenu = true })
+                                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                    SongSort.entries.forEach { option ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    stringResource(
+                                                        when (option) {
+                                                            SongSort.Custom -> R.string.browse_sort_custom
+                                                            SongSort.Title -> R.string.browse_sort_title
+                                                            SongSort.Artist -> R.string.browse_sort_artist
+                                                        },
+                                                    ),
+                                                    color = if (option == sort) FrequencyTheme.colors.text else FrequencyTheme.colors.textSecondary,
+                                                )
+                                            },
+                                            onClick = { sort = option; showSortMenu = false },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (page.songs.isEmpty()) {
+                    item(key = "empty") {
+                        EmptyState(
+                            message = stringResource(if (kind == PlaylistKind.Liked) R.string.browse_empty_liked else R.string.browse_empty_playlist),
+                            actionLabel = stringResource(R.string.browse_find_music),
+                            onAction = onFindMusic,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                    }
+                } else if (shown.isEmpty()) {
+                    item(key = "nomatch") {
+                        Text(
+                            stringResource(R.string.browse_no_matches),
+                            style = FrequencyTheme.type.body,
+                            color = FrequencyTheme.colors.textSecondary,
+                            modifier = Modifier.padding(vertical = 16.dp),
+                        )
+                    }
+                }
+                itemsIndexed(shown, key = { _, s -> "song-${s.id}" }) { index, song ->
+                    val extras = when (kind) {
+                        PlaylistKind.Local -> listOf(
+                            SongOptionExtra(removeFromPlaylist, Icons.Rounded.RemoveCircleOutline) {
+                                val at = page.songs.indexOfFirst { it.id == song.id }
+                                viewModel.remove(song)
+                                actions.showMessage(removedFrom.replace("%s", title)) { viewModel.restore(song, at) }
+                            },
+                        )
+                        PlaylistKind.Liked -> listOf(
+                            SongOptionExtra(removeFromLiked, Icons.Rounded.HeartBroken) {
+                                viewModel.unlike(song)
+                                actions.showMessage(removedFromLiked) { viewModel.relike(song) }
+                            },
+                        )
+                        PlaylistKind.YouTube -> emptyList()
+                    }
+                    val isDragging = draggingIndex == index
+                    Row(
+                        Modifier
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .graphicsLayer {
+                                if (isDragging) {
+                                    translationY = dragOffset
+                                    scaleX = 1.02f
+                                    scaleY = 1.02f
+                                }
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SongListRow(
+                            song = song,
+                            onClick = { actions.play(shown, index, source) },
+                            onMore = { actions.showSongOptions(song, extras) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (canReorder) {
+                            Box(
+                                Modifier
+                                    .size(48.dp)
+                                    .pointerInput(shown.size) {
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                draggingIndex = index
+                                                dragOffset = 0f
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                            onDragEnd = {
+                                                val from = draggingIndex
+                                                if (from != null) {
+                                                    val to = (from + (dragOffset / rowPx).roundToInt()).coerceIn(0, shown.lastIndex)
+                                                    if (to != from) {
+                                                        val order = shown.map { it.id }.toMutableList()
+                                                        order.add(to, order.removeAt(from))
+                                                        viewModel.reorder(order)
+                                                    }
+                                                }
+                                                draggingIndex = null
+                                                dragOffset = 0f
+                                            },
+                                            onDragCancel = { draggingIndex = null; dragOffset = 0f },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                val before = (dragOffset / rowPx).roundToInt()
+                                                dragOffset += amount.y
+                                                if ((dragOffset / rowPx).roundToInt() != before) {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                            },
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DragHandle,
+                                    contentDescription = stringResource(R.string.browse_reorder),
+                                    tint = FrequencyTheme.colors.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (renaming && ui != null) {
+        RenameDialog(initial = ui.title, onDismiss = { renaming = false }, onSave = { viewModel.rename(it); renaming = false })
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.browse_delete_title, title)) },
+            text = { Text(stringResource(R.string.browse_delete_body)) },
+            confirmButton = {
+                PrimaryButton(stringResource(R.string.browse_delete), {
+                    confirmDelete = false
+                    viewModel.delete()
+                    onBack()
+                })
+            },
+            dismissButton = { QuietButton(stringResource(R.string.browse_cancel), { confirmDelete = false }) },
+            containerColor = FrequencyTheme.colors.background,
+        )
+    }
+}
+
+@Composable
+internal fun RenameDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.browse_rename_title)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.browse_playlist_name)) },
+            )
+        },
+        confirmButton = {
+            PrimaryButton(stringResource(R.string.browse_rename_save), { onSave(name) }, enabled = name.isNotBlank())
+        },
+        dismissButton = { QuietButton(stringResource(R.string.browse_cancel), onDismiss) },
+        containerColor = FrequencyTheme.colors.background,
+    )
+}

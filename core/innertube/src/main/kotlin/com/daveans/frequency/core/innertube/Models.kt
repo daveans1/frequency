@@ -1,6 +1,11 @@
 package com.daveans.frequency.core.innertube
 
+import com.daveans.frequency.core.model.Album
+import com.daveans.frequency.core.model.Artist
 import com.daveans.frequency.core.model.BrowseItem
+import com.daveans.frequency.core.model.Comment
+import com.daveans.frequency.core.model.Playlist
+import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 
 enum class SearchFilter(internal val params: String?) {
@@ -60,3 +65,78 @@ data class NextPage(
     /** Continue the radio from here when the queue runs out (phase 2 autoplay). */
     val continuation: String?,
 )
+
+/** A chip at the top of Home ("Relax", "Energize"); [params] reloads Home filtered by it. */
+data class HomeChip(val title: String, val params: String?)
+
+data class HomePage(
+    val chips: List<HomeChip>,
+    val shelves: List<Shelf>,
+    /** Loads more shelves further down Home. */
+    val continuation: String?,
+)
+
+data class AlbumPage(
+    val album: Album,
+    val songs: List<Song>,
+    /** The album's own playlist id (OLAK5uy_…), used for its share link. */
+    val playlistId: String?,
+    val subtitle: String?,
+    val description: String?,
+    val otherVersions: List<BrowseItem>,
+)
+
+data class ArtistPage(
+    val artist: Artist,
+    val description: String?,
+    val topSongs: List<Song>,
+    /** Albums, singles, videos, "Fans might also like"… */
+    val shelves: List<Shelf>,
+    /** Starts the artist's radio. */
+    val radioPlaylistId: String?,
+    /** Plays all their songs shuffled. */
+    val shufflePlaylistId: String?,
+)
+
+data class PlaylistPage(
+    val playlist: Playlist,
+    val author: String?,
+    val subtitle: String?,
+    val songs: List<Song>,
+    val continuation: String?,
+)
+
+/** A tile in Search's Browse grid: a mood or a genre. */
+data class MoodCategory(
+    val title: String,
+    /** The tile's stripe colour as ARGB, when YouTube gives one. */
+    val color: Long?,
+    val browseId: String,
+    val params: String?,
+)
+
+data class MoodSection(val title: String, val categories: List<MoodCategory>)
+
+data class MoodPage(val title: String, val shelves: List<Shelf>)
+
+/** How YouTube sorts comments. "By time" is sorted on the phone over loaded comments. */
+enum class CommentSort { Top, Newest }
+
+data class CommentsPage(
+    val comments: List<Comment>,
+    /** Loads the next page, or null at the end. */
+    val continuation: String?,
+    /** "1.2K", as YouTube words the total, when known. */
+    val countText: String?,
+    /** Tokens that reload the list in each sort order. */
+    val sortTokens: Map<CommentSort, String> = emptyMap(),
+)
+
+/** Where a video's comments stand. */
+sealed interface CommentsStart {
+    /** The first page token. */
+    data class Ready(val token: String, val countText: String?) : CommentsStart
+
+    /** The uploader turned comments off, or the video is made for kids. */
+    data object TurnedOff : CommentsStart
+}
