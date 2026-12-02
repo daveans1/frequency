@@ -37,6 +37,9 @@ internal data class StoredSettings(
     val contentLanguage: String? = null,
     val contentCountry: String? = null,
     val pipedInstance: String? = null,
+    val equalizerEnabled: Boolean = false,
+    val equalizerPreset: Int = -1,
+    val equalizerLevels: List<Int> = emptyList(),
 ) {
     fun toUserSettings() = UserSettings(
         themeMode = ThemeMode.entries.firstOrNull { it.name == themeMode } ?: ThemeMode.System,
@@ -58,6 +61,9 @@ internal data class StoredSettings(
         contentLanguage = contentLanguage,
         contentCountry = contentCountry,
         pipedInstance = pipedInstance,
+        equalizerEnabled = equalizerEnabled,
+        equalizerPreset = equalizerPreset,
+        equalizerLevels = equalizerLevels,
     )
 
     companion object {
@@ -81,6 +87,9 @@ internal data class StoredSettings(
             contentLanguage = s.contentLanguage,
             contentCountry = s.contentCountry,
             pipedInstance = s.pipedInstance,
+            equalizerEnabled = s.equalizerEnabled,
+            equalizerPreset = s.equalizerPreset,
+            equalizerLevels = s.equalizerLevels,
         )
     }
 }

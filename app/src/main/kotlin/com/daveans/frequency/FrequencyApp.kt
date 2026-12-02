@@ -64,6 +64,9 @@ import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.feature.player.LyricsViewModel
 import com.daveans.frequency.feature.player.SleepTimerSheet
+import com.daveans.frequency.feature.player.EqualizerSheet
+import com.daveans.frequency.feature.player.hasPhoneEqualizer
+import com.daveans.frequency.feature.player.openPhoneEqualizer
 import com.daveans.frequency.feature.settings.SettingsExtras
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.daveans.frequency.core.design.music.ShareLinks
@@ -118,6 +121,7 @@ fun FrequencyApp(
     var showUpNext by rememberSaveable { mutableStateOf(false) }
     var showComments by rememberSaveable { mutableStateOf(false) }
     var showSleepTimer by rememberSaveable { mutableStateOf(false) }
+    var showEqualizer by rememberSaveable { mutableStateOf(false) }
     val playerViewModel = viewModel { PlayerViewModel(container.playerConnection, container.libraryRepository) }
     val commentsViewModel = viewModel { CommentsViewModel(container.commentSource, container.youTubeMusic, container.libraryRepository) }
     val lyricsViewModel = viewModel { LyricsViewModel(container.lyricsCache, container.lrcLib, container.youTubeMusic) }
@@ -290,6 +294,7 @@ fun FrequencyApp(
                 onOpenUpNext = { showUpNext = true },
                 onOpenComments = { showComments = true },
                 onOpenSleepTimer = { showSleepTimer = true },
+                onOpenEqualizer = { showEqualizer = true },
                 onTryAnotherMethod = {
                     playerSheet.collapse()
                     navController.navigate(PlaybackRoute)
@@ -321,6 +326,21 @@ fun FrequencyApp(
 
         if (showSleepTimer) {
             SleepTimerSheet(viewModel = playerViewModel, onDismiss = { showSleepTimer = false })
+        }
+
+        if (showEqualizer) {
+            val phoneEqualizer = remember { hasPhoneEqualizer(context) }
+            EqualizerSheet(
+                viewModel = playerViewModel,
+                settings = settings,
+                onUpdate = { transform -> container.appScope.launch { container.settingsRepository.update(transform) } },
+                onOpenPhoneEqualizer = if (phoneEqualizer) {
+                    { openPhoneEqualizer(context, playback.audioSessionId) }
+                } else {
+                    null
+                },
+                onDismiss = { showEqualizer = false },
+            )
         }
 
         if (showAccountMenu) {

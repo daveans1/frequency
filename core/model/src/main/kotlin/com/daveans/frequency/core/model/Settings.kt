@@ -36,4 +36,10 @@ data class UserSettings(
     val contentCountry: String? = null,
     /** The Piped instance's API address, or null when the proxy is off. */
     val pipedInstance: String? = null,
+    /** The built-in equalizer. */
+    val equalizerEnabled: Boolean = false,
+    /** A preset of the phone's equalizer, or -1 for the band levels below. */
+    val equalizerPreset: Int = -1,
+    /** Band levels in millibels, lowest band first, for a custom setting. */
+    val equalizerLevels: List<Int> = emptyList(),
 )

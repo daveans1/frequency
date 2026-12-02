@@ -3,6 +3,7 @@ package com.daveans.frequency.core.player
 import android.app.PendingIntent
 import android.content.Intent
 import android.media.audiofx.AudioEffect
+import android.media.audiofx.Equalizer
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -71,6 +72,9 @@ class PlaybackService : MediaLibraryService() {
     /** The current song started by itself after the last one ended, so it fades in. */
     private var fadeInCurrent = false
 
+    /** The built-in equalizer on the player's audio session; null when the phone has none. */
+    private var equalizer: Equalizer? = null
+
     override fun onCreate() {
         super.onCreate()
         deps = (application as PlaybackDependencies.Provider).playbackDependencies
@@ -114,9 +118,11 @@ class PlaybackService : MediaLibraryService() {
                 player.skipSilenceEnabled = settings.skipSilence
                 applyVolume()
                 updateFadeTicker()
+                applyEqualizer()
             }
         }
         openEqualizerSession()
+        setUpEqualizer()
         publishExtras()
     }
 
@@ -132,6 +138,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         closeEqualizerSession()
+        runCatching { equalizer?.release() }
         saveQueueNow()
         scope.cancel()
         session.release()
@@ -159,6 +166,7 @@ class PlaybackService : MediaLibraryService() {
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) updateFadeTicker()
             if (events.contains(Player.EVENT_AUDIO_SESSION_ID)) {
                 openEqualizerSession()
+                setUpEqualizer()
                 publishExtras()
             }
             // A play counts once the song actually starts.
@@ -320,6 +328,20 @@ class PlaybackService : MediaLibraryService() {
                 if (sleepAtMs > 0) putLong(EXTRA_SLEEP_AT, sleepAtMs)
                 if (sleepEndOfSong) putBoolean(EXTRA_SLEEP_END_OF_SONG, true)
                 putInt(EXTRA_AUDIO_SESSION, player.audioSessionId)
+                equalizer?.let { eq ->
+                    runCatching {
+                        val bands = eq.numberOfBands.toInt()
+                        putIntArray(EXTRA_EQ_BANDS, IntArray(bands) { eq.getCenterFreq(it.toShort()) / 1000 })
+                        putIntArray(EXTRA_EQ_LEVELS, IntArray(bands) { eq.getBandLevel(it.toShort()).toInt() })
+                        val range = eq.bandLevelRange
+                        putInt(EXTRA_EQ_MIN, range[0].toInt())
+                        putInt(EXTRA_EQ_MAX, range[1].toInt())
+                        putStringArrayList(
+                            EXTRA_EQ_PRESETS,
+                            ArrayList((0 until eq.numberOfPresets).map { eq.getPresetName(it.toShort()) }),
+                        )
+                    }
+                }
             },
         )
     }
@@ -404,6 +426,32 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    // ---- the built-in equalizer ----
+
+    private fun setUpEqualizer() {
+        runCatching { equalizer?.release() }
+        equalizer = runCatching { Equalizer(0, player.audioSessionId) }.getOrNull()
+        applyEqualizer()
+    }
+
+    /** Applies the equalizer settings: a preset, or custom band levels. */
+    private fun applyEqualizer() {
+        val eq = equalizer ?: return
+        val s = deps.settings.value
+        runCatching {
+            eq.enabled = s.equalizerEnabled
+            if (s.equalizerPreset in 0 until eq.numberOfPresets) {
+                eq.usePreset(s.equalizerPreset.toShort())
+            } else {
+                val range = eq.bandLevelRange
+                s.equalizerLevels.forEachIndexed { band, level ->
+                    if (band < eq.numberOfBands) eq.setBandLevel(band.toShort(), level.coerceIn(range[0].toInt(), range[1].toInt()).toShort())
+                }
+            }
+        }
+        publishExtras()
+    }
+
     // ---- the phone's equalizer ----
 
     /** Lets the phone's own equalizer app attach to the player's audio. */
@@ -467,6 +515,11 @@ class PlaybackService : MediaLibraryService() {
         const val EXTRA_SLEEP_AT = "frequency.sleepAt"
         const val EXTRA_SLEEP_END_OF_SONG = "frequency.sleepEndOfSong"
         const val EXTRA_AUDIO_SESSION = "frequency.audioSession"
+        const val EXTRA_EQ_BANDS = "frequency.eqBands"
+        const val EXTRA_EQ_LEVELS = "frequency.eqLevels"
+        const val EXTRA_EQ_MIN = "frequency.eqMin"
+        const val EXTRA_EQ_MAX = "frequency.eqMax"
+        const val EXTRA_EQ_PRESETS = "frequency.eqPresets"
         const val COMMAND_SLEEP = "frequency.sleep"
         const val ARG_MINUTES = "minutes"
         const val SLEEP_END_OF_SONG = -1

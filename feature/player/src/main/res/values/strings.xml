@@ -73,7 +73,15 @@
     <string name="comments_likes">%1$s likes</string>
     <string name="comments_pinned">Pinned</string>
     <string name="player_equalizer">Equalizer</string>
-    <string name="player_equalizer_missing">This phone has no equalizer app</string>
+    <string name="eq_title">Equalizer</string>
+    <string name="eq_enabled">Use the equalizer</string>
+    <string name="eq_custom">Custom</string>
+    <string name="eq_hz">%1$d Hz</string>
+    <string name="eq_khz">%1$.1f kHz</string>
+    <string name="eq_db">%1$+.1f dB</string>
+    <string name="eq_play_first">Play a song first, then open the equalizer.</string>
+    <string name="eq_unavailable">This phone doesn\'t offer an equalizer to apps.</string>
+    <string name="eq_open_phone">Open the phone\'s equalizer</string>
     <string name="lyrics_close">Back to the player</string>
     <string name="lyrics_none">No lyrics for this song</string>
     <string name="lyrics_offline">Couldn\'t load lyrics. Check your connection.</string>
