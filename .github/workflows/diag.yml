@@ -1,0 +1,35 @@
+name: Diag icons
+on:
+  pull_request:
+jobs:
+  diag:
+    strategy:
+      matrix:
+        ref: [main, 950992c]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+      - run: ./gradlew assemblePreview
+      - name: Inspect icon classes
+        run: |
+          M=app/build/outputs/mapping/preview/mapping.txt
+          for c in outlined.SearchKt filled.SearchKt rounded.SearchKt outlined.LibraryMusicKt filled.LibraryMusicKt outlined.HomeKt filled.HomeKt; do
+            echo "=== $c"; grep -E "^androidx\.compose\.material\.icons\.$c " -A8 $M || echo "not in mapping (removed or inlined)"
+          done
+          grep -nE "icons\.(outlined|filled|rounded)\.(Search|LibraryMusic|Home)Kt" $M | head -60
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
+          APK=$(ls app/build/outputs/apk/preview/*.apk)
+          $BT/dexdump -d $APK > dump.txt || true
+          for c in outlined.SearchKt outlined.LibraryMusicKt outlined.HomeKt; do
+            o=$(grep -E "^androidx\.compose\.material\.icons\.$c -> " $M | sed 's/.* -> //; s/:$//' )
+            echo "=== dex for $c as $o"
+            [ -n "$o" ] && grep -n "Class descriptor  : 'L${o//./\/};'" -A120 dump.txt | head -160
+          done
