@@ -34,4 +34,6 @@
     <string name="download_limit_reached">Downloads are full. Raise the limit in Settings or remove some.</string>
     <string name="options_remove_download">Remove download</string>
     <string name="options_downloading">Downloading…</string>
+    <string name="options_download_waiting">Waiting to download</string>
+    <string name="download_waiting_wifi">Will download when you\'re on Wi-Fi. You can change this in Settings › Downloads.</string>
 </resources>

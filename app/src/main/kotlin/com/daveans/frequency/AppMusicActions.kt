@@ -137,10 +137,18 @@ class AppMusicActions(
         requestNotifications()
         when (container.downloads.add(songs)) {
             DownloadRefusal.StorageLimit -> showMessage(context.getString(R.string.download_limit_reached))
-            null -> showMessage(
-                if (songs.size == 1) context.getString(R.string.download_started)
-                else context.resources.getQuantityString(R.plurals.download_started_many, songs.size, songs.size),
-            )
+            null -> {
+                val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                val waitsForWifi = container.settings.value.downloadWifiOnly && cm.isActiveNetworkMetered
+                showMessage(
+                    when {
+                        // Said plainly, so a download that waits for Wi-Fi doesn't look stuck.
+                        waitsForWifi -> context.getString(R.string.download_waiting_wifi)
+                        songs.size == 1 -> context.getString(R.string.download_started)
+                        else -> context.resources.getQuantityString(R.plurals.download_started_many, songs.size, songs.size)
+                    },
+                )
+            }
         }
     }
 

@@ -113,7 +113,8 @@ fun SongOptionsSheet(
                     stringResource(
                         when (downloadState) {
                             DownloadState.Done -> R.string.options_remove_download
-                            DownloadState.Queued, DownloadState.Downloading -> R.string.options_downloading
+                            DownloadState.Queued -> R.string.options_download_waiting
+                            DownloadState.Downloading -> R.string.options_downloading
                             else -> R.string.options_download
                         },
                     ),
