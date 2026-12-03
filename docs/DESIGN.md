@@ -56,7 +56,7 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 ## Screens
 
 ### Home
-Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, Relax, Energize, Focus, Workout), a Daily Mix hero card with a play button, Jump back in (3 tiles), New releases (horizontal row). Account photo top right.
+Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, Relax, Energize, Focus, Workout), a Daily Mix hero card with a play button, Jump back in (your last 20 songs, three across, scrolling sideways, with a History link), New releases (horizontal row). Account photo top right.
 
 ### Search
 - **Empty:** search field, Recent searches (each removable, plus Clear all), and a Browse grid of genres and moods.
@@ -78,7 +78,7 @@ Song header, then three quick actions (Add to playlist, Download, Share), then S
 A sheet over the player showing the song's **YouTube comments**: count, sort by Top / Newest / By time, and a small "Comments from: Song · Music video" switch when the song has a linked music video (it changes only the comments shown; the app plays audio only and has no video player). Each comment shows avatar, name, the moment it mentions (if any, tap to jump), age, text, Reply and like. The composer has an "At 2:21" toggle (on by default) that starts the comment with the current time, and a one-line note "Posts publicly on YouTube as @handle". Long-press a comment (or its three dots) for Report to YouTube, Hide this person (on this phone), Copy text, and Delete on your own. Anyone can read without signing in; tapping the composer offers "Sign in to YouTube Music to comment".
 
 ### Library
-Title with New playlist and account photo, filter chips (Playlists, Albums, Artists), Liked songs and Downloaded tiles, then recent items with a downloaded marker and a three-dot menu.
+Title with New playlist and account photo, filter chips (All, Playlists, Albums, Artists), Liked songs and Downloaded tiles, then recent items with a downloaded marker and a three-dot menu.
 
 ### Account menu (from your photo)
 Header with your YouTube name and @handle (or "Sign in to YouTube Music" when signed out), Listening history, Downloads, an Appearance switch (System / Light / Dark), Settings, Help and feedback, Sign out. There is no Frequency profile or inbox: comments and their replies live on YouTube.

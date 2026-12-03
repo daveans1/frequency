@@ -3,7 +3,7 @@ package com.daveans.frequency.feature.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -115,7 +116,7 @@ class HomeViewModel(
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
-    val recent: StateFlow<List<Song>> = library.recentlyPlayed(3)
+    val recent: StateFlow<List<Song>> = library.recentlyPlayed(RECENT_LIMIT)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init { load(null) }
@@ -243,20 +244,34 @@ fun HomeScreen(
             item(key = "jump") {
                 SectionHeader(
                     title = stringResource(R.string.home_jump_back_in),
-                    modifier = Modifier.padding(horizontal = pad),
-                )
-                Row(
-                    Modifier.padding(horizontal = pad).padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    recent.forEachIndexed { index, song ->
-                        JumpBackTile(
-                            song = song,
-                            onClick = { actions.play(recent, index, source) },
-                            modifier = Modifier.weight(1f),
+                    modifier = Modifier.padding(start = pad, end = 8.dp),
+                    action = {
+                        Text(
+                            stringResource(R.string.home_see_history),
+                            style = FrequencyTheme.type.label,
+                            color = FrequencyTheme.colors.textSecondary,
+                            modifier = Modifier
+                                .clip(FrequencyShapes.Pill)
+                                .clickable(onClickLabel = stringResource(R.string.home_see_history_label)) { actions.openHistory() }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
                         )
+                    },
+                )
+                // Three tiles fill the width; more scroll sideways, with the fourth peeking in.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val tile = if (recent.size > 3) (maxWidth - pad - 36.dp) / 3.3f else (maxWidth - pad * 2 - 24.dp) / 3
+                    LazyRow(
+                        contentPadding = PaddingValues(start = pad, end = pad, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        itemsIndexed(recent, key = { _, song -> song.id }) { index, song ->
+                            JumpBackTile(
+                                song = song,
+                                onClick = { actions.play(recent, index, source) },
+                                modifier = Modifier.width(tile),
+                            )
+                        }
                     }
-                    repeat(3 - recent.size) { Box(Modifier.weight(1f)) }
                 }
             }
         }
@@ -351,3 +366,6 @@ private fun rememberGreeting(): Int = remember {
         else -> R.string.home_greeting_evening
     }
 }
+
+/** Songs in Jump back in; the full list is in History. */
+private const val RECENT_LIMIT = 20

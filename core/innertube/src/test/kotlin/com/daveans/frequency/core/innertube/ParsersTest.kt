@@ -88,4 +88,21 @@ class ParsersTest {
         assertEquals(3_723_000L, parseDurationMs("1:02:03"))
         assertNull(parseDurationMs("1B views"))
     }
+
+    @Test
+    fun `columns stay apart and play counts are never the artist`() {
+        fun row(vararg columns: String) = Json.parseToJsonElement(
+            """{"flexColumns": [${
+                columns.joinToString(",") { """{"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [$it]}}}""" }
+            }], "playlistItemData": {"videoId": "v1"}}""",
+        ).jsonObject
+
+        val bare = (Parsers.responsiveItem(row("""{"text": "Title"}""", """{"text": "4:17"}""", """{"text": "4.4M plays"}""")) as SongItem).song
+        assertEquals(257_000L, bare.durationMs)
+        assertTrue(bare.artists.isEmpty())
+
+        val plain = (Parsers.responsiveItem(row("""{"text": "Title"}""", """{"text": "50 Cent"}, {"text": " • "}, {"text": "3:45"}""", """{"text": "1.2B views"}""")) as SongItem).song
+        assertEquals("50 Cent", plain.artistsText)
+        assertEquals(225_000L, plain.durationMs)
+    }
 }
