@@ -285,7 +285,7 @@ fun FrequencyApp(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(Brush.verticalGradient(0f to fade.copy(alpha = 0f), 0.45f to fade.copy(alpha = 0.92f), 1f to fade))
+                        .background(Brush.verticalGradient(0f to fade.copy(alpha = 0f), 0.3f to fade.copy(alpha = 0.9f), 0.55f to fade))
                         .navigationBarsPadding(),
                 ) {
                     Spacer(Modifier.height(20.dp))
