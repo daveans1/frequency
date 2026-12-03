@@ -56,13 +56,23 @@ internal object BrowseParsers {
             val title = header.at("title").text() ?: return null
             val items = carousel["contents"].objects.mapNotNull(::shelfEntry)
             if (items.isEmpty()) return null
-            return Shelf(title = title, items = items, subtitle = header.at("strapline").text())
+            val more = header.at("moreContentButton", "buttonRenderer", "navigationEndpoint", "browseEndpoint")
+                ?: header.at("title", "runs", 0, "navigationEndpoint", "browseEndpoint")
+            return Shelf(
+                title = title,
+                items = items,
+                subtitle = header.at("strapline").text(),
+                moreBrowseId = more.at("browseId").str,
+                moreParams = more.at("params").str,
+            )
         }
         section["musicShelfRenderer"].obj?.let { shelf ->
             val title = shelf["title"].text() ?: return null
             val items = shelf["contents"].objects.mapNotNull(::shelfEntry)
             if (items.isEmpty()) return null
-            return Shelf(title = title, items = items)
+            val more = shelf.at("bottomEndpoint", "browseEndpoint")
+                ?: shelf.at("title", "runs", 0, "navigationEndpoint", "browseEndpoint")
+            return Shelf(title = title, items = items, moreBrowseId = more.at("browseId").str, moreParams = more.at("params").str)
         }
         section["gridRenderer"].obj?.let { grid ->
             val title = grid.at("header", "gridHeaderRenderer", "title").text() ?: return null
@@ -246,6 +256,15 @@ internal object BrowseParsers {
             }
             if (categories.isEmpty()) null else MoodSection(title, categories)
         }
+
+    /** A shelf's "More" page: every item on it, from all its sections. */
+    fun shelfPage(root: JsonObject): Shelf {
+        val title = root.at("header", "musicHeaderRenderer", "title").text()
+            ?: root.findFirst("musicHeaderRenderer").at("title").text()
+            ?: ""
+        val items = shelvesOf(sectionList(root)).flatMap { it.items }.distinctBy { it.id }
+        return Shelf(title = title, items = items)
+    }
 
     fun moodPage(root: JsonObject): MoodPage {
         val title = root.at("header", "musicHeaderRenderer", "title").text()

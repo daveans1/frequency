@@ -10,6 +10,7 @@ import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
+import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
 
@@ -48,6 +49,9 @@ interface MusicActions {
     fun openArtist(id: String)
     fun openPlaylist(id: String)
     fun openMood(browseId: String, params: String?, title: String)
+
+    /** Opens a shelf on its own page: everything on it, or YouTube Music's full page behind it. */
+    fun openShelf(shelf: Shelf)
     fun openSource(source: QueueSource)
 
     fun share(title: String, url: String)
