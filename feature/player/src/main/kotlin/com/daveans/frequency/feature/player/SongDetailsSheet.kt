@@ -46,7 +46,13 @@ fun SongDetailsSheet(viewModel: PlayerViewModel, downloaded: Boolean, onDismiss:
                 stream.loudnessDb?.let { DetailRow(stringResource(R.string.details_loudness), stringResource(R.string.details_loudness_value, it)) }
             } else {
                 Text(
-                    stringResource(if (downloaded) R.string.details_saved else R.string.details_loading),
+                    stringResource(
+                        when {
+                            downloaded -> R.string.details_saved
+                            state.error != null -> R.string.details_not_playing
+                            else -> R.string.details_loading
+                        },
+                    ),
                     style = FrequencyTheme.type.body,
                     color = colors.textSecondary,
                     modifier = Modifier.padding(vertical = 12.dp),

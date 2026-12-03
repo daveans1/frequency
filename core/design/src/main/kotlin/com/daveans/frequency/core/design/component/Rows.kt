@@ -1,6 +1,8 @@
 package com.daveans.frequency.core.design.component
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 
-/** A song in a list: cover, title (up to two lines, then "…"), artist, and a three-dot menu. */
+/** A song in a list: cover, title (up to two lines, then "…"), artist, and a three-dot menu. A long press opens the same menu. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongRow(
     title: String,
@@ -44,7 +47,7 @@ fun SongRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onMore)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

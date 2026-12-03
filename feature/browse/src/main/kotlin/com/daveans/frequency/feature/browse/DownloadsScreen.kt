@@ -86,6 +86,7 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
                 onPlay = { actions.play(done, 0, source) }.takeIf { done.isNotEmpty() },
                 onShuffle = { actions.play(done, 0, source, shuffle = true) }.takeIf { done.size > 1 },
                 modifier = Modifier.padding(bottom = 8.dp),
+                emptyIcon = Icons.Rounded.DownloadDone,
             )
         }
         if (items.isEmpty()) {
