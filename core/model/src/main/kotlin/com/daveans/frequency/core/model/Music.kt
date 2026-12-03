@@ -67,6 +67,20 @@ data class Comment(
     val repliesToken: String? = null,
     val isPinned: Boolean = false,
     val isOwn: Boolean = false,
+    /** Whether the signed-in person liked it. */
+    val isLiked: Boolean = false,
+    /** What the signed-in person can do to it; null when signed out. */
+    val actions: CommentActions? = null,
+)
+
+/** YouTube's own tokens for acting on a comment, sent back as they came. */
+data class CommentActions(
+    val like: String? = null,
+    val unlike: String? = null,
+    /** Parameters for replying. */
+    val reply: String? = null,
+    /** Present on the person's own comments. */
+    val delete: String? = null,
 )
 
 /** Anything a list can show: search results, shelves, library rows. */

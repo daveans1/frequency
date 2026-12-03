@@ -1,6 +1,8 @@
 package com.daveans.frequency.core.innertube
 
 import com.daveans.frequency.core.model.Comment
+import com.daveans.frequency.core.model.CommentActions
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -12,6 +14,13 @@ import kotlinx.serialization.json.JsonObject
  * `commentRenderer` and the newer `commentViewModel` whose text lives in entity updates.
  */
 internal object CommentParsers {
+
+    private val ENTITY_KINDS = listOf(
+        "commentEntityPayload",
+        "engagementToolbarStateEntityPayload",
+        "engagementToolbarSurfaceEntityPayload",
+        "commentSurfaceEntityPayload",
+    )
 
     private val LEADING_TIME = Regex("^\\s*(?:(\\d{1,2}):)?(\\d{1,2}):(\\d{2})\\b")
 
@@ -72,6 +81,7 @@ internal object CommentParsers {
         var continuation: String? = null
         var countText: String? = null
         val sortTokens = mutableMapOf<CommentSort, String>()
+        var createParams: String? = null
 
         val actions = root["onResponseReceivedEndpoints"].objects.ifEmpty { root["onResponseReceivedActions"].objects }
         val items = actions.flatMap { action ->
@@ -81,6 +91,7 @@ internal object CommentParsers {
         for (item in items) {
             item["commentsHeaderRenderer"]?.let { header ->
                 countText = header.at("countText").text() ?: header.at("commentsCount").text()
+                createParams = header.findFirst("createCommentEndpoint").at("createCommentParams").str
                 header.at("sortMenu", "sortFilterSubMenuRenderer", "subMenuItems").objects.forEachIndexed { i, entry ->
                     val token = entry.at("serviceEndpoint", "continuationCommand", "token").str ?: return@forEachIndexed
                     when (i) {
@@ -110,7 +121,27 @@ internal object CommentParsers {
             continuation = continuation,
             countText = countText?.let(::cleanCount),
             sortTokens = sortTokens,
+            createParams = createParams,
         )
+    }
+
+    /**
+     * The comment or reply YouTube sends back after posting it, or null when the answer holds none
+     * (YouTube held it for review).
+     */
+    fun created(root: JsonObject, videoId: String): Comment? {
+        val entities = entityPayloads(root)
+        root.findFirst("commentThreadRenderer")?.let { thread ->
+            runCatching { thread(thread, entities, videoId) }.getOrNull()?.let { return it }
+        }
+        root.findFirst("commentViewModel")?.let { vm ->
+            val inner = vm.at("commentViewModel") ?: vm
+            runCatching { viewModelComment(inner, entities, videoId, repliesToken = null, pinned = false) }.getOrNull()?.let { return it }
+        }
+        root.findFirst("commentRenderer")?.let { r ->
+            runCatching { rendererComment(r, videoId, repliesToken = null) }.getOrNull()?.let { return it }
+        }
+        return null
     }
 
     private fun thread(thread: JsonElement, entities: Map<String, JsonElement>, videoId: String): Comment? {
@@ -148,6 +179,21 @@ internal object CommentParsers {
             momentMs = linkedSeconds?.times(1000) ?: leadingMomentMs(text),
             repliesToken = repliesToken,
             isPinned = r.at("pinnedCommentBadge") != null,
+            isLiked = r.at("isLiked").bool ?: (r.at("actionButtons", "commentActionButtonsRenderer", "likeButton", "toggleButtonRenderer", "isToggled").bool == true),
+            actions = rendererActions(r),
+        ).let { if (it.actions?.delete != null) it.copy(isOwn = true) else it }
+    }
+
+    private fun rendererActions(r: JsonElement): CommentActions? {
+        val buttons = r.at("actionButtons", "commentActionButtonsRenderer")
+        val like = buttons.at("likeButton", "toggleButtonRenderer")
+        return actionsOrNull(
+            CommentActions(
+                like = like.at("defaultServiceEndpoint").findFirst("performCommentActionEndpoint").at("action").str,
+                unlike = like.at("toggledServiceEndpoint").findFirst("performCommentActionEndpoint").at("action").str,
+                reply = buttons.at("replyButton").findFirst("createCommentReplyEndpoint").at("createReplyParams").str,
+                delete = deleteAction(r.at("actionMenu")),
+            ),
         )
     }
 
@@ -169,7 +215,18 @@ internal object CommentParsers {
             val watch = run.at("onTap", "innertubeCommand", "watchEndpoint") ?: return@firstNotNullOfOrNull null
             if (watch.at("videoId").str.let { it == null || it == videoId }) watch.at("startTimeSeconds").long else null
         }
-        val likes = toolbar.at("likeCountNotliked").str?.trim()?.ifEmpty { null }
+        val state = entities[vm.at("toolbarStateKey").str.orEmpty()]
+        val liked = state.at("likeState").str == "TOOLBAR_LIKE_STATE_LIKED"
+        val likes = toolbar.at(if (liked) "likeCountLiked" else "likeCountNotliked").str?.trim()?.ifEmpty { null }
+        val surface = entities[vm.at("toolbarSurfaceKey").str.orEmpty()]
+        val actions = actionsOrNull(
+            CommentActions(
+                like = surface.at("likeCommand").findFirst("performCommentActionEndpoint").at("action").str,
+                unlike = surface.at("unlikeCommand").findFirst("performCommentActionEndpoint").at("action").str,
+                reply = surface.at("replyCommand").findFirst("createCommentReplyEndpoint").at("createReplyParams").str,
+                delete = deleteAction(entities[vm.at("commentSurfaceKey").str.orEmpty()]) ?: deleteAction(payload),
+            ),
+        )
         return Comment(
             id = props.at("commentId").str ?: return null,
             authorName = author.at("displayName").str.orEmpty(),
@@ -184,14 +241,47 @@ internal object CommentParsers {
             momentMs = linkedSeconds?.times(1000) ?: leadingMomentMs(text),
             repliesToken = repliesToken,
             isPinned = pinned,
+            isOwn = actions?.delete != null,
+            isLiked = liked,
+            actions = actions,
         )
     }
 
+    private fun actionsOrNull(actions: CommentActions): CommentActions? =
+        actions.takeIf { it.like != null || it.reply != null || it.delete != null }
+
+    /**
+     * The delete action on a comment's menu: a menu item with a delete icon whose command (often
+     * behind a confirm dialog) performs a comment action.
+     */
+    private fun deleteAction(menu: JsonElement?): String? {
+        if (menu == null) return null
+        val candidates = mutableListOf<JsonElement>()
+        fun walk(e: JsonElement?) {
+            when (e) {
+                is JsonObject -> {
+                    val icon = e.at("icon", "iconType").str ?: e.at("iconName").str ?: e.at("leadingImage", "sources", 0, "clientResource", "imageName").str
+                    if (icon != null && icon.contains("DELETE", ignoreCase = true)) candidates += e
+                    e.values.forEach(::walk)
+                }
+                is JsonArray -> e.forEach(::walk)
+                else -> Unit
+            }
+        }
+        walk(menu)
+        return candidates.firstNotNullOfOrNull { it.findFirst("performCommentActionEndpoint").at("action").str }
+    }
+
+    /**
+     * The entity updates a page carries, by key: comment text and counts, the person's like state,
+     * and the toolbar and menu commands (the last two only when signed in).
+     */
     private fun entityPayloads(root: JsonObject): Map<String, JsonElement> =
         root.at("frameworkUpdates", "entityBatchUpdate", "mutations").objects.mapNotNull { m ->
             val key = m["entityKey"].str ?: return@mapNotNull null
-            val payload = m.at("payload", "commentEntityPayload") ?: return@mapNotNull null
-            key to payload
+            val payload = m["payload"] as? JsonObject ?: return@mapNotNull null
+            val inner = ENTITY_KINDS.firstNotNullOfOrNull { payload[it] } ?: return@mapNotNull null
+            key to inner
         }.toMap()
 
     /** "2:21 the drop!" → 141 000 ms. Only a time at the very start counts as a moment. */

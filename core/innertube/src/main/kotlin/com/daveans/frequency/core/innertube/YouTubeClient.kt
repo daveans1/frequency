@@ -26,7 +26,10 @@ data class YouTubeClient(
     val givesDirectUrls: Boolean = true,
     /** Can play age-restricted songs without a sign-in. */
     val playsAgeRestricted: Boolean = false,
-    /** Sends the YouTube Music sign-in, when there is one. Only YouTube Music's web app does. */
+    /**
+     * Sends the YouTube Music sign-in, when there is one: YouTube Music's web app, and YouTube's
+     * web app for comments (the same Google sign-in covers both).
+     */
     val sendsCookie: Boolean = false,
 ) {
     companion object {
@@ -53,6 +56,7 @@ data class YouTubeClient(
             clientId = 1,
             userAgent = WEB_UA,
             givesDirectUrls = false,
+            sendsCookie = true,
         )
 
         val VISIONOS = YouTubeClient(

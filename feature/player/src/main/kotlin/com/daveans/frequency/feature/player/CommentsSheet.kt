@@ -26,10 +26,15 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +42,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,10 +50,14 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,16 +77,28 @@ import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.Comment
 
+/** Whether the person can post, reply and like, and as whom. */
+sealed interface CommentPosting {
+    data object SignedOut : CommentPosting
+
+    /** Signed in, but posting is switched off remotely (YouTube changed something). */
+    data object Paused : CommentPosting
+
+    data class SignedIn(val handle: String?) : CommentPosting
+}
+
 /**
  * The playing song's YouTube comments, over the player. Sort by Top, Newest or By time; switch
  * to the linked music video's comments; tap a moment to jump there. Reading needs no account;
- * posting arrives with YouTube Music sign-in.
+ * posting, replying and liking use the YouTube Music sign-in.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommentsSheet(
     viewModel: CommentsViewModel,
     playerViewModel: PlayerViewModel,
+    posting: CommentPosting,
+    onSignIn: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -85,10 +107,30 @@ fun CommentsSheet(
     val context = LocalContext.current
     val actions = LocalMusicActions.current
     val listState = rememberLazyListState()
-    val signInLater = stringResource(R.string.comments_sign_in_later)
     val hiddenMessage = stringResource(R.string.comments_hidden, "%s")
     val copied = stringResource(R.string.comments_copied)
     val canSeek = state.target == CommentsTarget.Song
+    val signedIn = posting is CommentPosting.SignedIn
+    var draft by rememberSaveable { mutableStateOf("") }
+    var replyingTo by remember { mutableStateOf<ReplyTarget?>(null) }
+    var atMoment by rememberSaveable { mutableStateOf(true) }
+    var deleting by remember { mutableStateOf<Comment?>(null) }
+    val focus = remember { FocusRequester() }
+    val eventText = mapOf(
+        CommentEvent.Posted to stringResource(R.string.comments_posted),
+        CommentEvent.HeldForReview to stringResource(R.string.comments_held),
+        CommentEvent.Deleted to stringResource(R.string.comments_deleted),
+        CommentEvent.Failed to stringResource(R.string.comments_action_failed),
+    )
+    val tooSoon = stringResource(R.string.comments_too_soon, -1)
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            val text = if (event is CommentEvent.TooSoon) tooSoon.replace("-1", event.seconds.toString()) else eventText[event]
+            text?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        }
+    }
+    // The video changed under an open reply: drop it.
+    LaunchedEffect(state.videoId) { replyingTo = null }
 
     // Load the next page when the last rows come into view.
     val nearEnd by remember {
@@ -114,7 +156,41 @@ fun CommentsSheet(
                 .setPrimaryClip(ClipData.newPlainText("comment", c.text))
             Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
         },
+        onLike = { c -> if (signedIn) viewModel.toggleLike(c) else onSignIn() },
+        onReply = { c, thread ->
+            if (!signedIn) {
+                onSignIn()
+            } else {
+                replyingTo = ReplyTarget(c, thread)
+                // Answering a reply names its author, as YouTube does.
+                if (c.id != thread.id && c.authorName.startsWith("@") && draft.isBlank()) draft = "${c.authorName} "
+                runCatching { focus.requestFocus() }
+            }
+        },
+        onDelete = { c -> deleting = c },
+        canAct = signedIn,
     )
+
+    deleting?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.comments_delete_title)) },
+            text = { Text(stringResource(R.string.comments_delete_detail)) },
+            confirmButton = {
+                TextButton(onClick = { deleting = null; viewModel.delete(target) }) {
+                    Text(stringResource(R.string.comments_delete), color = colors.text)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }) {
+                    Text(stringResource(R.string.comments_cancel), color = colors.textSecondary)
+                }
+            },
+            containerColor = colors.surface,
+            titleContentColor = colors.text,
+            textContentColor = colors.textSecondary,
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -202,32 +278,163 @@ fun CommentsSheet(
                 }
             }
 
-            // Composer: reading is free; posting needs YouTube Music sign-in (a later phase).
             HorizontalDivider(color = colors.divider)
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(FrequencyShapes.Pill)
-                        .background(colors.surface)
-                        .clickable { Toast.makeText(context, signInLater, Toast.LENGTH_SHORT).show() }
-                        .padding(start = 16.dp, end = 6.dp)
-                        .heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.comments_add), style = FrequencyTheme.type.body, color = colors.textSecondary, modifier = Modifier.weight(1f))
-                    PrimaryButton(stringResource(R.string.comments_sign_in), { Toast.makeText(context, signInLater, Toast.LENGTH_SHORT).show() })
-                }
-                Text(
-                    stringResource(R.string.comments_reading_free),
+            when (posting) {
+                is CommentPosting.SignedIn -> Composer(
+                    draft = draft,
+                    onDraftChange = { draft = it },
+                    replyingTo = replyingTo?.comment,
+                    onCancelReply = { replyingTo = null },
+                    momentMs = position.takeIf { canSeek && replyingTo == null && atMoment },
+                    showMoment = canSeek && replyingTo == null,
+                    onMomentToggle = { atMoment = !atMoment },
+                    momentLabel = formatTime(position),
+                    handle = posting.handle,
+                    available = replyingTo != null || state.createParams != null,
+                    loaded = state.status == CommentsStatus.Ready,
+                    sending = state.posting,
+                    focus = focus,
+                    onSend = {
+                        val at = position.takeIf { canSeek && replyingTo == null && atMoment }
+                        val target = replyingTo
+                        if (viewModel.post(draft, target?.comment, target?.thread, at)) {
+                            draft = ""
+                            replyingTo = null
+                        }
+                    },
+                )
+                CommentPosting.Paused -> Text(
+                    stringResource(R.string.comments_posting_paused),
                     style = FrequencyTheme.type.caption,
                     color = colors.textSecondary,
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                 )
+                CommentPosting.SignedOut -> Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(FrequencyShapes.Pill)
+                            .background(colors.surface)
+                            .clickable(onClick = onSignIn)
+                            .padding(start = 16.dp, end = 6.dp)
+                            .heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.comments_add), style = FrequencyTheme.type.body, color = colors.textSecondary, modifier = Modifier.weight(1f))
+                        PrimaryButton(stringResource(R.string.comments_sign_in), onSignIn)
+                    }
+                    Text(
+                        stringResource(R.string.comments_reading_free),
+                        style = FrequencyTheme.type.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
         }
     }
 }
+
+/** Writing a comment or a reply: the text, the "At 2:21" toggle, Send, and who it posts as. */
+@Composable
+private fun Composer(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    replyingTo: Comment?,
+    onCancelReply: () -> Unit,
+    momentMs: Long?,
+    showMoment: Boolean,
+    onMomentToggle: () -> Unit,
+    momentLabel: String,
+    handle: String?,
+    available: Boolean,
+    loaded: Boolean,
+    sending: Boolean,
+    focus: FocusRequester,
+    onSend: () -> Unit,
+) {
+    val colors = FrequencyTheme.colors
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        if (replyingTo != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+                Text(
+                    stringResource(R.string.comments_replying_to, replyingTo.authorName),
+                    style = FrequencyTheme.type.caption,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                FrequencyIconButton(Icons.Rounded.Close, stringResource(R.string.comments_cancel_reply), onCancelReply, tint = colors.textSecondary)
+            }
+        }
+        if (!available && loaded) {
+            Text(
+                stringResource(R.string.comments_posting_unavailable),
+                style = FrequencyTheme.type.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            return@Column
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(FrequencyShapes.Pill)
+                .background(colors.surface)
+                .padding(start = 16.dp, end = 4.dp)
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                if (draft.isEmpty()) {
+                    Text(
+                        stringResource(if (replyingTo != null) R.string.comments_add_reply else R.string.comments_add),
+                        style = FrequencyTheme.type.body,
+                        color = colors.textSecondary,
+                    )
+                }
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { if (it.length <= MAX_COMMENT_LENGTH) onDraftChange(it) },
+                    textStyle = FrequencyTheme.type.body.copy(color = colors.text),
+                    cursorBrush = SolidColor(colors.text),
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+            }
+            FrequencyIconButton(
+                Icons.AutoMirrored.Rounded.Send,
+                stringResource(R.string.comments_send),
+                onSend,
+                enabled = draft.isNotBlank() && !sending && available,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            if (showMoment) {
+                FrequencyChip(
+                    stringResource(R.string.comments_at_toggle, momentLabel),
+                    selected = momentMs != null,
+                    onClick = onMomentToggle,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
+            Text(
+                if (handle != null) stringResource(R.string.comments_public_as, handle) else stringResource(R.string.comments_public),
+                style = FrequencyTheme.type.caption,
+                color = colors.textSecondary,
+                maxLines = 2,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** YouTube's own limit on a comment's length. */
+private const val MAX_COMMENT_LENGTH = 10_000
+
+/** A reply being written: to [comment], shown in the thread of [thread]. */
+private data class ReplyTarget(val comment: Comment, val thread: Comment)
 
 private class CommentCallbacks(
     val onSeek: (Long) -> Unit,
@@ -236,15 +443,21 @@ private class CommentCallbacks(
     val onReport: (Comment) -> Unit,
     val onHide: (Comment) -> Unit,
     val onCopy: (Comment) -> Unit,
+    val onLike: (Comment) -> Unit,
+    /** Replies to a comment (or a reply) in the thread of its top comment. */
+    val onReply: (comment: Comment, thread: Comment) -> Unit,
+    val onDelete: (Comment) -> Unit,
+    /** Signed in: like and reply act; signed out they lead to sign-in. */
+    val canAct: Boolean,
 )
 
 private fun LazyListScope.comments(state: CommentsUiState, canSeek: Boolean, callbacks: CommentCallbacks) {
     state.comments.forEach { comment ->
-        item(key = "c-${comment.id}") { CommentRow(comment, canSeek, callbacks, isReply = false) }
+        item(key = "c-${comment.id}") { CommentRow(comment, canSeek, callbacks, thread = null) }
         val replies = state.replies[comment.id]
         if (replies != null) {
             items(replies.items, key = { "r-${comment.id}-${it.id}" }) { reply ->
-                CommentRow(reply, canSeek, callbacks, isReply = true)
+                CommentRow(reply, canSeek, callbacks, thread = comment)
             }
             item(key = "rm-${comment.id}") {
                 Row(Modifier.padding(start = 48.dp)) {
@@ -264,7 +477,8 @@ private fun LazyListScope.comments(state: CommentsUiState, canSeek: Boolean, cal
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCallbacks, isReply: Boolean) {
+private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCallbacks, thread: Comment?) {
+    val isReply = thread != null
     val colors = FrequencyTheme.colors
     var menu by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
@@ -315,13 +529,39 @@ private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCal
                 overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                Icon(Icons.Rounded.ThumbUpOffAlt, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
-                Text(
-                    comment.likeCountText.orEmpty(),
-                    style = FrequencyTheme.type.caption,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(start = 4.dp, end = 12.dp),
-                )
+                val canLike = !callbacks.canAct || comment.actions?.like != null
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(FrequencyShapes.Pill)
+                        .then(
+                            if (canLike) {
+                                Modifier.clickable(
+                                    onClickLabel = stringResource(if (comment.isLiked) R.string.comments_unlike else R.string.comments_like),
+                                ) { callbacks.onLike(comment) }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                ) {
+                    Icon(
+                        if (comment.isLiked) Icons.Rounded.ThumbUp else Icons.Rounded.ThumbUpOffAlt,
+                        contentDescription = null,
+                        tint = if (comment.isLiked) colors.text else colors.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        comment.likeCountText.orEmpty(),
+                        style = FrequencyTheme.type.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                if (!callbacks.canAct || comment.actions?.reply != null) {
+                    QuietButton(stringResource(R.string.comments_reply), { callbacks.onReply(comment, thread ?: comment) })
+                }
                 if (!isReply && comment.repliesToken != null && comment.replyCount > 0) {
                     QuietButton(
                         if (comment.replyCount == 1) stringResource(R.string.comments_one_reply)
@@ -339,6 +579,9 @@ private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCal
                     DropdownMenuItem(text = { Text(stringResource(R.string.comments_hide_person)) }, onClick = { menu = false; callbacks.onHide(comment) })
                 }
                 DropdownMenuItem(text = { Text(stringResource(R.string.comments_copy)) }, onClick = { menu = false; callbacks.onCopy(comment) })
+                if (comment.actions?.delete != null) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.comments_delete)) }, onClick = { menu = false; callbacks.onDelete(comment) })
+                }
             }
         }
     }

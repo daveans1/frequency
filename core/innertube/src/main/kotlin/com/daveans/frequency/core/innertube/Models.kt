@@ -135,6 +135,8 @@ data class CommentsPage(
     val countText: String?,
     /** Tokens that reload the list in each sort order. */
     val sortTokens: Map<CommentSort, String> = emptyMap(),
+    /** Parameters for posting a new comment; only present when signed in and comments are open. */
+    val createParams: String? = null,
 )
 
 /** Where a video's comments stand. */
