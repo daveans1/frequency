@@ -13,6 +13,7 @@ import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Turns InnerTube JSON into Frequency's models. Pure functions, tested against saved responses
@@ -29,6 +30,9 @@ internal object Parsers {
     private val SEPARATOR = Regex("^\\s*[•·]\\s*$")
     internal val DURATION = Regex("^\\d{1,2}(:\\d{2}){1,2}$")
     internal val YEAR = Regex("^\\d{4}$")
+    /** "4.4M plays", "1.2B views", "830K listeners": counts, never an artist. */
+    private val COUNT = Regex("(?i)^[\\d.,]+\\s*[KMB]?\\s+(plays?|views?|listeners?|subscribers?)$")
+    private val COLUMN_SEPARATOR = JsonObject(mapOf("text" to JsonPrimitive(" • ")))
     private val TYPE_LABELS = setOf("Song", "Video", "Episode", "Podcast", "Album", "Single", "EP", "Playlist", "Artist")
 
     // ---- search ----
@@ -44,9 +48,17 @@ internal object Parsers {
         for (section in sections) {
             section["musicCardShelfRenderer"].obj?.let { card ->
                 if (top == null) top = runCatching { cardItem(card) }.getOrNull()
+                // Rows under an artist or album top result leave out the artist it implies.
+                val implied = when (val t = top) {
+                    is ArtistItem -> listOf(ArtistRef(t.artist.id, t.artist.name))
+                    is AlbumItem -> t.album.artists
+                    else -> emptyList()
+                }
                 card["contents"].objects.forEach { row ->
                     row["musicResponsiveListItemRenderer"].obj?.let { r ->
-                        runCatching { responsiveItem(r) }.getOrNull()?.let(items::add)
+                        runCatching { responsiveItem(r) }.getOrNull()
+                            ?.let { if (it is SongItem && it.song.artists.isEmpty() && implied.isNotEmpty()) SongItem(it.song.copy(artists = implied)) else it }
+                            ?.let(items::add)
                     }
                 }
             }
@@ -85,7 +97,9 @@ internal object Parsers {
         val columns = r["flexColumns"].objects.map { it.at("musicResponsiveListItemFlexColumnRenderer", "text") }
         val title = columns.getOrNull(0).text()?.trim().orEmpty()
         if (title.isEmpty()) return null
-        val subtitleRuns = columns.drop(1).flatMap { it.at("runs").objects }
+        // Each column is its own group: a separator between them keeps "4:17" and "4.4M plays" apart.
+        val subtitleRuns = columns.drop(1).map { it.at("runs").objects }.filter { it.isNotEmpty() }
+            .flatMapIndexed { i, runs -> if (i == 0) runs else listOf(COLUMN_SEPARATOR) + runs }
         val thumbnail = r.at("thumbnail", "musicThumbnailRenderer", "thumbnail", "thumbnails").bestThumbnail()
 
         val browse = r.at("navigationEndpoint", "browseEndpoint")
@@ -153,7 +167,8 @@ internal object Parsers {
         val groups = groups(subtitleRuns)
         val albumRun = subtitleRuns.firstOrNull { it.at("navigationEndpoint", "browseEndpoint").pageType() == ALBUM }
         val duration = durationText?.trim()?.takeIf(DURATION::matches)
-            ?: groups.lastOrNull()?.singleOrNull()?.get("text").str?.trim()?.takeIf(DURATION::matches)
+            ?: groups.lastOrNull { it.singleOrNull()?.get("text").str?.trim()?.let(DURATION::matches) == true }
+                ?.single()?.get("text").str?.trim()
         var artists = artistsOf(subtitleRuns)
         if (artists.isEmpty()) {
             // Artists without links (e.g. "Various Artists"): the first plain group, skipping the
@@ -162,7 +177,7 @@ internal object Parsers {
                 .map { g -> g.joinToString("") { it["text"].str.orEmpty() }.trim() to g }
                 .firstOrNull { (text, g) ->
                     text.isNotEmpty() && text !in TYPE_LABELS && g.none { it.at("navigationEndpoint") != null } &&
-                        !DURATION.matches(text) && !YEAR.matches(text)
+                        !DURATION.matches(text) && !YEAR.matches(text) && !COUNT.matches(text)
                 }
                 ?.let { (text, _) -> artists = listOf(ArtistRef(null, text)) }
         }

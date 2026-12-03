@@ -81,7 +81,7 @@ fun MiniPlayer(
         Row(
             Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Cover(url = resizeThumbnail(song.thumbnailUrl, 120), size = 44.dp, shape = FrequencyShapes.Small)
             Column(Modifier.weight(1f)) {
@@ -93,6 +93,7 @@ fun MiniPlayer(
                 contentDescription = stringResource(if (state.isPlaying) R.string.player_pause else R.string.player_play),
                 onClick = viewModel.connection::togglePlay,
                 tint = colors.onDock,
+                iconSize = 32.dp,
             )
             FrequencyIconButton(
                 icon = Icons.Rounded.SkipNext,
@@ -100,6 +101,7 @@ fun MiniPlayer(
                 onClick = viewModel.connection::next,
                 tint = colors.onDock,
                 enabled = state.hasNext,
+                iconSize = 30.dp,
             )
         }
         // A thin progress line along the bottom of the mini player.
