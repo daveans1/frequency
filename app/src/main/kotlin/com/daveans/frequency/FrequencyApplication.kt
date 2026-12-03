@@ -45,6 +45,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -65,6 +66,11 @@ class FrequencyApplication : Application(), PlaybackDependencies.Provider, Singl
         container.appScope.launch { container.remoteConfig.refreshIfStale() }
         container.startWatchers()
         container.refreshAccount()
+        // The weekly backup waits until start-up is long done.
+        container.appScope.launch {
+            delay(30_000)
+            runCatching { container.backupManager.runWeeklyIfDue() }
+        }
     }
 
     /** Covers decoded at display size, memory cache capped at about 15% of app memory. */
@@ -110,6 +116,9 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     val searchHistoryRepository: SearchHistoryRepository by lazy {
         SearchHistoryRepository(database.searchHistoryDao())
     }
+
+    /** Backup files and the weekly backup to a folder. */
+    val backupManager: BackupManager by lazy { BackupManager(application, this) }
 
     val libraryRepository: LibraryRepository by lazy {
         LibraryRepository(database, syncing = { accountStore.account.value != null })

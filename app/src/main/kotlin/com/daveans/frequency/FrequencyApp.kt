@@ -197,7 +197,7 @@ fun FrequencyApp(
         SettingsExtras(
             downloadBytes = container.downloadRepository.bytesUsed(),
             openDownloads = { actions.openDownloads() },
-            backup = BackupManager(context.applicationContext as android.app.Application, container),
+            backup = container.backupManager,
             account = container.accountActions,
         )
     }

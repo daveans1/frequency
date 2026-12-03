@@ -125,6 +125,12 @@
     <string name="backup_restore">Restore from a backup</string>
     <string name="backup_restore_summary">Replace this phone\'s library and settings with a backup file</string>
     <string name="backup_note">The backup holds your library, playlists, listening history and settings. It never holds a password or sign-in. Downloads are not included.</string>
+    <string name="backup_auto">Weekly backup</string>
+    <string name="backup_auto_off">Off. Turn on to save a backup to a folder you pick once a week, replacing last week\'s.</string>
+    <string name="backup_auto_on">On, to %1$s</string>
+    <string name="backup_auto_on_last">On, to %1$s. Last saved %2$s.</string>
+    <string name="backup_auto_failed">The last backup to %1$s didn\'t save. Pick the folder again if it moved.</string>
+    <string name="backup_auto_change">Change folder</string>
     <string name="backup_working">Working on it…</string>
     <string name="backup_saved">Backup saved</string>
     <string name="backup_failed">Something went wrong. Nothing was changed.</string>
