@@ -1,5 +1,9 @@
 package com.daveans.frequency.feature.player
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -90,7 +94,9 @@ fun UpNextSheet(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val rowPx = with(LocalDensity.current) { RowHeight.toPx() }
+    val defaultRowPx = with(LocalDensity.current) { RowHeight.toPx() }
+    // The real height of a row, measured when a drag starts, so the landing slot is exact.
+    var rowPx by remember { mutableFloatStateOf(defaultRowPx) }
     val removedLabel = stringResource(R.string.up_next_removed, "%s")
     val undoLabel = stringResource(R.string.up_next_undo)
 
@@ -152,6 +158,21 @@ fun UpNextSheet(
                 LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                     itemsIndexed(upcoming, key = { _, item -> "${item.index}-${item.value.id}" }) { position, (queueIndex, song) ->
                         val isDragging = draggingIndex == position
+                        // While a song is dragged, the songs between its old and new slot slide
+                        // over by one row, so the gap shows where it will land.
+                        val from = draggingIndex
+                        val target = from?.let { (it + (dragOffset / rowPx).roundToInt()).coerceIn(0, upcoming.lastIndex) }
+                        val shift = when {
+                            from == null || target == null || isDragging -> 0f
+                            position in (from + 1)..target -> -rowPx
+                            position in target until from -> rowPx
+                            else -> 0f
+                        }
+                        val animatedShift by animateFloatAsState(
+                            targetValue = shift,
+                            animationSpec = if (from == null) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "queueShift",
+                        )
                         val dismiss = rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->
                                 if (value != SwipeToDismissBoxValue.Settled) {
@@ -182,6 +203,8 @@ fun UpNextSheet(
                                         translationY = dragOffset
                                         scaleX = 1.02f
                                         scaleY = 1.02f
+                                    } else {
+                                        translationY = animatedShift
                                     }
                                 },
                         ) {
@@ -192,6 +215,9 @@ fun UpNextSheet(
                                 handle = Modifier.pointerInput(upcoming.size) {
                                     detectDragGestures(
                                         onDragStart = {
+                                            listState.layoutInfo.visibleItemsInfo
+                                                .firstOrNull { it.key == "${queueIndex}-${song.id}" }
+                                                ?.let { rowPx = (it.size + listState.layoutInfo.mainAxisItemSpacing).toFloat().coerceAtLeast(1f) }
                                             draggingIndex = position
                                             dragOffset = 0f
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
