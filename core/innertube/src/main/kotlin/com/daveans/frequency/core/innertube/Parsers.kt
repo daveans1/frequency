@@ -273,6 +273,11 @@ internal object Parsers {
         )
     }
 
+    /** The playback stats URL a signed-in player response carries, used to count a listen. */
+    fun playbackStatsUrl(root: JsonObject): String? =
+        root.at("playbackTracking", "videostatsPlaybackUrl", "baseUrl").str?.takeIf { it.startsWith("https://") }
+            ?.let { if ('?' in it) it else "$it?" }
+
     // ---- next (queue, song versions) ----
 
     fun next(root: JsonObject): NextPage {

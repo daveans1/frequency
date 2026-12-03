@@ -145,3 +145,6 @@ sealed interface CommentsStart {
     /** The uploader turned comments off, or the video is made for kids. */
     data object TurnedOff : CommentsStart
 }
+
+/** A list from the signed-in library; [complete] is false when it stopped before the end. */
+data class LibraryList<T>(val items: List<T>, val complete: Boolean)

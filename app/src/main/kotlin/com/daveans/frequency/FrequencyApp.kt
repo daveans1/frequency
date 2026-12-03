@@ -217,7 +217,8 @@ fun FrequencyApp(
     val findMusic = { navController.navigateToTab(TopLevel.Search) }
 
     val storedAccount by container.accountStore.account.collectAsStateWithLifecycle()
-    val account = storedAccount?.let { AccountSummary(it.name, it.handle, it.photoUrl) }
+    val accountExpired by container.syncManager.expired.collectAsStateWithLifecycle()
+    val account = storedAccount?.let { AccountSummary(it.name, it.handle, it.photoUrl, expired = accountExpired) }
     CompositionLocalProvider(
         LocalMusicActions provides actions,
         LocalDownloads provides downloadsView,
@@ -270,6 +271,7 @@ fun FrequencyApp(
                     )
                     libraryScreen(
                         library = container.libraryRepository,
+                        sync = container.syncManager,
                         onOpenAccount = openAccount,
                         onFindMusic = findMusic,
                     )

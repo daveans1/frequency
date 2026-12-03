@@ -112,7 +112,7 @@ class BackupManager(
         const val SETTINGS_ENTRY = "settings.json"
         val KNOWN = setOf(MANIFEST, DB_ENTRY, SETTINGS_ENTRY)
 
-        /** The database version this app reads; a backup from a newer app is refused. */
-        const val DATABASE_VERSION = 3
+        /** The database version this app reads (FrequencyDatabase's); a backup from a newer app is refused. */
+        const val DATABASE_VERSION = 4
     }
 }

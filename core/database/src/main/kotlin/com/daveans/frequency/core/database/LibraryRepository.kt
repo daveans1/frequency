@@ -24,11 +24,28 @@ data class LocalPlaylist(
 /** A YouTube Music playlist saved to the library. */
 data class SavedPlaylist(val playlist: Playlist, val author: String?, val savedAt: Long)
 
+/** What a sync does with items saved on this phone but missing from YouTube Music. */
+enum class LocalOnly {
+    /** Removed or unliked on YouTube since the last sync: follow it. */
+    Remove,
+
+    /** The first sync after signing in: send them up. */
+    SendUp,
+
+    /** YouTube's list came back short, so nothing can be concluded: leave them. */
+    Keep,
+}
+
 /**
  * The person's library on this phone: liked songs, local playlists, saved albums, artists and
  * playlists, and listening history. Every list is a Flow, so screens update as it changes.
  */
-class LibraryRepository(private val db: FrequencyDatabase) {
+class LibraryRepository(
+    private val db: FrequencyDatabase,
+    /** True while signed in to YouTube Music: library changes then also go to the sync outbox. */
+    private val syncing: () -> Boolean = { false },
+) {
+    private val outbox = db.syncDao()
     private val songs = db.songDao()
     private val playlists = db.playlistDao()
     private val saved = db.savedDao()
@@ -48,6 +65,7 @@ class LibraryRepository(private val db: FrequencyDatabase) {
         db.withTransaction {
             val existing = songs.get(song.id)
             songs.upsert(song.toEntity(existing).copy(likedAt = if (liked) System.currentTimeMillis() else null))
+            enqueue(if (liked) SyncKind.LikeSong else SyncKind.UnlikeSong, song.id)
         }
     }
 
@@ -135,8 +153,12 @@ class LibraryRepository(private val db: FrequencyDatabase) {
     fun isArtistSaved(id: String): Flow<Boolean> = saved.observeArtistSaved(id)
     fun isPlaylistSaved(id: String): Flow<Boolean> = saved.observePlaylistSaved(id)
 
-    suspend fun setAlbumSaved(album: Album, save: Boolean) {
-        if (!save) return saved.removeAlbum(album.id)
+    suspend fun setAlbumSaved(album: Album, save: Boolean) = db.withTransaction {
+        enqueue(if (save) SyncKind.SaveAlbum else SyncKind.RemoveAlbum, album.id)
+        if (save) saveAlbumRow(album) else saved.removeAlbum(album.id)
+    }
+
+    private suspend fun saveAlbumRow(album: Album, savedAt: Long = System.currentTimeMillis()) {
         saved.saveAlbum(
             SavedAlbumEntity(
                 id = album.id,
@@ -145,19 +167,130 @@ class LibraryRepository(private val db: FrequencyDatabase) {
                 artistIds = album.artists.joinToString(LIST_SEPARATOR) { it.id.orEmpty() },
                 year = album.year,
                 thumbnailUrl = album.thumbnailUrl,
-                savedAt = System.currentTimeMillis(),
+                savedAt = savedAt,
             ),
         )
     }
 
-    suspend fun setArtistSaved(artist: Artist, save: Boolean) {
-        if (!save) return saved.removeArtist(artist.id)
+    suspend fun setArtistSaved(artist: Artist, save: Boolean) = db.withTransaction {
+        enqueue(if (save) SyncKind.FollowArtist else SyncKind.UnfollowArtist, artist.id)
+        if (!save) return@withTransaction saved.removeArtist(artist.id)
         saved.saveArtist(SavedArtistEntity(artist.id, artist.name, artist.thumbnailUrl, System.currentTimeMillis()))
     }
 
-    suspend fun setPlaylistSaved(playlist: Playlist, author: String?, save: Boolean) {
-        if (!save) return saved.removePlaylist(playlist.id)
+    suspend fun setPlaylistSaved(playlist: Playlist, author: String?, save: Boolean) = db.withTransaction {
+        enqueue(if (save) SyncKind.SavePlaylist else SyncKind.RemovePlaylist, playlist.id)
+        if (!save) return@withTransaction saved.removePlaylist(playlist.id)
         saved.savePlaylist(SavedPlaylistEntity(playlist.id, playlist.title, author, playlist.thumbnailUrl, System.currentTimeMillis()))
+    }
+
+    // ---- sync with YouTube Music ----
+
+    /** Queues a change for YouTube Music, replacing any older change to the same thing. */
+    private suspend fun enqueue(kind: SyncKind, targetId: String) {
+        if (!syncing()) return
+        outbox.deleteFor(targetId, SyncKind.entries.filter { it.family == kind.family }.map { it.name })
+        outbox.insert(SyncActionEntity(kind = kind.name, targetId = targetId, createdAt = System.currentTimeMillis()))
+    }
+
+    fun pendingSyncCount(): Flow<Int> = outbox.observeCount()
+
+    suspend fun pendingSync(): List<SyncActionEntity> = outbox.all()
+
+    suspend fun syncDone(id: Long) = outbox.delete(id)
+
+    suspend fun syncFailed(id: Long) = outbox.countAttempt(id)
+
+    suspend fun clearSync() = outbox.clear()
+
+    /** What the outbox still has to send for each target of [family]: target id to kind. */
+    private suspend fun pendingFor(family: String): Map<String, SyncKind> =
+        outbox.all().mapNotNull { row -> SyncKind.entries.firstOrNull { it.name == row.kind }?.let { row.targetId to it } }
+            .filter { it.second.family == family }
+            .toMap()
+
+    /**
+     * Makes liked songs match YouTube Music ([remote], newest first), except for changes still
+     * waiting to go up. [localOnly] says what happens to songs liked only on this phone.
+     */
+    suspend fun applyRemoteLikes(remote: List<Song>, localOnly: LocalOnly) = db.withTransaction {
+        val pending = pendingFor("song")
+        val now = System.currentTimeMillis()
+        val remoteIds = remote.mapTo(HashSet()) { it.id }
+        remote.forEachIndexed { index, song ->
+            if (pending[song.id] == SyncKind.UnlikeSong) return@forEachIndexed
+            val existing = songs.get(song.id)
+            songs.upsert(song.toEntity(existing).copy(likedAt = existing?.likedAt ?: (now - index)))
+        }
+        for (id in songs.likedIdsNow()) {
+            if (id in remoteIds || pending[id] == SyncKind.LikeSong) continue
+            when (localOnly) {
+                LocalOnly.SendUp -> outbox.insert(SyncActionEntity(kind = SyncKind.LikeSong.name, targetId = id, createdAt = now))
+                LocalOnly.Remove -> songs.setLikedAt(id, null)
+                LocalOnly.Keep -> Unit
+            }
+        }
+    }
+
+    suspend fun applyRemoteAlbums(remote: List<Album>, localOnly: LocalOnly) = db.withTransaction {
+        val pending = pendingFor("album")
+        val now = System.currentTimeMillis()
+        val local = saved.albumIdsNow().toSet()
+        remote.forEachIndexed { index, album ->
+            if (pending[album.id] == SyncKind.RemoveAlbum || album.id in local) return@forEachIndexed
+            saveAlbumRow(album, savedAt = now - index)
+        }
+        val remoteIds = remote.mapTo(HashSet()) { it.id }
+        for (id in local) {
+            if (id in remoteIds || pending[id] == SyncKind.SaveAlbum) continue
+            when (localOnly) {
+                LocalOnly.SendUp -> outbox.insert(SyncActionEntity(kind = SyncKind.SaveAlbum.name, targetId = id, createdAt = now))
+                LocalOnly.Remove -> saved.removeAlbum(id)
+                LocalOnly.Keep -> Unit
+            }
+        }
+    }
+
+    suspend fun applyRemoteArtists(remote: List<Artist>, localOnly: LocalOnly) = db.withTransaction {
+        val pending = pendingFor("artist")
+        val now = System.currentTimeMillis()
+        val local = saved.artistIdsNow().toSet()
+        remote.forEachIndexed { index, artist ->
+            if (pending[artist.id] == SyncKind.UnfollowArtist || artist.id in local) return@forEachIndexed
+            saved.saveArtist(SavedArtistEntity(artist.id, artist.name, artist.thumbnailUrl, now - index))
+        }
+        val remoteIds = remote.mapTo(HashSet()) { it.id }
+        for (id in local) {
+            if (id in remoteIds || pending[id] == SyncKind.FollowArtist) continue
+            when (localOnly) {
+                LocalOnly.SendUp -> outbox.insert(SyncActionEntity(kind = SyncKind.FollowArtist.name, targetId = id, createdAt = now))
+                LocalOnly.Remove -> saved.removeArtist(id)
+                LocalOnly.Keep -> Unit
+            }
+        }
+    }
+
+    suspend fun applyRemotePlaylists(remote: List<Pair<Playlist, String?>>, localOnly: LocalOnly) = db.withTransaction {
+        val pending = pendingFor("playlist")
+        val now = System.currentTimeMillis()
+        val local = saved.playlistIdsNow().toSet()
+        remote.forEachIndexed { index, (playlist, author) ->
+            if (pending[playlist.id] == SyncKind.RemovePlaylist) return@forEachIndexed
+            // Titles and covers can change on YouTube, so known playlists are refreshed too.
+            val savedAt = if (playlist.id in local) null else now - index
+            saved.savePlaylist(
+                SavedPlaylistEntity(playlist.id, playlist.title, author, playlist.thumbnailUrl, savedAt ?: saved.playlistSavedAt(playlist.id) ?: now),
+            )
+        }
+        val remoteIds = remote.mapTo(HashSet()) { it.first.id }
+        for (id in local) {
+            if (id in remoteIds || pending[id] == SyncKind.SavePlaylist) continue
+            when (localOnly) {
+                LocalOnly.SendUp -> outbox.insert(SyncActionEntity(kind = SyncKind.SavePlaylist.name, targetId = id, createdAt = now))
+                LocalOnly.Remove -> saved.removePlaylist(id)
+                LocalOnly.Keep -> Unit
+            }
+        }
     }
 
     // ---- listening history ----
