@@ -105,6 +105,9 @@ data class Shelf(
     val title: String,
     val items: List<BrowseItem>,
     val subtitle: String? = null,
+    /** Where YouTube Music's "More" for this shelf leads, when it has one. */
+    val moreBrowseId: String? = null,
+    val moreParams: String? = null,
 )
 
 /** A play of a song, for Listening history. */

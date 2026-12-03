@@ -84,6 +84,9 @@ fun NavGraphBuilder.browseGraph(
         val route = entry.toRoute<MoodRoute>()
         MoodScreen(route = route, deps = deps, onBack = onBack)
     }
+    composable<ShelfRoute> { entry ->
+        ShelfScreen(route = entry.toRoute<ShelfRoute>(), deps = deps, onBack = onBack)
+    }
     composable<HistoryRoute> {
         HistoryScreen(deps = deps, onBack = onBack, onFindMusic = onFindMusic)
     }

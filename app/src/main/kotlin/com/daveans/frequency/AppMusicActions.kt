@@ -13,6 +13,9 @@ import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.music.MusicActions
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.model.QueueSource
+import com.daveans.frequency.core.model.Shelf
+import com.daveans.frequency.feature.browse.OpenShelves
+import com.daveans.frequency.feature.browse.ShelfRoute
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.feature.browse.AlbumRoute
 import com.daveans.frequency.core.player.DownloadRefusal
@@ -111,6 +114,17 @@ class AppMusicActions(
     override fun openPlaylist(id: String) =
         if (id == PlaylistRoute.LIKED || LibraryRepository.isLocalPlaylist(id)) inLibrary(PlaylistRoute(id)) else navigate(PlaylistRoute(id))
     override fun openMood(browseId: String, params: String?, title: String) = navigate(MoodRoute(browseId, params, title))
+    override fun openShelf(shelf: Shelf) {
+        val id = shelf.moreBrowseId
+        when {
+            // Some "More" links are a playlist, an album or an artist: open those pages directly.
+            id != null && id.startsWith("VL") -> openPlaylist(id.removePrefix("VL"))
+            id != null && id.startsWith("MPREb") -> openAlbum(id)
+            id != null && id.startsWith("UC") && shelf.moreParams == null -> openArtist(id)
+            else -> navigate(ShelfRoute(OpenShelves.put(shelf), shelf.title, id, shelf.moreParams))
+        }
+    }
+
     fun openHistory() = inLibrary(HistoryRoute)
 
     /**

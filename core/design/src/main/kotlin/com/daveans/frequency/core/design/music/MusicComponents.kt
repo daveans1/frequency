@@ -231,8 +231,29 @@ fun ShelfRow(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 20.dp,
 ) {
+    val actions = LocalMusicActions.current
+    // "See all" when there is more to see than fits across the screen, or a fuller page behind it.
+    val canSeeAll = shelf.moreBrowseId != null || shelf.items.size > 2
     Column(modifier) {
-        SectionHeader(title = shelf.title, modifier = Modifier.padding(horizontal = horizontalPadding))
+        SectionHeader(
+            title = shelf.title,
+            modifier = Modifier.padding(horizontal = horizontalPadding),
+            action = if (canSeeAll) {
+                {
+                    Text(
+                        stringResource(R.string.shelf_see_all),
+                        style = FrequencyTheme.type.label,
+                        color = FrequencyTheme.colors.textSecondary,
+                        modifier = Modifier
+                            .clip(FrequencyShapes.Pill)
+                            .clickable(onClickLabel = stringResource(R.string.shelf_see_all_label, shelf.title)) { actions.openShelf(shelf) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                    )
+                }
+            } else {
+                null
+            },
+        )
         shelf.subtitle?.let {
             Text(
                 it,

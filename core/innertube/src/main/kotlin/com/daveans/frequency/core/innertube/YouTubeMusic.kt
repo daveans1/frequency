@@ -1,5 +1,6 @@
 package com.daveans.frequency.core.innertube
 
+import com.daveans.frequency.core.model.Shelf
 import kotlinx.serialization.json.put
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
@@ -110,6 +111,9 @@ class YouTubeMusic(val innerTube: InnerTube) {
         page = page.copy(songs = songs.distinctBy { it.id }, continuation = token)
         return page.copy(playlist = page.playlist.copy(songCount = page.songs.size))
     }
+
+    /** The full page behind a shelf's "More" (for example all of an artist's singles). */
+    suspend fun shelfPage(browseId: String, params: String?): Shelf = BrowseParsers.shelfPage(browse(browseId, params))
 
     suspend fun moods(): List<MoodSection> = BrowseParsers.moods(browse("FEmusic_moods_and_genres"))
 
