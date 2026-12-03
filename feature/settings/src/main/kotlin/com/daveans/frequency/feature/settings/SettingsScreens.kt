@@ -1,9 +1,11 @@
 package com.daveans.frequency.feature.settings
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,19 +18,28 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -37,28 +48,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.datastore.SettingsRepository
 import com.daveans.frequency.core.design.component.BrandMark
 import com.daveans.frequency.core.design.component.NavigationRow
 import com.daveans.frequency.core.design.component.PageHeader
+import com.daveans.frequency.core.design.component.PrimaryButton
+import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.RadioGroup
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SwitchRow
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.YouTubeClient
-import android.widget.Toast
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AlertDialog
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
-import com.daveans.frequency.core.database.LibraryRepository
-import com.daveans.frequency.core.design.component.PrimaryButton
-import com.daveans.frequency.core.design.component.QuietButton
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -297,6 +299,15 @@ fun NavGraphBuilder.settingsGraph(
                     Text(stringResource(R.string.about_tagline), style = FrequencyTheme.type.body, color = FrequencyTheme.colors.textSecondary)
                 }
             }
+            item { UpdateSection(extras.updates) }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.about_developer),
+                    summary = stringResource(R.string.about_developer_summary),
+                    icon = Icons.Rounded.Person,
+                    onClick = { uriHandler.openUri(DEVELOPER_URL) },
+                )
+            }
             item {
                 NavigationRow(
                     title = stringResource(R.string.about_source_code),
@@ -377,6 +388,65 @@ internal fun SettingsPage(
                 bottom = 24.dp,
             ),
             content = content,
+        )
+    }
+}
+
+private const val DEVELOPER_URL = "https://github.com/daveans1"
+
+/** About › updates: check now, the daily check switch, and the update itself when there is one. */
+@Composable
+private fun UpdateSection(updates: UpdateActions) {
+    val state by updates.state.collectAsStateWithLifecycle()
+    val auto by updates.autoCheck.collectAsStateWithLifecycle()
+    val colors = FrequencyTheme.colors
+    Column {
+        NavigationRow(
+            title = stringResource(R.string.about_check_updates),
+            summary = when (val s = state) {
+                UpdateState.Idle -> stringResource(R.string.about_update_idle)
+                UpdateState.Checking -> stringResource(R.string.about_update_checking)
+                UpdateState.UpToDate -> stringResource(R.string.about_update_latest)
+                UpdateState.Failed -> stringResource(R.string.about_update_failed)
+                is UpdateState.Available -> stringResource(R.string.about_update_available, s.update.versionName)
+                is UpdateState.Downloading -> s.progress?.let { stringResource(R.string.about_update_downloading_pct, (it * 100).toInt()) }
+                    ?: stringResource(R.string.about_update_downloading)
+                is UpdateState.Ready -> stringResource(R.string.about_update_ready, s.update.versionName)
+            },
+            icon = Icons.Rounded.SystemUpdate,
+            onClick = updates::check,
+        )
+        val update = when (val s = state) {
+            is UpdateState.Available -> s.update
+            is UpdateState.Ready -> s.update
+            else -> null
+        }
+        if (update != null) {
+            update.notes?.let { notes ->
+                Text(
+                    stringResource(R.string.about_update_whats_new),
+                    style = FrequencyTheme.type.label,
+                    color = colors.text,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    notes.take(1_500),
+                    style = FrequencyTheme.type.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            PrimaryButton(
+                stringResource(if (state is UpdateState.Ready) R.string.about_update_install else R.string.about_update_download, update.versionName),
+                updates::download,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            )
+        }
+        SwitchRow(
+            title = stringResource(R.string.about_auto_update),
+            summary = stringResource(R.string.about_auto_update_summary),
+            checked = auto,
+            onCheckedChange = updates::setAutoCheck,
         )
     }
 }

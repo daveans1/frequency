@@ -14,6 +14,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -190,6 +191,10 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             fadeInCurrent = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (shuffleModeEnabled) shuffleFromCurrent()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -526,6 +531,19 @@ class PlaybackService : MediaLibraryService() {
             repeatMode = player.repeatMode,
         )
         scope.launch(Dispatchers.IO) { queueStore.save(saved) }
+    }
+
+    /**
+     * A fresh shuffle that starts at the song playing now. The player's own shuffle order can put
+     * the current song anywhere in it, and every song ahead of it would then never play: a shuffled
+     * album stopped after a few songs and shuffled Downloads left songs out.
+     */
+    private fun shuffleFromCurrent() {
+        val count = player.mediaItemCount
+        if (count < 2) return
+        val current = player.currentMediaItemIndex.coerceIn(0, count - 1)
+        val rest = (0 until count).filter { it != current }.shuffled()
+        player.setShuffleOrder(DefaultShuffleOrder((listOf(current) + rest).toIntArray(), System.nanoTime()))
     }
 
     private fun restoreQueue() {

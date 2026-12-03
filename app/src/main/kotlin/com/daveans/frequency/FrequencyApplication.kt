@@ -70,6 +70,7 @@ class FrequencyApplication : Application(), PlaybackDependencies.Provider, Singl
         container.appScope.launch {
             delay(30_000)
             runCatching { container.backupManager.runWeeklyIfDue() }
+            runCatching { container.updateManager.checkDailyIfDue() }
         }
     }
 
@@ -115,6 +116,11 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
 
     val searchHistoryRepository: SearchHistoryRepository by lazy {
         SearchHistoryRepository(database.searchHistoryDao())
+    }
+
+    /** New versions from GitHub Releases. */
+    val updateManager: UpdateManager by lazy {
+        UpdateManager(application, { okHttpClient }, appScope, BuildConfig.VERSION_NAME)
     }
 
     /** Backup files and the weekly backup to a folder. */
