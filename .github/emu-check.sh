@@ -5,8 +5,10 @@ center() { grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | head -1 | gr
 # tap the first node whose text or content-desc matches the regex
 tap() { dump; b=$(grep -E "(text|content-desc)=\"$1\"" ui.txt | center); if [ -n "$b" ]; then set -- $b; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); else echo "!! not found: $1"; fi; }
 hold() { dump; b=$(grep -E "(text|content-desc)=\"$1\"" ui.txt | center); if [ -n "$b" ]; then set -- $b; x=$(( ($1+$3)/2 )); y=$(( ($2+$4)/2 )); adb shell input swipe $x $y $x $y 900; else echo "!! not found: $1"; fi; }
-up() { adb shell input swipe 540 1700 540 700 400; sleep 2; }
-down() { adb shell input swipe 540 700 540 1700 400; sleep 2; }
+read W H < <(adb shell wm size | grep -oE "[0-9]+x[0-9]+" | tail -1 | tr x " ")
+echo "screen $W x $H"
+up() { adb shell input swipe $((W/2)) $((H*3/4)) $((W/2)) $((H/4)) 400; sleep 2; }
+down() { adb shell input swipe $((W/2)) $((H/4)) $((W/2)) $((H*3/4)) 400; sleep 2; }
 back() { adb shell input keyevent 4; sleep 3; }
 shot() {
   sleep "${2:-3}"
@@ -20,7 +22,8 @@ adb shell cmd uimode night yes
 adb install -r -g "$apk"
 adb logcat -c
 adb shell monkey -p $pkg -c android.intent.category.LAUNCHER 1
-shot 01-home-first 20
+shot 01-home-first 25
+tap "Try again"; shot 01b-home-retry 12
 up; shot 02-home-scrolled 2
 up; up; shot 03-home-bottom 2
 down; down; down; down
@@ -31,10 +34,10 @@ adb shell input keyevent 66; shot 06-search-results 8
 up; shot 07-search-results-scrolled 2
 down; down
 tap "Songs"; shot 08-search-songs 6
-hold "[^\"]* · [0-9]+:[0-9]+"; shot 09-song-options 3
+hold "[^\"]* • [0-9]+:[0-9]+"; shot 09-song-options 3
 back
-tap "[^\"]* · [0-9]+:[0-9]+"; shot 10-mini-player 12
-dump; b=$(grep -E 'content-desc="(Pause|Play)"' ui.txt | center); set -- $b; adb shell input tap 400 $(( ($2+$4)/2 )); shot 11-player 4
+tap "[^\"]* • [0-9]+:[0-9]+"; shot 10-mini-player 12
+dump; b=$(grep -E 'content-desc="(Pause|Play)"' ui.txt | center); set -- $b; adb shell input tap $((W/3)) $(( ($2+$4)/2 )); shot 11-player 4
 tap "Lyrics"; shot 12-lyrics 6; back
 tap "Up next"; shot 13-up-next 3; back
 tap "Comments[^\"]*"; shot 14-comments 6; back
@@ -48,7 +51,7 @@ tap "Eminem"; shot 19-artist 8
 up; shot 20-artist-scrolled 2
 up; up; shot 21-artist-bottom 2
 back
-tap "Albums"; sleep 6; tap "[^\"]* · [0-9]{4}"; shot 22-album 8; back
+tap "Albums"; sleep 6; tap "[^\"]* • [0-9]{4}"; shot 22-album 8; back
 tap "Playlists"; sleep 6; dump; b=$(grep -E 'text="[^"]+"' ui.txt | sed -n '12p' | center); set -- $b; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); shot 23-playlist 8; back
 tap "Library"; shot 24-library 3
 tap "Liked songs"; shot 25-liked 3; back
@@ -62,4 +65,4 @@ back
 tap "Home"; sleep 3
 adb shell cmd uimode night no; shot 32-home-light 6
 up; shot 33-home-light-scrolled 2
-echo "##### logcat errors"; adb logcat -d -s AndroidRuntime:E | tail -40
+echo "##### logcat errors"; adb logcat -d | grep -iE "exception|error|frequency" | grep -v "^.*chatty" | tail -80

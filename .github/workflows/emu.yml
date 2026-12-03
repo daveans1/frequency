@@ -24,4 +24,6 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          profile: pixel_6
+          ram-size: 4096M
           script: bash .github/emu-check.sh
