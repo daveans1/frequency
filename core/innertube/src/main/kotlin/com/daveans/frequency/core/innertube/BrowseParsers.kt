@@ -49,6 +49,37 @@ internal object BrowseParsers {
         null
     }.getOrNull()
 
+    /**
+     * Every item on a library page (liked albums, library playlists, subscriptions), from the
+     * first page or a continuation, with the token for the next page.
+     */
+    fun libraryItems(root: JsonObject): Pair<List<BrowseItem>, String?> {
+        val items = mutableListOf<BrowseItem>()
+        var token: String? = null
+        fun rows(list: JsonElement?) = list.objects.forEach { row ->
+            row["continuationItemRenderer"]?.let { c ->
+                token = token ?: c.at("continuationEndpoint", "continuationCommand", "token").str
+                return@forEach
+            }
+            shelfEntry(row)?.let(items::add)
+        }
+        fun nextToken(container: JsonElement?) {
+            token = token ?: container.at("continuations", 0, "nextContinuationData", "continuation").str
+        }
+        sectionList(root).at("contents").objects.forEach { section ->
+            section["gridRenderer"]?.let { rows(it.at("items")); nextToken(it) }
+            section["musicShelfRenderer"]?.let { rows(it.at("contents")); nextToken(it) }
+            section.at("itemSectionRenderer", "contents").objects.forEach { inner ->
+                inner["gridRenderer"]?.let { rows(it.at("items")); nextToken(it) }
+                inner["musicShelfRenderer"]?.let { rows(it.at("contents")); nextToken(it) }
+            }
+        }
+        root.at("continuationContents", "gridContinuation")?.let { rows(it.at("items")); nextToken(it) }
+        root.at("continuationContents", "musicShelfContinuation")?.let { rows(it.at("contents")); nextToken(it) }
+        root.at("onResponseReceivedActions", 0, "appendContinuationItemsAction", "continuationItems")?.let(::rows)
+        return items to token
+    }
+
     /** Turns one section of a page into a shelf, or null when it is not a shelf of items. */
     fun shelf(section: JsonObject): Shelf? {
         section["musicCarouselShelfRenderer"].obj?.let { carousel ->

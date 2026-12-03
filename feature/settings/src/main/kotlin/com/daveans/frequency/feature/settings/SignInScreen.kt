@@ -37,7 +37,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object SignInRoute
 
 /** Who is signed in to YouTube Music, for the account menu and Settings. */
-data class AccountSummary(val name: String?, val handle: String?, val photoUrl: String?)
+data class AccountSummary(val name: String?, val handle: String?, val photoUrl: String?, val expired: Boolean = false)
 
 /** The YouTube Music sign-in, implemented by the app (it owns the encrypted store and InnerTube). */
 interface AccountActions {

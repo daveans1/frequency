@@ -144,3 +144,27 @@ data class LyricsEntity(
     val source: String? = null,
     val fetchedAt: Long,
 )
+
+/**
+ * A library change waiting to reach YouTube Music (v4). Written in the same transaction as the
+ * change itself while signed in; removed once YouTube Music accepts it.
+ */
+@Entity(tableName = "sync_outbox", indices = [Index("targetId")])
+data class SyncActionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** One of the [SyncKind] names. */
+    val kind: String,
+    /** A video id, album browse id, playlist id or channel id. */
+    val targetId: String,
+    val createdAt: Long,
+    val attempts: Int = 0,
+)
+
+/** What a [SyncActionEntity] does. Each pair undoes the other, so only the latest of a pair is kept. */
+enum class SyncKind(val family: String) {
+    LikeSong("song"), UnlikeSong("song"),
+    SaveAlbum("album"), RemoveAlbum("album"),
+    SavePlaylist("playlist"), RemovePlaylist("playlist"),
+    FollowArtist("artist"), UnfollowArtist("artist"),
+}
+

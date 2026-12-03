@@ -22,9 +22,11 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import com.daveans.frequency.core.model.Song
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlin.math.pow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,7 +36,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.pow
 
 /**
  * The one player. It owns the queue, audio focus, "headphones unplugged" pause, the media
@@ -59,6 +60,9 @@ class PlaybackService : MediaLibraryService() {
     /** Whether the current queue item is already in history, so a pause and resume doesn't count twice. */
     private var recorded = false
     private var autoplayJob: Job? = null
+
+    /** Waits for the current song to play a while before it counts as a listen on YouTube. */
+    private var listenJob: Job? = null
 
     // ---- what the screens learn through session extras ----
     private var errorKind: String? = null
@@ -162,6 +166,7 @@ class PlaybackService : MediaLibraryService() {
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 retriedSongId = null
                 recorded = false
+                listenJob?.cancel()
                 applyVolume()
                 publishExtras()
             }
@@ -175,7 +180,9 @@ class PlaybackService : MediaLibraryService() {
             val item = player.currentMediaItem
             if (player.isPlaying && item != null && !recorded) {
                 recorded = true
-                runCatching { deps.onSongPlayed(item.toSong()) }
+                val song = item.toSong()
+                runCatching { deps.onSongPlayed(song) }
+                watchListen(item.mediaId, song)
             }
             if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) maybeAutoplay()
             if (player.isPlaying || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) publishError(null)
@@ -483,6 +490,23 @@ class PlaybackService : MediaLibraryService() {
 
     // ---- saving and restoring the queue ----
 
+    /**
+     * Tells the app once [mediaId] has played for 30 seconds (or half of a shorter song), checked
+     * every few seconds. A skip moves to another item and cancels the wait.
+     */
+    private fun watchListen(mediaId: String, song: Song) {
+        listenJob?.cancel()
+        listenJob = scope.launch {
+            while (true) {
+                delay(LISTEN_CHECK_MS)
+                if (player.currentMediaItem?.mediaId != mediaId) return@launch
+                val duration = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+                if (player.currentPosition >= minOf(LISTEN_AFTER_MS, duration / 2)) break
+            }
+            runCatching { deps.onSongListened(song) }
+        }
+    }
+
     private fun scheduleSave() {
         saveJob?.cancel()
         saveJob = scope.launch {
@@ -541,6 +565,8 @@ class PlaybackService : MediaLibraryService() {
         const val ERROR_UNAVAILABLE = "unavailable"
         const val ROOT_ID = "root"
         const val SAVE_DEBOUNCE_MS = 1_500L
+        const val LISTEN_CHECK_MS = 5_000L
+        const val LISTEN_AFTER_MS = 30_000L
         const val AUTOPLAY_COUNT = 20
     }
 }

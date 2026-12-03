@@ -120,9 +120,17 @@ fun AccountMenuSheet(
                     )
                 }
             }
-            if (account == null) {
+            if (account?.expired == true) {
+                Text(
+                    stringResource(R.string.account_expired),
+                    style = FrequencyTheme.type.caption,
+                    color = FrequencyTheme.colors.textSecondary,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+            if (account == null || account.expired) {
                 PrimaryButton(
-                    text = stringResource(R.string.account_sign_in),
+                    text = stringResource(if (account == null) R.string.account_sign_in else R.string.account_sign_in_again),
                     onClick = onSignIn,
                     modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
                 )

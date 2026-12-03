@@ -115,6 +115,26 @@ class InnerTube(
         }
     }
 
+    /**
+     * A signed-in GET to one of YouTube's stats URLs (a playback report), as the music web app
+     * sends it. Nothing is read back.
+     */
+    suspend fun ping(url: String) = withContext(Dispatchers.IO) {
+        val client = YouTubeClient.WEB_REMIX
+        val signedIn = cookie ?: return@withContext
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", client.userAgent)
+            .header("Origin", client.host)
+            .header("Referer", "${client.host}/")
+            .header("Cookie", signedIn.raw)
+            .apply { signedIn.authorization(client.host)?.let { header("Authorization", it) } }
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw InnerTubeException("stats ping: HTTP ${response.code}", response.code)
+        }
+    }
+
     companion object {
         private val JSON_TYPE = "application/json".toMediaType()
     }

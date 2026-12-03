@@ -24,6 +24,8 @@ data class StoredAccount(
     val name: String? = null,
     val handle: String? = null,
     val photoUrl: String? = null,
+    /** When the library last synced with YouTube Music; null until the first sync. */
+    val lastSyncAt: Long? = null,
 )
 
 /**

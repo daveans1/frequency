@@ -27,6 +27,9 @@ interface PlaybackDependencies {
     /** A song started playing; the app records it in Listening history unless paused. */
     fun onSongPlayed(song: Song)
 
+    /** A song has played for a while; when signed in, the app tells YouTube about the listen. */
+    fun onSongListened(song: Song) {}
+
     /** A download changed state; the app keeps its Downloads list. [song] is known when it was added. */
     fun onDownloadChanged(songId: String, song: Song?, state: DownloadState, bytes: Long)
 

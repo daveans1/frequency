@@ -1,9 +1,14 @@
 package com.daveans.frequency.core.innertube
 
+import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.Shelf
-import kotlinx.serialization.json.put
+import com.daveans.frequency.core.model.Song
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 /** What Frequency asks of YouTube Music. Reading needs no account. */
 class YouTubeMusic(val innerTube: InnerTube) {
@@ -153,5 +158,77 @@ class YouTubeMusic(val innerTube: InnerTube) {
     suspend fun accountInfo(): AccountInfo? {
         val root = innerTube.post(YouTubeClient.WEB_REMIX, "account/account_menu") {}
         return Parsers.accountInfo(root)
+    }
+
+    // ---- signed in: the library on YouTube Music ----
+
+    /** Every item on a library page, following continuations up to [maxPages]. */
+    suspend fun library(browseId: String, maxPages: Int = 20): LibraryList<BrowseItem> {
+        var (items, token) = BrowseParsers.libraryItems(browse(browseId))
+        val all = items.toMutableList()
+        var pages = 1
+        while (token != null && pages < maxPages) {
+            val page = token
+            val next = BrowseParsers.libraryItems(
+                browse(null, query = mapOf("ctoken" to page, "continuation" to page, "type" to "next")),
+            )
+            if (next.first.isEmpty()) break
+            all += next.first
+            token = next.second
+            pages++
+        }
+        return LibraryList(all.distinctBy { it.id }, complete = token == null)
+    }
+
+    /** Liked songs on YouTube Music, newest first. */
+    suspend fun likedSongs(): LibraryList<Song> {
+        val page = playlist("LM", maxPages = 50)
+        return LibraryList(page.songs, complete = page.continuation == null)
+    }
+
+    suspend fun libraryPlaylists(): LibraryList<BrowseItem> = library(LIBRARY_PLAYLISTS)
+
+    suspend fun libraryAlbums(): LibraryList<BrowseItem> = library(LIBRARY_ALBUMS)
+
+    suspend fun libraryArtists(): LibraryList<BrowseItem> = library(LIBRARY_SUBSCRIPTIONS)
+
+    suspend fun setLiked(videoId: String, liked: Boolean) {
+        innerTube.post(YouTubeClient.WEB_REMIX, if (liked) "like/like" else "like/removelike") {
+            putJsonObject("target") { put("videoId", videoId) }
+        }
+    }
+
+    /** Saves a playlist or an album (by its OLAK5uy_ playlist id) to the library, or removes it. */
+    suspend fun setPlaylistSaved(playlistId: String, saved: Boolean) {
+        innerTube.post(YouTubeClient.WEB_REMIX, if (saved) "like/like" else "like/removelike") {
+            putJsonObject("target") { put("playlistId", playlistId.removePrefix("VL")) }
+        }
+    }
+
+    suspend fun setSubscribed(channelId: String, subscribed: Boolean) {
+        innerTube.post(YouTubeClient.WEB_REMIX, if (subscribed) "subscription/subscribe" else "subscription/unsubscribe") {
+            putJsonArray("channelIds") { add(channelId) }
+        }
+    }
+
+    /**
+     * Counts a listen in the account's YouTube Music history, the way the music web app does: a
+     * signed-in player request for the song, then a GET of the playback stats URL it hands back.
+     * Returns false when YouTube gave no such URL.
+     */
+    suspend fun reportPlay(videoId: String): Boolean {
+        val root = innerTube.post(YouTubeClient.WEB_REMIX, "player") { put("videoId", videoId) }
+        val url = Parsers.playbackStatsUrl(root) ?: return false
+        val cpn = (1..16).map { CPN_ALPHABET.random() }.joinToString("")
+        val client = YouTubeClient.WEB_REMIX
+        innerTube.ping("$url&ver=2&c=${client.clientName}&cver=${client.clientVersion}&cpn=$cpn")
+        return true
+    }
+
+    private companion object {
+        const val CPN_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        const val LIBRARY_PLAYLISTS = "FEmusic_liked_playlists"
+        const val LIBRARY_ALBUMS = "FEmusic_liked_albums"
+        const val LIBRARY_SUBSCRIPTIONS = "FEmusic_library_corpus_artists"
     }
 }

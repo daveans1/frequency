@@ -30,6 +30,9 @@ interface SongDao {
 
     @Query("UPDATE songs SET likedAt = :likedAt WHERE id = :id")
     suspend fun setLikedAt(id: String, likedAt: Long?)
+
+    @Query("SELECT id FROM songs WHERE likedAt IS NOT NULL")
+    suspend fun likedIdsNow(): List<String>
 }
 
 @Dao
@@ -152,6 +155,18 @@ interface SavedDao {
     @Upsert
     suspend fun savePlaylist(playlist: SavedPlaylistEntity)
 
+    @Query("SELECT id FROM saved_albums")
+    suspend fun albumIdsNow(): List<String>
+
+    @Query("SELECT id FROM saved_artists")
+    suspend fun artistIdsNow(): List<String>
+
+    @Query("SELECT id FROM saved_playlists")
+    suspend fun playlistIdsNow(): List<String>
+
+    @Query("SELECT savedAt FROM saved_playlists WHERE id = :id")
+    suspend fun playlistSavedAt(id: String): Long?
+
     @Query("DELETE FROM saved_albums WHERE id = :id")
     suspend fun removeAlbum(id: String)
 
@@ -243,3 +258,28 @@ interface LyricsDao {
     @Upsert
     suspend fun upsert(entry: LyricsEntity)
 }
+
+@Dao
+interface SyncDao {
+    @Query("SELECT * FROM sync_outbox ORDER BY id")
+    suspend fun all(): List<SyncActionEntity>
+
+    @Query("SELECT COUNT(*) FROM sync_outbox")
+    fun observeCount(): Flow<Int>
+
+    @Insert
+    suspend fun insert(action: SyncActionEntity): Long
+
+    @Query("DELETE FROM sync_outbox WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM sync_outbox WHERE targetId = :targetId AND kind IN (:kinds)")
+    suspend fun deleteFor(targetId: String, kinds: List<String>)
+
+    @Query("UPDATE sync_outbox SET attempts = attempts + 1 WHERE id = :id")
+    suspend fun countAttempt(id: Long)
+
+    @Query("DELETE FROM sync_outbox")
+    suspend fun clear()
+}
+

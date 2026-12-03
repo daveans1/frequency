@@ -111,7 +111,12 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
         SearchHistoryRepository(database.searchHistoryDao())
     }
 
-    val libraryRepository: LibraryRepository by lazy { LibraryRepository(database) }
+    val libraryRepository: LibraryRepository by lazy {
+        LibraryRepository(database, syncing = { accountStore.account.value != null })
+    }
+
+    /** Two-way library sync and listen reports while signed in to YouTube Music. */
+    val syncManager: SyncManager by lazy { SyncManager(appScope, { youTubeMusic }, libraryRepository, accountStore) }
 
     override val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -149,20 +154,33 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
             }
             val account = info.getOrNull()
             accountStore.save(StoredAccount(cookie, account?.name, account?.handle, account?.photoUrl))
+            syncManager.markExpired(false)
+            // The first sync merges: what's only on the phone goes up instead of being removed.
+            syncManager.syncNow()
             return true
         }
 
-        override suspend fun signOut() = accountStore.clear()
+        override suspend fun signOut() {
+            syncManager.reset()
+            accountStore.clear()
+        }
     }
 
-    /** Refreshes the signed-in name and photo, which can change on YouTube. */
+    /**
+     * On start: refreshes the signed-in name and photo, which can change on YouTube, notices a
+     * sign-in YouTube no longer accepts, and syncs the library.
+     */
     fun refreshAccount() {
         val stored = accountStore.account.value ?: return
         appScope.launch {
-            val info = runCatching { youTubeMusic.accountInfo() }.getOrNull() ?: return@launch
+            val result = runCatching { youTubeMusic.accountInfo() }
+            if (result.isFailure) return@launch syncManager.syncNow() // offline or a hiccup; sync tries anyway
+            val info = result.getOrNull() ?: return@launch syncManager.markExpired(true)
             if (info.name != stored.name || info.handle != stored.handle || info.photoUrl != stored.photoUrl) {
-                accountStore.save(stored.copy(name = info.name, handle = info.handle, photoUrl = info.photoUrl))
+                val latest = accountStore.account.value ?: return@launch
+                accountStore.save(latest.copy(name = info.name, handle = info.handle, photoUrl = info.photoUrl))
             }
+            syncManager.syncNow()
         }
     }
 
@@ -186,6 +204,11 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     override fun onSongPlayed(song: Song) {
         if (settings.value.historyPaused) return
         appScope.launch { libraryRepository.recordPlay(song) }
+    }
+
+    override fun onSongListened(song: Song) {
+        if (settings.value.historyPaused) return
+        syncManager.reportListen(song)
     }
 
     /** The downloads storage limit, for the Downloads page. */

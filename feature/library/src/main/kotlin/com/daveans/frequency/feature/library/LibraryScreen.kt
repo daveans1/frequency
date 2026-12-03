@@ -54,11 +54,11 @@ import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
+import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.TabHeader
 import com.daveans.frequency.core.design.music.BrowseItemRow
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
-import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -68,8 +68,10 @@ import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.Artist
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
+import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.Playlist
 import com.daveans.frequency.core.model.PlaylistItem
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -79,13 +81,21 @@ data object LibraryRoute
 /** The id that opens Liked songs on the playlist page. */
 const val LIKED_PLAYLIST_ID = "liked"
 
+/** Two-way sync of the library with YouTube Music; pull to refresh runs it while signed in. */
+interface LibrarySync {
+    val signedIn: StateFlow<Boolean>
+    val syncing: StateFlow<Boolean>
+    fun syncNow()
+}
+
 fun NavGraphBuilder.libraryScreen(
     library: LibraryRepository,
+    sync: LibrarySync,
     onOpenAccount: () -> Unit,
     onFindMusic: () -> Unit,
 ) {
     composable<LibraryRoute> {
-        LibraryScreen(library = library, onOpenAccount = onOpenAccount, onFindMusic = onFindMusic)
+        LibraryScreen(library = library, sync = sync, onOpenAccount = onOpenAccount, onFindMusic = onFindMusic)
     }
 }
 
@@ -103,6 +113,7 @@ private sealed interface Entry {
 @Composable
 fun LibraryScreen(
     library: LibraryRepository,
+    sync: LibrarySync,
     onOpenAccount: () -> Unit,
     onFindMusic: () -> Unit,
     modifier: Modifier = Modifier,
@@ -112,6 +123,8 @@ fun LibraryScreen(
     val savedPlaylists by library.savedPlaylists().collectAsStateWithLifecycle(initialValue = emptyList())
     val albums by library.savedAlbums().collectAsStateWithLifecycle(initialValue = emptyList())
     val artists by library.savedArtists().collectAsStateWithLifecycle(initialValue = emptyList())
+    val signedIn by sync.signedIn.collectAsStateWithLifecycle()
+    val syncing by sync.syncing.collectAsStateWithLifecycle()
     val actions = LocalMusicActions.current
     val scope = rememberCoroutineScope()
     val pad = FrequencyDimens.ScreenPadding
@@ -133,146 +146,148 @@ fun LibraryScreen(
     }
     val libraryEmpty = likedCount == 0 && localPlaylists.isEmpty() && savedPlaylists.isEmpty() && albums.isEmpty() && artists.isEmpty()
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(bottom = LocalDockClearance.current + 24.dp),
-    ) {
-        item(key = "header") {
-            TabHeader(
-                title = stringResource(R.string.library_title),
-                modifier = Modifier.padding(start = pad, end = 8.dp, top = 8.dp),
-            ) {
-                FrequencyIconButton(
-                    icon = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.library_new_playlist),
-                    onClick = { creating = true },
-                )
-                AccountAvatarButton(stringResource(R.string.account_menu), onOpenAccount)
+    SyncRefresh(enabled = signedIn, refreshing = syncing, onRefresh = sync::syncNow, modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars),
+            contentPadding = PaddingValues(bottom = LocalDockClearance.current + 24.dp),
+        ) {
+            item(key = "header") {
+                TabHeader(
+                    title = stringResource(R.string.library_title),
+                    modifier = Modifier.padding(start = pad, end = 8.dp, top = 8.dp),
+                ) {
+                    FrequencyIconButton(
+                        icon = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.library_new_playlist),
+                        onClick = { creating = true },
+                    )
+                    AccountAvatarButton(stringResource(R.string.account_menu), onOpenAccount)
+                }
             }
-        }
-        item(key = "filters") {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = pad),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(LibraryFilter.entries) { option ->
-                    FrequencyChip(
-                        label = stringResource(
-                            when (option) {
-                                LibraryFilter.All -> R.string.library_filter_all
-                                LibraryFilter.Playlists -> R.string.library_filter_playlists
-                                LibraryFilter.Albums -> R.string.library_filter_albums
-                                LibraryFilter.Artists -> R.string.library_filter_artists
-                            },
-                        ),
-                        selected = filter == option,
-                        onClick = { filter = if (filter == option && option != LibraryFilter.All) LibraryFilter.All else option },
+            item(key = "filters") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = pad),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(LibraryFilter.entries) { option ->
+                        FrequencyChip(
+                            label = stringResource(
+                                when (option) {
+                                    LibraryFilter.All -> R.string.library_filter_all
+                                    LibraryFilter.Playlists -> R.string.library_filter_playlists
+                                    LibraryFilter.Albums -> R.string.library_filter_albums
+                                    LibraryFilter.Artists -> R.string.library_filter_artists
+                                },
+                            ),
+                            selected = filter == option,
+                            onClick = { filter = if (filter == option && option != LibraryFilter.All) LibraryFilter.All else option },
+                        )
+                    }
+                }
+            }
+            item(key = "tiles") {
+                Row(
+                    modifier = Modifier.padding(horizontal = pad, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CollectionTile(
+                        title = stringResource(R.string.library_liked_songs),
+                        subtitle = pluralStringResource(R.plurals.library_song_count, likedCount, likedCount),
+                        icon = Icons.Rounded.Favorite,
+                        onClick = { actions.openPlaylist(LIKED_PLAYLIST_ID) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CollectionTile(
+                        title = stringResource(R.string.library_downloaded),
+                        subtitle = pluralStringResource(R.plurals.library_song_count, downloadedCount, downloadedCount),
+                        icon = Icons.Rounded.DownloadDone,
+                        onClick = { actions.openDownloads() },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-        }
-        item(key = "tiles") {
-            Row(
-                modifier = Modifier.padding(horizontal = pad, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                CollectionTile(
-                    title = stringResource(R.string.library_liked_songs),
-                    subtitle = pluralStringResource(R.plurals.library_song_count, likedCount, likedCount),
-                    icon = Icons.Rounded.Favorite,
-                    onClick = { actions.openPlaylist(LIKED_PLAYLIST_ID) },
-                    modifier = Modifier.weight(1f),
-                )
-                CollectionTile(
-                    title = stringResource(R.string.library_downloaded),
-                    subtitle = pluralStringResource(R.plurals.library_song_count, downloadedCount, downloadedCount),
-                    icon = Icons.Rounded.DownloadDone,
-                    onClick = { actions.openDownloads() },
-                    modifier = Modifier.weight(1f),
-                )
+            if (libraryEmpty) {
+                item(key = "empty") {
+                    EmptyState(
+                        message = stringResource(R.string.library_empty_title),
+                        actionLabel = stringResource(R.string.library_find_music),
+                        onAction = onFindMusic,
+                        modifier = Modifier.padding(horizontal = pad, vertical = 8.dp),
+                    )
+                }
+            } else if (entries.isEmpty()) {
+                item(key = "nothing") {
+                    Text(
+                        stringResource(R.string.library_nothing_here),
+                        style = FrequencyTheme.type.body,
+                        color = FrequencyTheme.colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = pad, vertical = 16.dp),
+                    )
+                }
             }
-        }
-        if (libraryEmpty) {
-            item(key = "empty") {
-                EmptyState(
-                    message = stringResource(R.string.library_empty_title),
-                    actionLabel = stringResource(R.string.library_find_music),
-                    onAction = onFindMusic,
-                    modifier = Modifier.padding(horizontal = pad, vertical = 8.dp),
-                )
-            }
-        } else if (entries.isEmpty()) {
-            item(key = "nothing") {
-                Text(
-                    stringResource(R.string.library_nothing_here),
-                    style = FrequencyTheme.type.body,
-                    color = FrequencyTheme.colors.textSecondary,
-                    modifier = Modifier.padding(horizontal = pad, vertical = 16.dp),
-                )
-            }
-        }
-        items(entries, key = { it.key }) { entry ->
-            val item: BrowseItem = when (entry) {
-                is Entry.Local -> PlaylistItem(
-                    Playlist(entry.playlist.id, entry.playlist.title, entry.playlist.songCount, entry.playlist.thumbnailUrl, isLocal = true),
-                    author = yourPlaylist,
-                )
-                is Entry.SavedList -> PlaylistItem(entry.saved.playlist, entry.saved.author)
-                is Entry.SavedAlbum -> AlbumItem(entry.album)
-                is Entry.SavedArtist -> ArtistItem(entry.artist)
-            }
-            var menu by remember { mutableStateOf(false) }
-            Box(Modifier.padding(horizontal = pad)) {
-                BrowseItemRow(
-                    item = item,
-                    onClick = {
-                        when (entry) {
-                            is Entry.Local -> actions.openPlaylist(entry.playlist.id)
-                            is Entry.SavedList -> actions.openPlaylist(entry.saved.playlist.id)
-                            is Entry.SavedAlbum -> actions.openAlbum(entry.album.id)
-                            is Entry.SavedArtist -> actions.openArtist(entry.artist.id)
-                        }
-                    },
-                    onMore = { menu = true },
-                    subtitle = if (entry is Entry.Local) {
-                        "$yourPlaylist • " + pluralStringResource(R.plurals.library_song_count, entry.playlist.songCount, entry.playlist.songCount)
-                    } else {
-                        com.daveans.frequency.core.design.music.itemSubtitle(item)
-                    },
-                )
-                Box(Modifier.align(Alignment.TopEnd)) {
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (entry is Entry.Local) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.library_rename)) }, onClick = { menu = false; renaming = entry.playlist })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.library_delete)) }, onClick = { menu = false; deleting = entry.playlist })
+            items(entries, key = { it.key }) { entry ->
+                val item: BrowseItem = when (entry) {
+                    is Entry.Local -> PlaylistItem(
+                        Playlist(entry.playlist.id, entry.playlist.title, entry.playlist.songCount, entry.playlist.thumbnailUrl, isLocal = true),
+                        author = yourPlaylist,
+                    )
+                    is Entry.SavedList -> PlaylistItem(entry.saved.playlist, entry.saved.author)
+                    is Entry.SavedAlbum -> AlbumItem(entry.album)
+                    is Entry.SavedArtist -> ArtistItem(entry.artist)
+                }
+                var menu by remember { mutableStateOf(false) }
+                Box(Modifier.padding(horizontal = pad)) {
+                    BrowseItemRow(
+                        item = item,
+                        onClick = {
+                            when (entry) {
+                                is Entry.Local -> actions.openPlaylist(entry.playlist.id)
+                                is Entry.SavedList -> actions.openPlaylist(entry.saved.playlist.id)
+                                is Entry.SavedAlbum -> actions.openAlbum(entry.album.id)
+                                is Entry.SavedArtist -> actions.openArtist(entry.artist.id)
+                            }
+                        },
+                        onMore = { menu = true },
+                        subtitle = if (entry is Entry.Local) {
+                            "$yourPlaylist • " + pluralStringResource(R.plurals.library_song_count, entry.playlist.songCount, entry.playlist.songCount)
                         } else {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.library_remove)) },
-                                onClick = {
-                                    menu = false
-                                    scope.launch {
-                                        when (entry) {
-                                            is Entry.SavedList -> {
-                                                library.setPlaylistSaved(entry.saved.playlist, entry.saved.author, false)
-                                                actions.showMessage(removedLabel) {
-                                                    scope.launch { library.setPlaylistSaved(entry.saved.playlist, entry.saved.author, true) }
+                            com.daveans.frequency.core.design.music.itemSubtitle(item)
+                        },
+                    )
+                    Box(Modifier.align(Alignment.TopEnd)) {
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            if (entry is Entry.Local) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.library_rename)) }, onClick = { menu = false; renaming = entry.playlist })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.library_delete)) }, onClick = { menu = false; deleting = entry.playlist })
+                            } else {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.library_remove)) },
+                                    onClick = {
+                                        menu = false
+                                        scope.launch {
+                                            when (entry) {
+                                                is Entry.SavedList -> {
+                                                    library.setPlaylistSaved(entry.saved.playlist, entry.saved.author, false)
+                                                    actions.showMessage(removedLabel) {
+                                                        scope.launch { library.setPlaylistSaved(entry.saved.playlist, entry.saved.author, true) }
+                                                    }
                                                 }
+                                                is Entry.SavedAlbum -> {
+                                                    library.setAlbumSaved(entry.album, false)
+                                                    actions.showMessage(removedLabel) { scope.launch { library.setAlbumSaved(entry.album, true) } }
+                                                }
+                                                is Entry.SavedArtist -> {
+                                                    library.setArtistSaved(entry.artist, false)
+                                                    actions.showMessage(removedLabel) { scope.launch { library.setArtistSaved(entry.artist, true) } }
+                                                }
+                                                is Entry.Local -> Unit
                                             }
-                                            is Entry.SavedAlbum -> {
-                                                library.setAlbumSaved(entry.album, false)
-                                                actions.showMessage(removedLabel) { scope.launch { library.setAlbumSaved(entry.album, true) } }
-                                            }
-                                            is Entry.SavedArtist -> {
-                                                library.setArtistSaved(entry.artist, false)
-                                                actions.showMessage(removedLabel) { scope.launch { library.setArtistSaved(entry.artist, true) } }
-                                            }
-                                            is Entry.Local -> Unit
                                         }
-                                    }
-                                },
-                            )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -377,4 +392,16 @@ private fun CollectionTile(
         Text(subtitle, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
         Box(Modifier.fillMaxWidth())
     }
+}
+
+/** Pull to refresh while signed in to YouTube Music; a plain box otherwise. */
+@Composable
+private fun SyncRefresh(
+    enabled: Boolean,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (enabled) RefreshBox(refreshing, onRefresh, modifier) { content() } else Box(modifier) { content() }
 }

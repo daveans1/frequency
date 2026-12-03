@@ -19,10 +19,11 @@ import androidx.room.RoomDatabase
         HistoryEntity::class,
         DownloadEntity::class,
         LyricsEntity::class,
+        SyncActionEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class FrequencyDatabase : RoomDatabase() {
     abstract fun songDao(): SongDao
@@ -33,6 +34,7 @@ abstract class FrequencyDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
     abstract fun downloadDao(): DownloadDao
     abstract fun lyricsDao(): LyricsDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         const val FILE_NAME = "frequency.db"

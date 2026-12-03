@@ -6,6 +6,8 @@
     <string name="account_not_signed_in">Not signed in</string>
     <string name="account_sign_in_why">Sign in to sync your library with YouTube Music and post comments. Everything else works without it.</string>
     <string name="account_sign_in">Sign in</string>
+    <string name="account_sign_in_again">Sign in again</string>
+    <string name="account_expired">YouTube Music signed this phone out, so your library isn\'t syncing. Sign in again to pick up where you left off.</string>
     <string name="account_sign_out">Sign out</string>
     <string name="account_sign_out_title">Sign out of YouTube Music?</string>
     <string name="account_sign_out_detail">Your library stays on this phone. It stops syncing until you sign in again.</string>
