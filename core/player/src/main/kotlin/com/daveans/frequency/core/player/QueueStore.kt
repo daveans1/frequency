@@ -22,6 +22,8 @@ internal class QueueStore(context: Context) {
         val index: Int,
         val positionMs: Long,
         val shuffle: Boolean = false,
+        /** While shuffled: the song order from before, to restore when shuffle is turned off. */
+        val unshuffledIds: List<String> = emptyList(),
         val repeatMode: Int = 0,
     )
 
