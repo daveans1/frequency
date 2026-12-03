@@ -125,7 +125,7 @@ class AppMusicActions(
         }
     }
 
-    fun openHistory() = inLibrary(HistoryRoute)
+    override fun openHistory() = inLibrary(HistoryRoute)
 
     /**
      * Pages that belong to the library (liked songs, playlists made here, downloads, history) open
