@@ -40,11 +40,14 @@ import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SwitchRow
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.StreamQuality
+import java.text.DateFormat
+import java.time.LocalDate
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import java.time.LocalDate
-import java.util.Locale
 
 @Serializable internal data object DownloadsStorageRoute
 @Serializable internal data object BackupRoute
@@ -65,7 +68,16 @@ interface BackupActions {
 
     /** Reads a Frequency backup: replaces the library and settings, then restarts. */
     suspend fun restore(uri: Uri): RestoreOutcome
+
+    /** The automatic weekly backup: where it goes and how the last one went. */
+    val autoBackup: StateFlow<AutoBackupState>
+
+    /** Turns the weekly backup on to the folder [tree] (from the folder picker), or off with null. */
+    suspend fun setAutoBackupFolder(tree: Uri?): Boolean
 }
+
+/** [folderName] is null while the weekly backup is off. */
+data class AutoBackupState(val folderName: String? = null, val lastAt: Long? = null, val lastFailed: Boolean = false)
 
 sealed interface RestoreOutcome {
     /** The library and settings were replaced; the app restarts now. */
@@ -363,6 +375,40 @@ internal fun NavGraphBuilder.listeningGraph(
                     icon = Icons.Rounded.Restore,
                     onClick = { if (!busy) open.launch(arrayOf("*/*")) },
                 )
+            }
+            item {
+                val auto by extras.backup.autoBackup.collectAsStateWithLifecycle()
+                val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+                    if (tree == null) return@rememberLauncherForActivityResult
+                    busy = true
+                    scope.launch {
+                        val ok = extras.backup.setAutoBackupFolder(tree)
+                        busy = false
+                        toast(if (ok) savedText else failedText)
+                    }
+                }
+                val folder = auto.folderName
+                SwitchRow(
+                    title = stringResource(R.string.backup_auto),
+                    summary = when {
+                        folder == null -> stringResource(R.string.backup_auto_off)
+                        auto.lastFailed -> stringResource(R.string.backup_auto_failed, folder)
+                        auto.lastAt != null -> stringResource(
+                            R.string.backup_auto_on_last,
+                            folder,
+                            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(auto.lastAt!!)),
+                        )
+                        else -> stringResource(R.string.backup_auto_on, folder)
+                    },
+                    checked = folder != null,
+                    onCheckedChange = { on ->
+                        if (busy) return@SwitchRow
+                        if (on) runCatching { pickFolder.launch(null) } else scope.launch { extras.backup.setAutoBackupFolder(null) }
+                    },
+                )
+                if (folder != null) {
+                    QuietButton(stringResource(R.string.backup_auto_change), { if (!busy) runCatching { pickFolder.launch(null) } })
+                }
             }
             item {
                 Text(
