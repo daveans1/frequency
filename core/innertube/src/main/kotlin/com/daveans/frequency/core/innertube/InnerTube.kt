@@ -43,6 +43,10 @@ class InnerTube(
     @Volatile
     var visitorData: String? = null
 
+    /** The YouTube Music sign-in, or null when signed out. Sent only to the music web client. */
+    @Volatile
+    var cookie: YouTubeCookie? = null
+
     internal val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     suspend fun post(
@@ -84,6 +88,13 @@ class InnerTube(
                 if (client.host.startsWith("https://music.")) {
                     header("Origin", client.host)
                     header("Referer", "${client.host}/")
+                    val signedIn = cookie?.takeIf { client.sendsCookie }
+                    signedIn?.authorization(client.host)?.let { auth ->
+                        header("Cookie", signedIn.raw)
+                        header("Authorization", auth)
+                        header("X-Goog-AuthUser", "0")
+                        header("X-Origin", client.host)
+                    }
                 }
                 visitorData?.let { header("X-Goog-Visitor-Id", it) }
             }

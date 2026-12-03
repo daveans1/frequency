@@ -4,7 +4,16 @@
 
     <!-- Account menu -->
     <string name="account_not_signed_in">Not signed in</string>
-    <string name="account_sign_in_later">Signing in to YouTube Music arrives in a later update. Everything else works without it.</string>
+    <string name="account_sign_in_why">Sign in to sync your library with YouTube Music and post comments. Everything else works without it.</string>
+    <string name="account_sign_in">Sign in</string>
+    <string name="account_sign_out">Sign out</string>
+    <string name="account_sign_out_title">Sign out of YouTube Music?</string>
+    <string name="account_sign_out_detail">Your library stays on this phone. It stops syncing until you sign in again.</string>
+    <string name="account_cancel">Cancel</string>
+    <string name="account_youtube_music">YouTube Music</string>
+    <string name="sign_in_title">Sign in to YouTube Music</string>
+    <string name="sign_in_note">This is YouTube Music\'s own sign-in page. Frequency keeps the sign-in encrypted on this phone only. Signing in from an unofficial app can, rarely, make Google ask you to confirm it\'s you.</string>
+    <string name="sign_in_failed">YouTube Music didn\'t accept that sign-in. Try again.</string>
     <string name="account_appearance">Appearance</string>
     <string name="account_settings">Settings</string>
 

@@ -26,6 +26,8 @@ data class YouTubeClient(
     val givesDirectUrls: Boolean = true,
     /** Can play age-restricted songs without a sign-in. */
     val playsAgeRestricted: Boolean = false,
+    /** Sends the YouTube Music sign-in, when there is one. Only YouTube Music's web app does. */
+    val sendsCookie: Boolean = false,
 ) {
     companion object {
         private const val WEB_UA =
@@ -40,6 +42,7 @@ data class YouTubeClient(
             userAgent = WEB_UA,
             host = "https://music.youtube.com",
             givesDirectUrls = false,
+            sendsCookie = true,
         )
 
         /** YouTube's own web app. Used only to read comments, which YouTube Music's web app doesn't serve. */

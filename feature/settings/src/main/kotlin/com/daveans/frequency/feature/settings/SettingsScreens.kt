@@ -79,6 +79,9 @@ fun NavGraphBuilder.settingsGraph(
 ) {
     val back: () -> Unit = { navController.popBackStack() }
     listeningGraph(settingsRepository, extras, back)
+    composable<SignInRoute> {
+        SignInScreen(actions = extras.account, onDone = back, onBack = back)
+    }
     composable<SettingsRoute> {
         SettingsPage(title = stringResource(R.string.settings_title), onBack = back) {
             item {

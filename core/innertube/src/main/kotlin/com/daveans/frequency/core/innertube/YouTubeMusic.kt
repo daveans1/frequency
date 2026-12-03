@@ -148,4 +148,10 @@ class YouTubeMusic(val innerTube: InnerTube) {
         }
         return Parsers.player(root, videoId)
     }
+
+    /** Who is signed in, or null when YouTube Music answers as signed out. */
+    suspend fun accountInfo(): AccountInfo? {
+        val root = innerTube.post(YouTubeClient.WEB_REMIX, "account/account_menu") {}
+        return Parsers.accountInfo(root)
+    }
 }

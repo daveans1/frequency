@@ -11,43 +11,47 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.daveans.frequency.core.database.DownloadRepository
 import com.daveans.frequency.core.database.FrequencyDatabase
 import com.daveans.frequency.core.database.LibraryRepository
+import com.daveans.frequency.core.database.LyricsCache
 import com.daveans.frequency.core.database.SearchHistoryRepository
+import com.daveans.frequency.core.datastore.AccountStore
 import com.daveans.frequency.core.datastore.RemoteConfigRepository
 import com.daveans.frequency.core.datastore.SettingsRepository
-import com.daveans.frequency.core.database.DownloadRepository
-import com.daveans.frequency.core.database.LyricsCache
+import com.daveans.frequency.core.datastore.StoredAccount
 import com.daveans.frequency.core.innertube.AudioQuality
-import com.daveans.frequency.core.innertube.ContentLocale
-import com.daveans.frequency.core.innertube.LrcLib
-import com.daveans.frequency.core.innertube.PipedSource
-import com.daveans.frequency.core.model.DownloadState
-import com.daveans.frequency.core.model.StreamQuality
-import com.daveans.frequency.core.player.Downloads
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import com.daveans.frequency.core.innertube.CommentSource
-import com.daveans.frequency.core.innertube.YouTubeCommentSource
-import com.daveans.frequency.core.model.Song
-import kotlinx.coroutines.flow.map
+import com.daveans.frequency.core.innertube.ContentLocale
 import com.daveans.frequency.core.innertube.InnerTube
+import com.daveans.frequency.core.innertube.LrcLib
 import com.daveans.frequency.core.innertube.NewPipeFallback
+import com.daveans.frequency.core.innertube.PipedSource
 import com.daveans.frequency.core.innertube.StreamResolver
+import com.daveans.frequency.core.innertube.YouTubeCommentSource
+import com.daveans.frequency.core.innertube.YouTubeCookie
 import com.daveans.frequency.core.innertube.YouTubeMusic
+import com.daveans.frequency.core.model.DownloadState
+import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.core.model.StreamQuality
 import com.daveans.frequency.core.model.UserSettings
+import com.daveans.frequency.core.player.Downloads
 import com.daveans.frequency.core.player.PlaybackDependencies
 import com.daveans.frequency.core.player.PlayerConnection
+import com.daveans.frequency.feature.settings.AccountActions
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
 
 class FrequencyApplication : Application(), PlaybackDependencies.Provider, SingletonImageLoader.Factory {
     lateinit var container: AppContainer
@@ -60,6 +64,7 @@ class FrequencyApplication : Application(), PlaybackDependencies.Provider, Singl
         container = AppContainer(this)
         container.appScope.launch { container.remoteConfig.refreshIfStale() }
         container.startWatchers()
+        container.refreshAccount()
     }
 
     /** Covers decoded at display size, memory cache capped at about 15% of app memory. */
@@ -117,7 +122,49 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
 
     val remoteConfig: RemoteConfigRepository by lazy { RemoteConfigRepository(application, okHttpClient) }
 
-    override val youTubeMusic: YouTubeMusic by lazy { YouTubeMusic(InnerTube(okHttpClient)) }
+    /** The YouTube Music sign-in, encrypted on the phone. */
+    val accountStore: AccountStore by lazy { AccountStore(application) }
+
+    override val youTubeMusic: YouTubeMusic by lazy {
+        val innerTube = InnerTube(okHttpClient)
+        // Signed in from the first request; later sign-ins and sign-outs follow the store.
+        innerTube.cookie = accountStore.account.value?.cookie?.let(::YouTubeCookie)
+        appScope.launch { accountStore.account.collect { innerTube.cookie = it?.cookie?.let(::YouTubeCookie) } }
+        YouTubeMusic(innerTube)
+    }
+
+    /** Sign in and out of YouTube Music, for the sign-in page and the account menu. */
+    val accountActions: AccountActions = object : AccountActions {
+        override suspend fun signIn(cookie: String): Boolean {
+            val signedIn = YouTubeCookie(cookie).takeIf { it.isSignedIn } ?: return false
+            val tube = youTubeMusic.innerTube
+            val before = tube.cookie
+            tube.cookie = signedIn
+            val info = runCatching { youTubeMusic.accountInfo() }
+            // A definite "not signed in" from YouTube Music means the cookie is no good. A network
+            // failure keeps it, and the name and photo are filled in on the next start.
+            if (info.isSuccess && info.getOrNull() == null) {
+                tube.cookie = before
+                return false
+            }
+            val account = info.getOrNull()
+            accountStore.save(StoredAccount(cookie, account?.name, account?.handle, account?.photoUrl))
+            return true
+        }
+
+        override suspend fun signOut() = accountStore.clear()
+    }
+
+    /** Refreshes the signed-in name and photo, which can change on YouTube. */
+    fun refreshAccount() {
+        val stored = accountStore.account.value ?: return
+        appScope.launch {
+            val info = runCatching { youTubeMusic.accountInfo() }.getOrNull() ?: return@launch
+            if (info.name != stored.name || info.handle != stored.handle || info.photoUrl != stored.photoUrl) {
+                accountStore.save(stored.copy(name = info.name, handle = info.handle, photoUrl = info.photoUrl))
+            }
+        }
+    }
 
     override val streamResolver: StreamResolver by lazy {
         StreamResolver(

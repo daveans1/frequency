@@ -64,6 +64,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.daveans.frequency.core.design.component.Dock
 import com.daveans.frequency.core.design.component.DockTab
+import com.daveans.frequency.core.design.component.LocalAccountPhoto
 import com.daveans.frequency.core.design.music.DownloadsView
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
@@ -96,10 +97,12 @@ import com.daveans.frequency.feature.player.rememberPlayerSheetState
 import com.daveans.frequency.feature.search.SearchRoute
 import com.daveans.frequency.feature.search.searchScreen
 import com.daveans.frequency.feature.settings.AccountMenuSheet
+import com.daveans.frequency.feature.settings.AccountSummary
 import com.daveans.frequency.feature.settings.AppInfo
 import com.daveans.frequency.feature.settings.PlaybackRoute
 import com.daveans.frequency.feature.settings.SettingsExtras
 import com.daveans.frequency.feature.settings.SettingsRoute
+import com.daveans.frequency.feature.settings.SignInRoute
 import com.daveans.frequency.feature.settings.settingsGraph
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -194,6 +197,7 @@ fun FrequencyApp(
             downloadBytes = container.downloadRepository.bytesUsed(),
             openDownloads = { actions.openDownloads() },
             backup = BackupManager(context.applicationContext as android.app.Application, container),
+            account = container.accountActions,
         )
     }
     val browseDeps = remember {
@@ -212,7 +216,13 @@ fun FrequencyApp(
     val openAccount = { showAccountMenu = true }
     val findMusic = { navController.navigateToTab(TopLevel.Search) }
 
-    CompositionLocalProvider(LocalMusicActions provides actions, LocalDownloads provides downloadsView) {
+    val storedAccount by container.accountStore.account.collectAsStateWithLifecycle()
+    val account = storedAccount?.let { AccountSummary(it.name, it.handle, it.photoUrl) }
+    CompositionLocalProvider(
+        LocalMusicActions provides actions,
+        LocalDownloads provides downloadsView,
+        LocalAccountPhoto provides account?.photoUrl,
+    ) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -383,6 +393,15 @@ fun FrequencyApp(
 
         if (showAccountMenu) {
             AccountMenuSheet(
+                account = account,
+                onSignIn = {
+                    showAccountMenu = false
+                    navController.navigate(SignInRoute)
+                },
+                onSignOut = {
+                    showAccountMenu = false
+                    scope.launch { container.accountActions.signOut() }
+                },
                 themeMode = settings.themeMode,
                 onThemeModeChange = { mode -> scope.launch { container.settingsRepository.setThemeMode(mode) } },
                 onOpenSettings = {

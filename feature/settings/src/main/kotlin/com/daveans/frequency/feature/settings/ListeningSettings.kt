@@ -55,6 +55,7 @@ class SettingsExtras(
     val downloadBytes: Flow<Long>,
     val openDownloads: () -> Unit,
     val backup: BackupActions,
+    val account: AccountActions,
 )
 
 /** Backup files, implemented by the app (it owns the database and settings files). */
