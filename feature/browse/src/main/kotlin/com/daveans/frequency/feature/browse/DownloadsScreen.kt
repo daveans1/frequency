@@ -1,10 +1,12 @@
 package com.daveans.frequency.feature.browse
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -15,8 +17,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daveans.frequency.core.design.component.EmptyState
@@ -46,8 +51,27 @@ internal fun DownloadAllButton(songs: List<Song>) {
     val pending = songs.any { downloads.isPending(it.id) }
     val already = stringResource(R.string.downloads_already)
     when {
-        pending -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = FrequencyTheme.colors.text, strokeWidth = 2.dp)
+        // A ring that fills as the songs finish (an indeterminate spinner looked like a stray dot
+        // in a still frame). Tapping it opens Downloads to see each song's progress.
+        pending -> {
+            val done = songs.count { downloads.isDownloaded(it.id) }
+            val label = stringResource(R.string.downloads_all_progress, done, songs.size)
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(onClickLabel = label) { actions.openDownloads() }
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    progress = { (done.toFloat() / songs.size).coerceAtLeast(0.04f) },
+                    modifier = Modifier.size(24.dp),
+                    color = FrequencyTheme.colors.text,
+                    trackColor = FrequencyTheme.colors.textSecondary.copy(alpha = 0.35f),
+                    strokeWidth = 3.dp,
+                )
+            }
         }
         all -> FrequencyIconButton(Icons.Rounded.DownloadDone, stringResource(R.string.downloads_done_all), { actions.showMessage(already) })
         else -> FrequencyIconButton(Icons.Rounded.Download, stringResource(R.string.downloads_download_all), {

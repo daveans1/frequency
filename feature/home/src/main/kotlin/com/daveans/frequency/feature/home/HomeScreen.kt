@@ -51,6 +51,7 @@ import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.Placeholder
+import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.LocalMusicActions
@@ -69,6 +70,8 @@ import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
+import java.time.LocalTime
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -77,8 +80,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import java.time.LocalTime
-import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 data object HomeRoute
@@ -107,6 +108,8 @@ data class HomeUiState(
     val chips: List<HomeChip> = emptyList(),
     /** The selected chip's params, or null for All. */
     val selected: String? = null,
+    /** A pull to refresh is loading; the feed stays on screen. */
+    val refreshing: Boolean = false,
 )
 
 class HomeViewModel(
@@ -127,6 +130,26 @@ class HomeViewModel(
     }
 
     fun retry() = load(_state.value.selected, force = true)
+
+    /** Pull to refresh: loads Home again and swaps it in place, keeping it if the load fails. */
+    fun refresh() {
+        val current = _state.value
+        if (current.refreshing) return
+        if (current.feed !is HomeFeed.Loaded) return retry()
+        val params = current.selected
+        _state.update { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            val page = runCatching { youTube.home(params) }.getOrNull()
+            page?.let { cache[params.orEmpty()] = System.currentTimeMillis() to it }
+            _state.update {
+                if (page != null && it.selected == params) {
+                    it.copy(feed = HomeFeed.Loaded(page), chips = page.chips.ifEmpty { it.chips }, refreshing = false)
+                } else {
+                    it.copy(refreshing = false)
+                }
+            }
+        }
+    }
 
     private fun load(params: String?, force: Boolean = false) {
         val cached = cache[params.orEmpty()]?.takeIf { !force && System.currentTimeMillis() - it.first < CACHE_MS }
@@ -173,10 +196,15 @@ fun HomeScreen(
     val pad = FrequencyDimens.ScreenPadding
     val source = QueueSource(stringResource(R.string.home_source), QueueSource.Kind.Home)
 
-    LazyColumn(
+    RefreshBox(
+        refreshing = state.refreshing,
+        onRefresh = viewModel::refresh,
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
+    ) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = LocalDockClearance.current + 24.dp),
     ) {
         item(key = "brand") {
@@ -316,6 +344,7 @@ fun HomeScreen(
                 }
             }
         }
+    }
     }
 }
 

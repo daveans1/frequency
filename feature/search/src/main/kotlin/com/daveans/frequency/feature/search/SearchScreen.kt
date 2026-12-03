@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,16 +16,24 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -35,8 +45,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -44,34 +58,16 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.daveans.frequency.core.database.SearchHistoryRepository
 import com.daveans.frequency.core.design.component.AccountAvatarButton
-import com.daveans.frequency.core.design.component.EmptyState
-import com.daveans.frequency.core.design.component.FrequencyIconButton
-import com.daveans.frequency.core.design.component.QuietButton
-import com.daveans.frequency.core.design.component.SectionHeader
-import com.daveans.frequency.core.design.component.TabHeader
-import com.daveans.frequency.core.design.theme.FrequencyDimens
-import com.daveans.frequency.core.design.theme.LocalDockClearance
-import com.daveans.frequency.core.design.theme.FrequencyShapes
-import com.daveans.frequency.core.design.theme.FrequencyTheme
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.automirrored.rounded.CallMade
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FrequencyChip
+import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.QuietButton
+import com.daveans.frequency.core.design.component.RefreshBox
+import com.daveans.frequency.core.design.component.SectionHeader
+import com.daveans.frequency.core.design.component.TabHeader
 import com.daveans.frequency.core.design.component.resizeThumbnail
-import com.daveans.frequency.core.innertube.YouTubeMusic
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.IconButton
 import com.daveans.frequency.core.design.music.BrowseItemRow
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.MusicActions
@@ -79,6 +75,11 @@ import com.daveans.frequency.core.design.music.SongListRow
 import com.daveans.frequency.core.design.music.SongRowsPlaceholder
 import com.daveans.frequency.core.design.music.itemSubtitle
 import com.daveans.frequency.core.design.music.open
+import com.daveans.frequency.core.design.theme.FrequencyDimens
+import com.daveans.frequency.core.design.theme.FrequencyShapes
+import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.design.theme.LocalDockClearance
+import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.QueueSource
@@ -103,6 +104,7 @@ fun NavGraphBuilder.searchScreen(
             onSubmit = viewModel::onSubmit,
             onFilter = viewModel::onFilter,
             onRetry = viewModel::retry,
+            onRefresh = viewModel::refresh,
             onRetryMoods = viewModel::loadMoods,
             onRemoveRecent = viewModel::onRemoveRecent,
             onClearRecent = viewModel::onClearRecent,
@@ -119,6 +121,7 @@ fun SearchScreen(
     onFilter: (ResultFilter) -> Unit,
     onRetry: () -> Unit,
     onRetryMoods: () -> Unit,
+    onRefresh: () -> Unit = {},
     onRemoveRecent: (String) -> Unit,
     onClearRecent: () -> Unit,
     onOpenAccount: () -> Unit,
@@ -133,10 +136,16 @@ fun SearchScreen(
         R.string.genre_rock, R.string.genre_gospel, R.string.genre_chill, R.string.genre_party,
     ).map { stringResource(it) }
 
-    LazyColumn(
+    // Pull to refresh runs the search again; it does nothing while browsing or typing.
+    RefreshBox(
+        refreshing = state.refreshing,
+        onRefresh = { if (state.submittedQuery != null) onRefresh() },
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
+    ) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = pad, end = pad, bottom = LocalDockClearance.current + 24.dp),
     ) {
         item {
@@ -229,6 +238,7 @@ fun SearchScreen(
                 }
             }
         }
+    }
     }
 }
 

@@ -173,6 +173,7 @@ internal object BrowseParsers {
         val list = sectionList(root)
         val sections = list.at("contents").objects
         var topSongs = emptyList<Song>()
+        var topSongsMore: Shelf? = null
         val shelves = mutableListOf<Shelf>()
         for (section in sections) {
             val songShelf = section["musicShelfRenderer"]
@@ -181,6 +182,7 @@ internal object BrowseParsers {
                     val r = row["musicResponsiveListItemRenderer"].obj ?: return@mapNotNull null
                     (runCatching { Parsers.responsiveItem(r) }.getOrNull() as? SongItem)?.song
                 }
+                topSongsMore = runCatching { shelf(section) }.getOrNull()
                 continue
             }
             runCatching { shelf(section) }.getOrNull()?.let(shelves::add)
@@ -189,6 +191,8 @@ internal object BrowseParsers {
             artist = artist,
             description = header.at("description").text(),
             topSongs = topSongs,
+            topSongsMoreId = topSongsMore?.moreBrowseId,
+            topSongsMoreParams = topSongsMore?.moreParams,
             shelves = shelves,
             radioPlaylistId = radio,
             shufflePlaylistId = shuffle,

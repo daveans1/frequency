@@ -124,6 +124,12 @@ fun FrequencyApp(
     // The tab a page was opened from, so the dock keeps it selected on album and artist pages.
     var lastTab by rememberSaveable { mutableStateOf(TopLevel.Home) }
     if (currentTab != null && currentTab != lastTab) lastTab = currentTab
+    // Switching tabs can restore a tab straight onto one of its pages (an album opened from
+    // Library, say), so the tab is remembered when it is chosen, not only when its root shows.
+    fun selectTab(tab: TopLevel) {
+        lastTab = tab
+        navController.navigateToTab(tab)
+    }
     var showAccountMenu by rememberSaveable { mutableStateOf(false) }
     var showUpNext by rememberSaveable { mutableStateOf(false) }
     var showComments by rememberSaveable { mutableStateOf(false) }
@@ -166,7 +172,7 @@ fun FrequencyApp(
                 playerSheet.collapse()
             },
             openTab = { tab ->
-                navController.navigateToTab(
+                selectTab(
                     when (tab) {
                         AppMusicActions.Tab.Search -> TopLevel.Search
                         AppMusicActions.Tab.Library -> TopLevel.Library
@@ -296,7 +302,7 @@ fun FrequencyApp(
                         DockTab(stringResource(R.string.tab_library), Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic),
                     ),
                     selectedIndex = (currentTab ?: lastTab).ordinal,
-                    onSelect = { index -> navController.navigateToTab(TopLevel.entries[index]) },
+                    onSelect = { index -> selectTab(TopLevel.entries[index]) },
                     // The mini player only appears once something has played.
                     miniPlayer = if (playback.current != null) {
                         { MiniPlayer(viewModel = playerViewModel, sheet = playerSheet) }

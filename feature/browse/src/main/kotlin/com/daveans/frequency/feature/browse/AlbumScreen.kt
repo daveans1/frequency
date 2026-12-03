@@ -30,26 +30,22 @@ import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.innertube.AlbumPage
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 internal class AlbumViewModel(private val id: String, private val deps: BrowseDependencies) : ViewModel() {
-    private val _page = MutableStateFlow<Load<AlbumPage>>(Load.Loading)
-    val page: StateFlow<Load<AlbumPage>> = _page.asStateFlow()
+    private val loader = PageLoader(viewModelScope) { deps.youTube.album(id) }
+    val page: StateFlow<Load<AlbumPage>> = loader.page
+    val refreshing: StateFlow<Boolean> = loader.refreshing
     val saved: StateFlow<Boolean> = deps.library.isAlbumSaved(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     init { load() }
 
-    fun load() {
-        _page.value = Load.Loading
-        viewModelScope.launch {
-            _page.value = runCatching { deps.youTube.album(id) }.fold({ Load.Ready(it) }, { Load.Failed })
-        }
-    }
+    fun load() = loader.load()
+
+    fun refresh() = loader.refresh()
 
     fun toggleSaved() {
         val album = (page.value as? Load.Ready)?.value?.album ?: return
@@ -62,9 +58,10 @@ internal fun AlbumScreen(id: String, deps: BrowseDependencies, onBack: () -> Uni
     val viewModel = viewModel(key = "album-$id") { AlbumViewModel(id, deps) }
     val load by viewModel.page.collectAsStateWithLifecycle()
     val saved by viewModel.saved.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val actions = LocalMusicActions.current
 
-    PageFrame(onBack = onBack) {
+    PageFrame(onBack = onBack, refreshing = refreshing, onRefresh = viewModel::refresh) {
         when (val state = load) {
             Load.Loading -> item { CollectionPlaceholder() }
             Load.Failed -> item {

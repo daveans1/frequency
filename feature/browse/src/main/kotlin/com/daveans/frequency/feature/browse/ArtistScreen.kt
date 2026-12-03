@@ -1,14 +1,9 @@
 package com.daveans.frequency.feature.browse
 
-import androidx.compose.ui.semantics.Role
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -19,8 +14,13 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -34,6 +34,7 @@ import com.daveans.frequency.core.design.music.CollectionHeader
 import com.daveans.frequency.core.design.music.CollectionPlaceholder
 import com.daveans.frequency.core.design.music.CoverStyle
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.SeeAllButton
 import com.daveans.frequency.core.design.music.ShareLinks
 import com.daveans.frequency.core.design.music.ShelfRow
 import com.daveans.frequency.core.design.music.SongListRow
@@ -42,26 +43,24 @@ import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.ArtistPage
 import com.daveans.frequency.core.model.QueueSource
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.daveans.frequency.core.model.Shelf
+import com.daveans.frequency.core.model.SongItem
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 internal class ArtistViewModel(private val id: String, private val deps: BrowseDependencies) : ViewModel() {
-    private val _page = MutableStateFlow<Load<ArtistPage>>(Load.Loading)
-    val page: StateFlow<Load<ArtistPage>> = _page.asStateFlow()
+    private val loader = PageLoader(viewModelScope) { deps.youTube.artist(id) }
+    val page: StateFlow<Load<ArtistPage>> = loader.page
+    val refreshing: StateFlow<Boolean> = loader.refreshing
     val saved: StateFlow<Boolean> = deps.library.isArtistSaved(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     init { load() }
 
-    fun load() {
-        _page.value = Load.Loading
-        viewModelScope.launch {
-            _page.value = runCatching { deps.youTube.artist(id) }.fold({ Load.Ready(it) }, { Load.Failed })
-        }
-    }
+    fun load() = loader.load()
+
+    fun refresh() = loader.refresh()
 
     fun toggleSaved() {
         val artist = (page.value as? Load.Ready)?.value?.artist ?: return
@@ -74,9 +73,10 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
     val viewModel = viewModel(key = "artist-$id") { ArtistViewModel(id, deps) }
     val load by viewModel.page.collectAsStateWithLifecycle()
     val saved by viewModel.saved.collectAsStateWithLifecycle()
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val actions = LocalMusicActions.current
 
-    PageFrame(onBack = onBack) {
+    PageFrame(onBack = onBack, refreshing = refreshing, onRefresh = viewModel::refresh) {
         when (val state = load) {
             Load.Loading -> item { CollectionPlaceholder() }
             Load.Failed -> item {
@@ -115,7 +115,27 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
                     }
                 }
                 if (page.topSongs.isNotEmpty()) {
-                    item(key = "top-songs") { SectionHeader(stringResource(R.string.browse_top_songs)) }
+                    item(key = "top-songs") {
+                        val title = stringResource(R.string.browse_top_songs)
+                        SectionHeader(
+                            title,
+                            action = page.topSongsMoreId?.let { moreId ->
+                                {
+                                    // All their songs, usually a playlist YouTube Music keeps for the artist.
+                                    SeeAllButton(title) {
+                                        actions.openShelf(
+                                            Shelf(
+                                                title = "$title · ${page.artist.name}",
+                                                items = page.topSongs.map(::SongItem),
+                                                moreBrowseId = moreId,
+                                                moreParams = page.topSongsMoreParams,
+                                            ),
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
                     itemsIndexed(page.topSongs, key = { i, s -> "song-$i-${s.id}" }) { index, song ->
                         SongListRow(
                             song = song,
