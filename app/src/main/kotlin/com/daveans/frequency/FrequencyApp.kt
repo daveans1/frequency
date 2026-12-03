@@ -1,5 +1,10 @@
 package com.daveans.frequency
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,9 +14,13 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -26,8 +35,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,12 +44,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination
@@ -53,29 +64,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.daveans.frequency.core.design.component.Dock
 import com.daveans.frequency.core.design.component.DockTab
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import com.daveans.frequency.core.design.music.DownloadsView
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
-import com.daveans.frequency.core.model.DownloadState
-import com.daveans.frequency.feature.player.LyricsViewModel
-import com.daveans.frequency.feature.player.SleepTimerSheet
-import com.daveans.frequency.feature.player.EqualizerSheet
-import com.daveans.frequency.feature.player.SongDetailsSheet
-import com.daveans.frequency.feature.player.hasPhoneEqualizer
-import com.daveans.frequency.feature.player.openPhoneEqualizer
-import com.daveans.frequency.feature.settings.SettingsExtras
-import kotlinx.coroutines.flow.MutableStateFlow
 import com.daveans.frequency.core.design.music.ShareLinks
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.LocalDockClearance
+import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.UserSettings
 import com.daveans.frequency.feature.browse.BrowseDependencies
 import com.daveans.frequency.feature.browse.browseGraph
@@ -85,18 +82,26 @@ import com.daveans.frequency.feature.library.LibraryRoute
 import com.daveans.frequency.feature.library.libraryScreen
 import com.daveans.frequency.feature.player.CommentsSheet
 import com.daveans.frequency.feature.player.CommentsViewModel
+import com.daveans.frequency.feature.player.EqualizerSheet
+import com.daveans.frequency.feature.player.LyricsViewModel
 import com.daveans.frequency.feature.player.MiniPlayer
 import com.daveans.frequency.feature.player.PlayerOverlay
 import com.daveans.frequency.feature.player.PlayerViewModel
+import com.daveans.frequency.feature.player.SleepTimerSheet
+import com.daveans.frequency.feature.player.SongDetailsSheet
 import com.daveans.frequency.feature.player.UpNextSheet
+import com.daveans.frequency.feature.player.hasPhoneEqualizer
+import com.daveans.frequency.feature.player.openPhoneEqualizer
 import com.daveans.frequency.feature.player.rememberPlayerSheetState
 import com.daveans.frequency.feature.search.SearchRoute
 import com.daveans.frequency.feature.search.searchScreen
 import com.daveans.frequency.feature.settings.AccountMenuSheet
 import com.daveans.frequency.feature.settings.AppInfo
 import com.daveans.frequency.feature.settings.PlaybackRoute
+import com.daveans.frequency.feature.settings.SettingsExtras
 import com.daveans.frequency.feature.settings.SettingsRoute
 import com.daveans.frequency.feature.settings.settingsGraph
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 private enum class TopLevel(val route: Any, val matches: (NavDestination) -> Boolean) {
@@ -272,10 +277,18 @@ fun FrequencyApp(
                 enter = fadeIn(FrequencyMotion.enter()) + slideInVertically(FrequencyMotion.enter()) { it / 2 },
                 exit = fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT)) +
                     slideOutVertically(FrequencyMotion.exit(FrequencyMotion.SHORT)) { it / 2 },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding(),
+                modifier = Modifier.align(Alignment.BottomCenter),
             ) {
+                // A fade behind the floating dock, so pages scrolling under it don't show through
+                // the gaps around and below it.
+                val fade = FrequencyTheme.colors.background
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(0f to fade.copy(alpha = 0f), 0.45f to fade.copy(alpha = 0.92f), 1f to fade))
+                        .navigationBarsPadding(),
+                ) {
+                    Spacer(Modifier.height(20.dp))
                 Dock(
                     tabs = listOf(
                         DockTab(stringResource(R.string.tab_home), Icons.Outlined.Home, Icons.Filled.Home),
@@ -291,6 +304,7 @@ fun FrequencyApp(
                         null
                     },
                 )
+                }
             }
 
             PlayerOverlay(
