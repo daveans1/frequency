@@ -46,7 +46,8 @@ tap "Equalizer"; shot 16-equalizer 3; back
 tap "More"; sleep 2; tap "Sleep timer"; shot 17-sleep 3; back
 tap "More"; sleep 2; tap "Song details"; shot 18-details 3; back
 tap "Close player"; sleep 3
-tap "Search"; sleep 2; tap "All"; sleep 5
+tap "Search"; sleep 3; shot 18b-search-back 2
+tap "All"; sleep 5; shot 18c-search-all 2; up; shot 18d-search-all-scrolled 2; down
 tap "Eminem"; shot 19-artist 8
 up; shot 20-artist-scrolled 2
 up; up; shot 21-artist-bottom 2
