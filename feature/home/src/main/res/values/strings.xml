@@ -13,6 +13,8 @@
     <string name="home_empty_detail">Play a few songs and Frequency builds your Daily Mix, Jump back in and New releases.</string>
     <string name="home_find_music">Find music</string>
     <string name="home_jump_back_in">Jump back in</string>
+    <string name="home_see_history">History</string>
+    <string name="home_see_history_label">Open listening history</string>
     <string name="home_new_releases">New releases</string>
     <string name="account_menu">Account menu</string>
     <string name="home_play_mix">Play %1$s</string>

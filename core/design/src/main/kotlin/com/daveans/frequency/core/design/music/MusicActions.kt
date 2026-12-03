@@ -64,6 +64,9 @@ interface MusicActions {
 
     fun openDownloads()
 
+    /** Listening history, in the Library tab. */
+    fun openHistory()
+
     /** A short message; with [onUndo], an Undo action for 5 seconds. */
     fun showMessage(message: String, onUndo: (() -> Unit)? = null)
 }

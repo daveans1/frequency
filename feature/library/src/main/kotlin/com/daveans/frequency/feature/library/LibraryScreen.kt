@@ -89,7 +89,7 @@ fun NavGraphBuilder.libraryScreen(
     }
 }
 
-private enum class LibraryFilter { Playlists, Albums, Artists }
+private enum class LibraryFilter { All, Playlists, Albums, Artists }
 
 /** One row of the library list, whatever its kind. */
 private sealed interface Entry {
@@ -115,7 +115,7 @@ fun LibraryScreen(
     val actions = LocalMusicActions.current
     val scope = rememberCoroutineScope()
     val pad = FrequencyDimens.ScreenPadding
-    var filter by rememberSaveable { mutableStateOf<LibraryFilter?>(null) }
+    var filter by rememberSaveable { mutableStateOf(LibraryFilter.All) }
     var creating by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<LocalPlaylist?>(null) }
     var deleting by remember { mutableStateOf<LocalPlaylist?>(null) }
@@ -124,12 +124,12 @@ fun LibraryScreen(
     val yourPlaylist = stringResource(R.string.library_your_playlist)
 
     val entries = buildList {
-        if (filter == null || filter == LibraryFilter.Playlists) {
+        if (filter == LibraryFilter.All || filter == LibraryFilter.Playlists) {
             localPlaylists.forEach { add(Entry.Local(it)) }
             savedPlaylists.forEach { add(Entry.SavedList(it)) }
         }
-        if (filter == null || filter == LibraryFilter.Albums) albums.forEach { add(Entry.SavedAlbum(it)) }
-        if (filter == null || filter == LibraryFilter.Artists) artists.forEach { add(Entry.SavedArtist(it)) }
+        if (filter == LibraryFilter.All || filter == LibraryFilter.Albums) albums.forEach { add(Entry.SavedAlbum(it)) }
+        if (filter == LibraryFilter.All || filter == LibraryFilter.Artists) artists.forEach { add(Entry.SavedArtist(it)) }
     }
     val libraryEmpty = likedCount == 0 && localPlaylists.isEmpty() && savedPlaylists.isEmpty() && albums.isEmpty() && artists.isEmpty()
 
@@ -161,13 +161,14 @@ fun LibraryScreen(
                     FrequencyChip(
                         label = stringResource(
                             when (option) {
+                                LibraryFilter.All -> R.string.library_filter_all
                                 LibraryFilter.Playlists -> R.string.library_filter_playlists
                                 LibraryFilter.Albums -> R.string.library_filter_albums
                                 LibraryFilter.Artists -> R.string.library_filter_artists
                             },
                         ),
                         selected = filter == option,
-                        onClick = { filter = if (filter == option) null else option },
+                        onClick = { filter = if (filter == option && option != LibraryFilter.All) LibraryFilter.All else option },
                     )
                 }
             }
