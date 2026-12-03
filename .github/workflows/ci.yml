@@ -106,7 +106,8 @@ jobs:
           if [ -z "$version" ]; then echo "::error::No versionName in app/build.gradle.kts"; exit 1; fi
           tag="v$version"
           echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
-          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+          # On main (a push, or Run workflow in the Actions tab) a version with no release yet is published.
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
             if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
               echo "$tag is already released; nothing to do."
               echo "RELEASE_SKIP=true" >> "$GITHUB_ENV"

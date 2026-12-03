@@ -34,10 +34,13 @@ android {
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
+                val password = signingValue("FREQUENCY_KEYSTORE_PASSWORD", "storePassword")
                 storeFile = rootProject.file(releaseStoreFile!!)
-                storePassword = signingValue("FREQUENCY_KEYSTORE_PASSWORD", "storePassword")
-                keyAlias = signingValue("FREQUENCY_KEY_ALIAS", "keyAlias")
-                keyPassword = signingValue("FREQUENCY_KEY_PASSWORD", "keyPassword")
+                storePassword = password
+                // The alias and key password are optional: a key made as docs/SIGNING.md shows is
+                // "frequency", and a PKCS12 keystore's key shares the keystore's password.
+                keyAlias = signingValue("FREQUENCY_KEY_ALIAS", "keyAlias") ?: "frequency"
+                keyPassword = signingValue("FREQUENCY_KEY_PASSWORD", "keyPassword") ?: password
             }
         }
     }

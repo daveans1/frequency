@@ -17,7 +17,8 @@ keytool -genkeypair -v \
   -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-Pick a strong password and store it with the key.
+Pick a strong password and store it with the key. With a PKCS12 keystore (keytool's default)
+the key shares the keystore's password.
 
 ## 2. Build signed releases locally (optional)
 
@@ -42,12 +43,15 @@ In GitHub: **Settings › Secrets and variables › Actions › New repository s
 |---|---|
 | `FREQUENCY_KEYSTORE_BASE64` | output of `base64 -w0 frequency-release.jks` (macOS: `base64 -i frequency-release.jks`) |
 | `FREQUENCY_KEYSTORE_PASSWORD` | the keystore password |
-| `FREQUENCY_KEY_ALIAS` | `frequency` |
-| `FREQUENCY_KEY_PASSWORD` | the key password |
+| `FREQUENCY_KEY_ALIAS` | optional; `frequency` when left out |
+| `FREQUENCY_KEY_PASSWORD` | optional; the keystore password when left out |
 
-The `Release build` job in `.github/workflows/ci.yml` runs on tags like `v0.1.0` and on
-manual runs. It decodes the key into the runner's temporary folder, builds the signed APK,
-uploads it as a build artifact and deletes the key.
+All of this works from a phone's browser: open the repository, then the **Settings** tab (switch
+the browser to its desktop site if the tab is hidden), and paste each value.
+
+The `Release build` job in `.github/workflows/ci.yml` decodes the key into the runner's temporary
+folder, builds the signed APK, uploads it as a build artifact and deletes the key. To publish
+straight after adding the secrets, open **Actions › CI › Run workflow** on `main`.
 
 ## 4. Publish a release (in-app updates)
 
