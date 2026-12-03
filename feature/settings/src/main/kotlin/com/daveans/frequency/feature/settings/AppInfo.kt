@@ -1,5 +1,7 @@
 package com.daveans.frequency.feature.settings
 
+import kotlinx.coroutines.flow.StateFlow
+
 /** Facts about the installed app, passed in from the app module. */
 data class AppInfo(
     val versionName: String,
@@ -24,3 +26,32 @@ internal val Credits = listOf(
     Credit("Material Symbols and Icons", "Apache License 2.0", "https://github.com/google/material-design-icons"),
     Credit("Kotlin, kotlinx.coroutines, kotlinx.serialization", "Apache License 2.0", "https://github.com/JetBrains/kotlin"),
 )
+
+/** A newer Frequency on GitHub Releases. */
+data class AppUpdate(val versionName: String, val notes: String?, val apkUrl: String, val pageUrl: String, val sizeBytes: Long?)
+
+/** Where the update check stands. */
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val update: AppUpdate) : UpdateState
+    data class Downloading(val update: AppUpdate, val progress: Float?) : UpdateState
+
+    /** Downloaded; Android's installer is (or can be) open to confirm. */
+    data class Ready(val update: AppUpdate) : UpdateState
+    data object Failed : UpdateState
+}
+
+/** App updates from GitHub Releases, implemented by the app. */
+interface UpdateActions {
+    val state: StateFlow<UpdateState>
+
+    /** Check automatically once a day. */
+    val autoCheck: StateFlow<Boolean>
+    fun setAutoCheck(enabled: Boolean)
+    fun check()
+
+    /** Downloads the update, then opens Android's installer, which always asks to confirm. */
+    fun download()
+}

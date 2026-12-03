@@ -31,8 +31,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -199,6 +201,7 @@ fun FrequencyApp(
             openDownloads = { actions.openDownloads() },
             backup = container.backupManager,
             account = container.accountActions,
+            updates = container.updateManager,
         )
     }
     val browseDeps = remember {
@@ -216,6 +219,22 @@ fun FrequencyApp(
     val pageShiftPx = with(LocalDensity.current) { FrequencyMotion.PageShift.roundToPx() } * (if (rtl) -1 else 1)
     val openAccount = { showAccountMenu = true }
     val findMusic = { navController.navigateToTab(TopLevel.Search) }
+
+    // The daily update check found a new version: a banner with Update.
+    val updateReady = stringResource(R.string.update_banner, "%s")
+    val updateAction = stringResource(R.string.update_banner_action)
+    LaunchedEffect(Unit) {
+        container.updateManager.announcements.collect { update ->
+            container.updateManager.announced()
+            val result = snackbar.showSnackbar(
+                message = updateReady.replace("%s", update.versionName),
+                actionLabel = updateAction,
+                withDismissAction = true,
+                duration = SnackbarDuration.Indefinite,
+            )
+            if (result == SnackbarResult.ActionPerformed) container.updateManager.download()
+        }
+    }
 
     val storedAccount by container.accountStore.account.collectAsStateWithLifecycle()
     val accountExpired by container.syncManager.expired.collectAsStateWithLifecycle()

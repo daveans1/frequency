@@ -89,6 +89,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      # To publish the GitHub Release the app's update check reads.
+      contents: write
     steps:
       - uses: actions/checkout@v5
 
@@ -126,3 +129,15 @@ jobs:
         with:
           name: frequency-release
           path: app/build/outputs/apk/release/*.apk
+
+      # A version tag (v0.2.0) with a signed APK becomes a GitHub Release, which the app's update
+      # check finds. Unsigned builds are never published: Android couldn't install them as updates.
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && env.FREQUENCY_KEYSTORE_FILE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          cp "$apk" "$RUNNER_TEMP/frequency-${GITHUB_REF_NAME}.apk"
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/frequency-${GITHUB_REF_NAME}.apk" \
+            --repo "$GITHUB_REPOSITORY" --title "Frequency ${GITHUB_REF_NAME#v}" --generate-notes

@@ -141,8 +141,11 @@ class PlayerConnection(private val context: Context) {
         _source.value = source
         withController { c ->
             val start = if (shuffle) songs.indices.random() else startIndex.coerceIn(0, songs.lastIndex)
-            c.shuffleModeEnabled = shuffle
+            // Shuffle is switched on after the songs are in, so the player shuffles from the first
+            // song it plays and reaches every one of them (see PlaybackService.shuffleFromCurrent).
+            c.shuffleModeEnabled = false
             c.setMediaItems(songs.map { it.toMediaItem() }, start, 0L)
+            c.shuffleModeEnabled = shuffle
             c.prepare()
             c.play()
         }
