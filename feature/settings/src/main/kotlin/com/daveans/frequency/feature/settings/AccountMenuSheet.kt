@@ -11,24 +11,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.NavigationRow
+import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.SegmentedChoice
+import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.ThemeMode
@@ -37,6 +47,9 @@ import com.daveans.frequency.core.model.ThemeMode
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountMenuSheet(
+    account: AccountSummary?,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     onOpenSettings: () -> Unit,
@@ -44,6 +57,27 @@ fun AccountMenuSheet(
     onOpenDownloads: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var confirmSignOut by remember { mutableStateOf(false) }
+    if (confirmSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text(stringResource(R.string.account_sign_out_title)) },
+            text = { Text(stringResource(R.string.account_sign_out_detail)) },
+            confirmButton = {
+                TextButton(onClick = { confirmSignOut = false; onSignOut() }) {
+                    Text(stringResource(R.string.account_sign_out), color = FrequencyTheme.colors.text)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmSignOut = false }) {
+                    Text(stringResource(R.string.account_cancel), color = FrequencyTheme.colors.textSecondary)
+                }
+            },
+            containerColor = FrequencyTheme.colors.surface,
+            titleContentColor = FrequencyTheme.colors.text,
+            textContentColor = FrequencyTheme.colors.textSecondary,
+        )
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -61,24 +95,37 @@ fun AccountMenuSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape).background(FrequencyTheme.colors.surface),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Person, contentDescription = null, tint = FrequencyTheme.colors.textSecondary)
+                if (account?.photoUrl != null) {
+                    Cover(resizeThumbnail(account.photoUrl, 144), size = 48.dp, shape = CircleShape)
+                } else {
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).background(FrequencyTheme.colors.surface),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Person, contentDescription = null, tint = FrequencyTheme.colors.textSecondary)
+                    }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        stringResource(R.string.account_not_signed_in),
+                        account?.let { it.name ?: stringResource(R.string.account_youtube_music) }
+                            ?: stringResource(R.string.account_not_signed_in),
                         style = FrequencyTheme.type.bodyStrong,
                         color = FrequencyTheme.colors.text,
                     )
                     Text(
-                        stringResource(R.string.account_sign_in_later),
+                        account?.let { it.handle ?: stringResource(R.string.account_youtube_music) }
+                            ?: stringResource(R.string.account_sign_in_why),
                         style = FrequencyTheme.type.caption,
                         color = FrequencyTheme.colors.textSecondary,
                     )
                 }
+            }
+            if (account == null) {
+                PrimaryButton(
+                    text = stringResource(R.string.account_sign_in),
+                    onClick = onSignIn,
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                )
             }
             HorizontalDivider(Modifier.padding(vertical = 16.dp), color = FrequencyTheme.colors.divider)
             NavigationRow(
@@ -109,6 +156,14 @@ fun AccountMenuSheet(
                 onClick = onOpenSettings,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            if (account != null) {
+                NavigationRow(
+                    title = stringResource(R.string.account_sign_out),
+                    icon = Icons.AutoMirrored.Rounded.Logout,
+                    onClick = { confirmSignOut = true },
+                    showChevron = false,
+                )
+            }
         }
     }
 }

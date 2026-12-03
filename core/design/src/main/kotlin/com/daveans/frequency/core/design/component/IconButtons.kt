@@ -15,11 +15,14 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.theme.FrequencyDimens
@@ -73,19 +76,28 @@ fun AccountAvatarButton(
     modifier: Modifier = Modifier,
 ) {
     IconButton(onClick = onClick, modifier = modifier.size(FrequencyDimens.MinTouchTarget)) {
+        val photo = LocalAccountPhoto.current
         Box(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(FrequencyTheme.colors.surface),
+                .background(FrequencyTheme.colors.surface)
+                .semantics { this.contentDescription = contentDescription },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Person,
-                contentDescription = contentDescription,
-                tint = FrequencyTheme.colors.textSecondary,
-                modifier = Modifier.size(22.dp),
-            )
+            if (photo != null) {
+                Cover(resizeThumbnail(photo, 102), size = 34.dp, shape = CircleShape)
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = FrequencyTheme.colors.textSecondary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
     }
 }
+
+/** The signed-in YouTube Music account's photo, shown on the account button on every tab. */
+val LocalAccountPhoto = staticCompositionLocalOf<String?> { null }

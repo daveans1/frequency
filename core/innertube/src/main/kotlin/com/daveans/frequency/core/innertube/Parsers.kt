@@ -35,6 +35,20 @@ internal object Parsers {
     private val COLUMN_SEPARATOR = JsonObject(mapOf("text" to JsonPrimitive(" • ")))
     private val TYPE_LABELS = setOf("Song", "Video", "Episode", "Podcast", "Album", "Single", "EP", "Playlist", "Artist")
 
+    // ---- account ----
+
+    fun accountInfo(root: JsonObject): AccountInfo? {
+        val header = root.at(
+            "actions", 0, "openPopupAction", "popup", "multiPageMenuRenderer", "header", "activeAccountHeaderRenderer",
+        ) ?: return null
+        val name = header.at("accountName").text()?.trim()?.ifEmpty { null } ?: return null
+        return AccountInfo(
+            name = name,
+            handle = header.at("channelHandle").text()?.trim()?.ifEmpty { null },
+            photoUrl = header.at("accountPhoto", "thumbnails").bestThumbnail(),
+        )
+    }
+
     // ---- search ----
 
     fun searchPage(root: JsonObject): SearchPage {
