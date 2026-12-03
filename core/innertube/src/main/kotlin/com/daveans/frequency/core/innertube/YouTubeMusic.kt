@@ -1,6 +1,7 @@
 package com.daveans.frequency.core.innertube
 
 import com.daveans.frequency.core.model.BrowseItem
+import com.daveans.frequency.core.model.Comment
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 import java.net.URLDecoder
@@ -139,6 +140,35 @@ class YouTubeMusic(val innerTube: InnerTube) {
     suspend fun comments(token: String, videoId: String): CommentsPage {
         val root = innerTube.post(YouTubeClient.WEB, "next") { put("continuation", token) }
         return CommentParsers.page(root, videoId)
+    }
+
+    // ---- comments (signed in) ----
+
+    /** Posts a comment; returns it as YouTube shows it, or null when YouTube held it for review. */
+    suspend fun postComment(createParams: String, text: String, videoId: String): Comment? {
+        val root = innerTube.post(YouTubeClient.WEB, "comment/create_comment") {
+            put("createCommentParams", createParams)
+            put("commentText", text)
+        }
+        return CommentParsers.created(root, videoId)
+    }
+
+    /** Replies to a comment; returns the reply, or null when YouTube held it for review. */
+    suspend fun replyToComment(replyParams: String, text: String, videoId: String): Comment? {
+        val root = innerTube.post(YouTubeClient.WEB, "comment/create_comment_reply") {
+            put("createReplyParams", replyParams)
+            put("commentText", text)
+        }
+        return CommentParsers.created(root, videoId)
+    }
+
+    /** Likes, unlikes or deletes a comment with one of its [com.daveans.frequency.core.model.CommentActions]. */
+    suspend fun commentAction(action: String) {
+        val root = innerTube.post(YouTubeClient.WEB, "comment/perform_comment_action") {
+            putJsonArray("actions") { add(action) }
+        }
+        val status = root.at("actionResults", 0, "status").str
+        if (status != null && status != "STATUS_SUCCEEDED") throw InnerTubeException("comment action: $status")
     }
 
     internal fun rememberSongVersion(videoId: String, songVersionId: String) {

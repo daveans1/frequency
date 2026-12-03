@@ -85,7 +85,7 @@ class InnerTube(
             .header("X-YouTube-Client-Name", client.clientId.toString())
             .header("X-YouTube-Client-Version", client.clientVersion)
             .apply {
-                if (client.host.startsWith("https://music.")) {
+                if (client.host.startsWith("https://music.") || client.sendsCookie) {
                     header("Origin", client.host)
                     header("Referer", "${client.host}/")
                     val signedIn = cookie?.takeIf { client.sendsCookie }

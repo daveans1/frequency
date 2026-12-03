@@ -81,6 +81,7 @@ import com.daveans.frequency.feature.home.HomeRoute
 import com.daveans.frequency.feature.home.homeScreen
 import com.daveans.frequency.feature.library.LibraryRoute
 import com.daveans.frequency.feature.library.libraryScreen
+import com.daveans.frequency.feature.player.CommentPosting
 import com.daveans.frequency.feature.player.CommentsSheet
 import com.daveans.frequency.feature.player.CommentsViewModel
 import com.daveans.frequency.feature.player.EqualizerSheet
@@ -219,6 +220,15 @@ fun FrequencyApp(
     val storedAccount by container.accountStore.account.collectAsStateWithLifecycle()
     val accountExpired by container.syncManager.expired.collectAsStateWithLifecycle()
     val account = storedAccount?.let { AccountSummary(it.name, it.handle, it.photoUrl, expired = accountExpired) }
+    // Signing in or out changes what comments offer (like, reply, delete), so they reload.
+    val signedInCookie = storedAccount?.cookie
+    var commentsAccount by remember { mutableStateOf(signedInCookie) }
+    LaunchedEffect(signedInCookie) {
+        if (signedInCookie != commentsAccount) {
+            commentsAccount = signedInCookie
+            commentsViewModel.reloadIfLoaded()
+        }
+    }
     CompositionLocalProvider(
         LocalMusicActions provides actions,
         LocalDownloads provides downloadsView,
@@ -363,7 +373,23 @@ fun FrequencyApp(
         }
 
         if (showComments) {
-            CommentsSheet(viewModel = commentsViewModel, playerViewModel = playerViewModel, onDismiss = { showComments = false })
+            val remote by container.remoteConfig.config.collectAsStateWithLifecycle()
+            val posting = when {
+                storedAccount == null || accountExpired -> CommentPosting.SignedOut
+                !remote.features.postComments -> CommentPosting.Paused
+                else -> CommentPosting.SignedIn(storedAccount?.let { it.handle ?: it.name })
+            }
+            CommentsSheet(
+                viewModel = commentsViewModel,
+                playerViewModel = playerViewModel,
+                posting = posting,
+                onSignIn = {
+                    showComments = false
+                    playerSheet.collapse()
+                    navController.navigate(SignInRoute)
+                },
+                onDismiss = { showComments = false },
+            )
         }
 
         if (showSleepTimer) {

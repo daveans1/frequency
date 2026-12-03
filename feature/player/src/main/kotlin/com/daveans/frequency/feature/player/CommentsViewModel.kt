@@ -11,9 +11,12 @@ import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.model.Comment
 import com.daveans.frequency.core.model.Song
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -35,6 +38,15 @@ sealed interface CommentsStatus {
     data object Failed : CommentsStatus
 }
 
+/** What happened to something the person posted or did, for a short message. */
+sealed interface CommentEvent {
+    data object Posted : CommentEvent
+    data object HeldForReview : CommentEvent
+    data class TooSoon(val seconds: Int) : CommentEvent
+    data object Deleted : CommentEvent
+    data object Failed : CommentEvent
+}
+
 data class RepliesState(val items: List<Comment>, val continuation: String?, val loading: Boolean)
 
 data class CommentsUiState(
@@ -50,6 +62,10 @@ data class CommentsUiState(
     val replies: Map<String, RepliesState> = emptyMap(),
     /** Moments from the playing song's own comments, for the seek-bar dots. */
     val songMoments: List<Long> = emptyList(),
+    /** Parameters for posting here; null when signed out or YouTube doesn't take new comments. */
+    val createParams: String? = null,
+    /** A comment or reply is on its way to YouTube. */
+    val posting: Boolean = false,
 ) {
     val videoId: String? get() = if (target == CommentsTarget.MusicVideo) musicVideoId else songId
 }
@@ -129,6 +145,11 @@ class CommentsViewModel(
         if (wanted != loadedSort || current.status != CommentsStatus.Ready) load(reset = true, sort = wanted)
     }
 
+    /** Loads the shown comments again, for a sign-in or sign-out. */
+    fun reloadIfLoaded() {
+        if (_state.value.videoId != null && _state.value.status != CommentsStatus.Idle) retry()
+    }
+
     fun retry() = load(reset = true, sort = if (_state.value.order == CommentsOrder.Newest) CommentSort.Newest else CommentSort.Top)
 
     private fun load(reset: Boolean, sort: CommentSort = CommentSort.Top) {
@@ -138,7 +159,17 @@ class CommentsViewModel(
         val target = s.target
         job?.cancel()
         loadedSort = sort
-        if (reset) _state.update { it.copy(status = CommentsStatus.Loading, comments = emptyList(), continuation = null, replies = emptyMap()) }
+        if (reset) {
+            _state.update {
+                it.copy(
+                    status = CommentsStatus.Loading,
+                    comments = emptyList(),
+                    continuation = null,
+                    replies = emptyMap(),
+                    createParams = if (it.videoId == videoId) it.createParams else null,
+                )
+            }
+        }
         job = viewModelScope.launch {
             val result = runCatching {
                 val sortToken = if (sort == CommentSort.Newest) sortTokens[CommentSort.Newest] else null
@@ -163,6 +194,7 @@ class CommentsViewModel(
                                 comments = page.comments,
                                 continuation = page.continuation,
                                 countText = page.countText ?: current.countText,
+                                createParams = page.createParams ?: current.createParams,
                                 songMoments = if (target == CommentsTarget.Song) songMomentComments.mapNotNull { it.momentMs } else current.songMoments,
                             )
                         }
@@ -236,5 +268,115 @@ class CommentsViewModel(
     fun unhide(comment: Comment) {
         val channel = comment.authorChannelId ?: return
         viewModelScope.launch { library.unhideCommentAuthor(channel) }
+    }
+
+    // ---- signed in: posting, replying, liking, deleting ----
+
+    private val _events = MutableSharedFlow<CommentEvent>(extraBufferCapacity = 4)
+    val events: SharedFlow<CommentEvent> = _events.asSharedFlow()
+
+    /** When the last comment or reply went out; one every 30 seconds keeps clear of spam filters. */
+    private var lastPostAt = 0L
+
+    /**
+     * Posts [text] as a new comment, or as a reply to [replyTo] shown under [thread]. [atMs] puts
+     * the moment at the start ("2:21 …"), which YouTube turns into a link. Returns false when
+     * nothing was sent.
+     */
+    fun post(text: String, replyTo: Comment?, thread: Comment?, atMs: Long?): Boolean {
+        val s = _state.value
+        val videoId = s.videoId ?: return false
+        val body = text.trim().ifEmpty { return false }
+        if (s.posting) return false
+        val wait = POST_INTERVAL_MS - (System.currentTimeMillis() - lastPostAt)
+        if (wait > 0) {
+            _events.tryEmit(CommentEvent.TooSoon(((wait + 999) / 1000).toInt()))
+            return false
+        }
+        val params = (if (replyTo != null) replyTo.actions?.reply else s.createParams) ?: return false
+        val full = if (atMs != null && replyTo == null) "${formatTime(atMs)} $body" else body
+        _state.update { it.copy(posting = true) }
+        viewModelScope.launch {
+            val result = runCatching {
+                if (replyTo != null) source.reply(params, full, videoId) else source.post(params, full, videoId)
+            }
+            if (result.isSuccess) lastPostAt = System.currentTimeMillis()
+            val posted = result.getOrNull()
+            _state.update { current ->
+                val done = current.copy(posting = false)
+                if (posted == null || current.videoId != videoId) return@update done
+                val mine = posted.copy(isOwn = true)
+                if (replyTo == null) {
+                    done.copy(comments = listOf(mine) + done.comments)
+                } else {
+                    val threadId = (thread ?: replyTo).id
+                    // Replies not opened yet: show the new one, with "more replies" loading the rest.
+                    val before = done.replies[threadId] ?: RepliesState(emptyList(), (thread ?: replyTo).repliesToken, loading = false)
+                    done.copy(
+                        replies = done.replies + (threadId to before.copy(items = before.items + mine)),
+                        comments = done.comments.map { if (it.id == threadId) it.copy(replyCount = it.replyCount + 1) else it },
+                    )
+                }
+            }
+            _events.tryEmit(
+                when {
+                    result.isFailure -> CommentEvent.Failed
+                    posted == null -> CommentEvent.HeldForReview
+                    else -> CommentEvent.Posted
+                },
+            )
+        }
+        return true
+    }
+
+    /** Likes or unlikes [comment], showing the change at once and undoing it if YouTube refuses. */
+    fun toggleLike(comment: Comment) {
+        val liked = !comment.isLiked
+        val action = (if (liked) comment.actions?.like else comment.actions?.unlike) ?: return
+        val flipped = comment.copy(isLiked = liked, likeCountText = adjustCount(comment.likeCountText, if (liked) 1 else -1))
+        replaceComment(flipped)
+        viewModelScope.launch {
+            if (runCatching { source.act(action) }.isFailure) {
+                replaceComment(comment)
+                _events.tryEmit(CommentEvent.Failed)
+            }
+        }
+    }
+
+    /** Deletes the person's own [comment] from YouTube. */
+    fun delete(comment: Comment) {
+        val action = comment.actions?.delete ?: return
+        viewModelScope.launch {
+            if (runCatching { source.act(action) }.isFailure) {
+                _events.tryEmit(CommentEvent.Failed)
+                return@launch
+            }
+            _state.update { s ->
+                s.copy(
+                    comments = s.comments.filter { it.id != comment.id },
+                    replies = s.replies.mapValues { (_, r) -> r.copy(items = r.items.filter { it.id != comment.id }) } - comment.id,
+                )
+            }
+            _events.tryEmit(CommentEvent.Deleted)
+        }
+    }
+
+    private fun replaceComment(updated: Comment) {
+        _state.update { s ->
+            s.copy(
+                comments = s.comments.map { if (it.id == updated.id) updated else it },
+                replies = s.replies.mapValues { (_, r) -> r.copy(items = r.items.map { if (it.id == updated.id) updated else it }) },
+            )
+        }
+    }
+
+    private companion object {
+        const val POST_INTERVAL_MS = 30_000L
+
+        /** "4" → "5"; counts YouTube rounds ("1.2K") are left as they are. */
+        fun adjustCount(text: String?, by: Int): String? {
+            val n = (text ?: "0").toIntOrNull() ?: return text
+            return (n + by).takeIf { it > 0 }?.toString()
+        }
     }
 }
