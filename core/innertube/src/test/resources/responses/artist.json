@@ -70,6 +70,7 @@
         "contents": [
          {
           "musicShelfRenderer": {
+           "bottomEndpoint": {"browseEndpoint": {"browseId": "VLOLAKremaAllSongs"}},
            "title": {
             "runs": [
              {

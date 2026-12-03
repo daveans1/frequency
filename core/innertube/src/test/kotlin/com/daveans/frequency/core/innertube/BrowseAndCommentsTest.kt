@@ -63,6 +63,7 @@ class BrowseAndCommentsTest {
         assertEquals("RDAOremaShuffle", page.shufflePlaylistId)
         assertEquals(listOf("vidCalmDown", "vidCharm"), page.topSongs.map { it.id })
         assertEquals("Rave & Roses", page.topSongs[0].album?.title)
+        assertEquals("VLOLAKremaAllSongs", page.topSongsMoreId)
         assertEquals(listOf("Albums", "Singles"), page.shelves.map { it.title })
         val single = (page.shelves[1].items.single() as SongItem).song
         assertEquals("Rema", single.artistsText) // "Song" type label skipped

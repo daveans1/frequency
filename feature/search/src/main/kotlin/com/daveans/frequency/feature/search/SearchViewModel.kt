@@ -57,6 +57,8 @@ data class SearchUiState(
     val suggestions: List<String> = emptyList(),
     val recentSearches: List<String> = emptyList(),
     val moods: Moods = Moods.Loading,
+    /** A pull to refresh of the results is loading; the results stay on screen. */
+    val refreshing: Boolean = false,
 )
 
 @OptIn(FlowPreview::class)
@@ -137,6 +139,33 @@ class SearchViewModel(
                         },
                         onFailure = { Results.Failed },
                     ),
+                )
+            }
+        }
+    }
+
+    /** Pull to refresh: runs the search again and swaps the results in place. */
+    fun refresh() {
+        val state = input.value
+        val query = state.submittedQuery ?: return
+        if (state.refreshing) return
+        if (state.results !is Results.Loaded) return load()
+        input.update { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            val page = runCatching { youTube.search(query, state.filter.api) }.getOrNull()
+            input.update { current ->
+                if (page == null || current.submittedQuery != query || current.filter != state.filter) {
+                    return@update current.copy(refreshing = false)
+                }
+                fun keep(item: BrowseItem) = !(
+                    hideVideoOnly() && item is SongItem && item.song.isVideo && state.filter != ResultFilter.Videos
+                    )
+                current.copy(
+                    results = Results.Loaded(
+                        top = page.topResult?.takeIf(::keep),
+                        items = page.items.filter(::keep).distinctBy { it.id },
+                    ),
+                    refreshing = false,
                 )
             }
         }

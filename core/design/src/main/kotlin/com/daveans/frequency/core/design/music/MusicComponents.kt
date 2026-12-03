@@ -241,17 +241,7 @@ fun ShelfRow(
             title = shelf.title,
             modifier = Modifier.padding(horizontal = horizontalPadding),
             action = if (canSeeAll) {
-                {
-                    Text(
-                        stringResource(R.string.shelf_see_all),
-                        style = FrequencyTheme.type.label,
-                        color = FrequencyTheme.colors.textSecondary,
-                        modifier = Modifier
-                            .clip(FrequencyShapes.Pill)
-                            .clickable(onClickLabel = stringResource(R.string.shelf_see_all_label, shelf.title)) { actions.openShelf(shelf) }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                    )
-                }
+                { SeeAllButton(shelf.title) { actions.openShelf(shelf) } }
             } else {
                 null
             },
@@ -428,4 +418,18 @@ fun CollectionPlaceholder(modifier: Modifier = Modifier) {
         Spacer(Modifier.height(24.dp))
         SongRowsPlaceholder()
     }
+}
+
+/** "See all" beside a section title. */
+@Composable
+fun SeeAllButton(sectionTitle: String, onClick: () -> Unit) {
+    Text(
+        stringResource(R.string.shelf_see_all),
+        style = FrequencyTheme.type.label,
+        color = FrequencyTheme.colors.textSecondary,
+        modifier = Modifier
+            .clip(FrequencyShapes.Pill)
+            .clickable(onClickLabel = stringResource(R.string.shelf_see_all_label, sectionTitle), onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+    )
 }

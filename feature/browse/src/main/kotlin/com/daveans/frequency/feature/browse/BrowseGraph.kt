@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -29,11 +30,16 @@ import androidx.navigation.toRoute
 import com.daveans.frequency.core.database.DownloadRepository
 import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.LocalDockClearance
 import com.daveans.frequency.core.innertube.YouTubeMusic
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -103,6 +109,32 @@ sealed interface Load<out T> {
 }
 
 /**
+ * Loads one page. [load] shows a placeholder first; [refresh] (pull to refresh) keeps the page on
+ * screen and swaps it in place, and keeps the old one if the new load fails.
+ */
+internal class PageLoader<T>(private val scope: CoroutineScope, private val fetch: suspend () -> T) {
+    private val _page = MutableStateFlow<Load<T>>(Load.Loading)
+    val page: StateFlow<Load<T>> = _page.asStateFlow()
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    fun load() {
+        _page.value = Load.Loading
+        scope.launch { _page.value = runCatching { fetch() }.fold({ Load.Ready(it) }, { Load.Failed }) }
+    }
+
+    fun refresh() {
+        if (_refreshing.value) return
+        if (_page.value !is Load.Ready) return load()
+        _refreshing.value = true
+        scope.launch {
+            runCatching { fetch() }.onSuccess { _page.value = Load.Ready(it) }
+            _refreshing.value = false
+        }
+    }
+}
+
+/**
  * The frame of a page opened from a tab: back (and optional actions) at the top, then a list
  * padded so its last row clears the dock.
  */
@@ -112,10 +144,31 @@ internal fun PageFrame(
     title: String? = null,
     listState: LazyListState = rememberLazyListState(),
     actions: @Composable () -> Unit = {},
+    refreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val pad = FrequencyDimens.ScreenPadding
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
+    val frame = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)
+    if (onRefresh != null) {
+        RefreshBox(refreshing = refreshing, onRefresh = onRefresh, modifier = frame) {
+            PageList(listState, pad, title, onBack, actions, content)
+        }
+    } else {
+        Box(frame) { PageList(listState, pad, title, onBack, actions, content) }
+    }
+}
+
+@Composable
+private fun PageList(
+    listState: LazyListState,
+    pad: Dp,
+    title: String?,
+    onBack: () -> Unit,
+    actions: @Composable () -> Unit,
+    content: LazyListScope.() -> Unit,
+) {
+    run {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),

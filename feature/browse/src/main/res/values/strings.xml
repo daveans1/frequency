@@ -57,6 +57,7 @@
     <string name="downloads_title">Downloads</string>
     <string name="downloads_details">%1$d songs • %2$s of %3$s</string>
     <string name="downloads_download_all">Download all</string>
+    <string name="downloads_all_progress">Downloading, %1$d of %2$d done</string>
     <string name="downloads_done_all">Downloaded</string>
     <string name="downloads_already">Already downloaded</string>
     <string name="downloads_remove">Remove download</string>

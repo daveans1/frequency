@@ -73,6 +73,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -139,6 +140,20 @@ internal class PlaylistViewModel(val id: String, private val deps: BrowseDepende
         }
     }
 
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    /** Pull to refresh: YouTube playlists load again in place; local lists are always current. */
+    fun refresh() {
+        if (kind != PlaylistKind.YouTube || _refreshing.value) return
+        if (remote.value !is Load.Ready) return load()
+        _refreshing.value = true
+        viewModelScope.launch {
+            runCatching { deps.youTube.playlist(id) }.onSuccess { remote.value = Load.Ready(it) }
+            _refreshing.value = false
+        }
+    }
+
     fun toggleSaved() {
         val page = (remote.value as? Load.Ready)?.value ?: return
         viewModelScope.launch { deps.library.setPlaylistSaved(page.playlist, page.author, !saved.value) }
@@ -186,8 +201,11 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
     val ui = (load as? Load.Ready)?.value
     val title = if (kind == PlaylistKind.Liked) likedTitle else ui?.title.orEmpty()
 
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     PageFrame(
         onBack = onBack,
+        refreshing = refreshing,
+        onRefresh = viewModel::refresh.takeIf { kind == PlaylistKind.YouTube },
         actions = {
             if (kind == PlaylistKind.Local && ui != null) {
                 Box {

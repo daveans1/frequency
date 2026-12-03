@@ -62,6 +62,20 @@ internal class ShelfViewModel(private val route: ShelfRoute, private val deps: B
 
     init { load() }
 
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    fun refresh() {
+        val browseId = route.browseId ?: return
+        if (_refreshing.value) return
+        _refreshing.value = true
+        viewModelScope.launch {
+            runCatching { deps.youTube.shelfPage(browseId, route.params) }
+                .onSuccess { full -> if (full.items.isNotEmpty()) _page.value = Load.Ready(full) }
+            _refreshing.value = false
+        }
+    }
+
     fun load() {
         val browseId = route.browseId
         if (browseId == null) {
@@ -83,7 +97,13 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
     val load by viewModel.page.collectAsStateWithLifecycle()
     val title = (load as? Load.Ready)?.value?.title?.ifBlank { null } ?: route.title
 
-    PageFrame(onBack = onBack, title = title) {
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    PageFrame(
+        onBack = onBack,
+        title = title,
+        refreshing = refreshing,
+        onRefresh = viewModel::refresh.takeIf { route.browseId != null },
+    ) {
         when (val state = load) {
             Load.Loading -> items(3) { ShelfPlaceholder(horizontalPadding = 0.dp) }
             Load.Failed -> item {

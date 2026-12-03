@@ -92,6 +92,9 @@ data class ArtistPage(
     val artist: Artist,
     val description: String?,
     val topSongs: List<Song>,
+    /** Where "See all" on Top songs leads: usually a playlist of all their songs. */
+    val topSongsMoreId: String? = null,
+    val topSongsMoreParams: String? = null,
     /** Albums, singles, videos, "Fans might also like"… */
     val shelves: List<Shelf>,
     /** Starts the artist's radio. */

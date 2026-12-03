@@ -41,10 +41,8 @@ import com.daveans.frequency.core.innertube.MoodCategory
 import com.daveans.frequency.core.innertube.MoodPage
 import com.daveans.frequency.core.model.HistoryEntry
 import com.daveans.frequency.core.model.QueueSource
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -54,18 +52,17 @@ import java.util.Date
 // ---- a mood or genre ----
 
 internal class MoodViewModel(private val route: MoodRoute, private val deps: BrowseDependencies) : ViewModel() {
-    private val _page = MutableStateFlow<Load<MoodPage>>(Load.Loading)
-    val page: StateFlow<Load<MoodPage>> = _page.asStateFlow()
+    private val loader = PageLoader(viewModelScope) {
+        deps.youTube.moodPage(MoodCategory(route.title, null, route.browseId, route.params))
+    }
+    val page: StateFlow<Load<MoodPage>> = loader.page
+    val refreshing: StateFlow<Boolean> = loader.refreshing
 
     init { load() }
 
-    fun load() {
-        _page.value = Load.Loading
-        viewModelScope.launch {
-            val category = MoodCategory(route.title, null, route.browseId, route.params)
-            _page.value = runCatching { deps.youTube.moodPage(category) }.fold({ Load.Ready(it) }, { Load.Failed })
-        }
-    }
+    fun load() = loader.load()
+
+    fun refresh() = loader.refresh()
 }
 
 @Composable
@@ -76,7 +73,8 @@ internal fun MoodScreen(route: MoodRoute, deps: BrowseDependencies, onBack: () -
     val title = (load as? Load.Ready)?.value?.title?.ifBlank { null } ?: route.title
     val source = QueueSource(title, QueueSource.Kind.Mood, null)
 
-    PageFrame(onBack = onBack, title = title) {
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    PageFrame(onBack = onBack, title = title, refreshing = refreshing, onRefresh = viewModel::refresh) {
         when (val state = load) {
             Load.Loading -> items(3) { ShelfPlaceholder(horizontalPadding = 0.dp) }
             Load.Failed -> item {
