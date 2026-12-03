@@ -30,8 +30,8 @@ internal object Parsers {
     private val SEPARATOR = Regex("^\\s*[•·]\\s*$")
     internal val DURATION = Regex("^\\d{1,2}(:\\d{2}){1,2}$")
     internal val YEAR = Regex("^\\d{4}$")
-    /** "4.4M plays", "1.2B views", "830K listeners": counts, never an artist. */
-    private val COUNT = Regex("(?i)^[\\d.,]+\\s*[KMB]?\\s+(plays?|views?|listeners?|subscribers?)$")
+    /** "4.4M plays", "1.2B views", "108M monthly audience": counts, never an artist. */
+    private val COUNT = Regex("(?i)^[\\d.,]+\\s*[KMB]?\\s+(monthly\\s+)?(plays?|views?|listeners?|subscribers?|audience)$")
     private val COLUMN_SEPARATOR = JsonObject(mapOf("text" to JsonPrimitive(" • ")))
     private val TYPE_LABELS = setOf("Song", "Video", "Episode", "Podcast", "Album", "Single", "EP", "Playlist", "Artist")
 
@@ -60,6 +60,12 @@ internal object Parsers {
                             ?.let { if (it is SongItem && it.song.artists.isEmpty() && implied.isNotEmpty()) SongItem(it.song.copy(artists = implied)) else it }
                             ?.let(items::add)
                     }
+                }
+            }
+            // The All tab now sends most results as one-row item sections instead of shelves.
+            section.at("itemSectionRenderer", "contents").objects.forEach { row ->
+                row["musicResponsiveListItemRenderer"].obj?.let { r ->
+                    runCatching { responsiveItem(r) }.getOrNull()?.let(items::add)
                 }
             }
             section["musicShelfRenderer"].obj?.let { shelf ->

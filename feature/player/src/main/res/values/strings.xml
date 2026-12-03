@@ -104,6 +104,7 @@
     <string name="details_id">Song ID</string>
     <string name="details_saved">Playing from audio saved on this phone, so there is no stream to describe.</string>
     <string name="details_loading">Still loading this song.</string>
+    <string name="details_not_playing">This song isn\'t playing, so there are no stream details yet.</string>
     <string name="sleep_pauses_in">Pauses in %1$s</string>
     <plurals name="sleep_minutes">
         <item quantity="one">%d minute</item>

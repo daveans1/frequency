@@ -16,8 +16,10 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
@@ -67,6 +69,7 @@ import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.PlaylistPage
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -75,7 +78,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 internal enum class PlaylistKind { YouTube, Local, Liked }
 
@@ -233,6 +235,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                         details = details,
                         coverUrls = page.coverUrls,
                         coverStyle = if (kind == PlaylistKind.YouTube) CoverStyle.Square else CoverStyle.Mosaic,
+                        emptyIcon = if (kind == PlaylistKind.Liked) Icons.Rounded.Favorite else Icons.Rounded.MusicNote,
                         onPlay = { actions.play(shown, 0, source) }.takeIf { shown.isNotEmpty() },
                         onShuffle = { actions.play(shown, 0, source, shuffle = true) }.takeIf { shown.size > 1 },
                         modifier = Modifier.padding(bottom = 4.dp),

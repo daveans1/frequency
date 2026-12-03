@@ -351,7 +351,8 @@ private fun MixCard(item: PlaylistItem, onOpen: () -> Unit, onPlay: () -> Unit, 
 
 @Composable
 private fun JumpBackTile(song: Song, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.clip(FrequencyShapes.Small).clickable(onClick = onClick)) {
+    // No clip on the tile: a rounded clip cut the first letter of the title's last line.
+    Column(modifier.clickable(onClick = onClick)) {
         Cover(resizeThumbnail(song.thumbnailUrl, 300), Modifier.fillMaxWidth().aspectRatio(1f), size = null, shape = FrequencyShapes.Card)
         Spacer(Modifier.height(8.dp))
         Text(song.title, style = FrequencyTheme.type.label, color = FrequencyTheme.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)

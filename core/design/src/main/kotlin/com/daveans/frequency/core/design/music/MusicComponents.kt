@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -34,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -194,7 +196,7 @@ fun ItemTile(
     Column(
         modifier
             .width(width)
-            .clip(FrequencyShapes.Small)
+            // No clip here: a rounded clip cut the first letter of the subtitle's bottom line.
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start,
     ) {
@@ -327,12 +329,18 @@ fun CollectionHeader(
     onPlay: (() -> Unit)?,
     onShuffle: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    emptyIcon: ImageVector? = null,
     secondaryActions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = FrequencyTheme.colors
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val coverModifier = Modifier.fillMaxWidth(0.62f).widthIn(max = 280.dp).aspectRatio(1f)
-        when (coverStyle) {
+        // An empty collection (Liked songs, Downloads) shows its own icon instead of a blank tile.
+        if (emptyIcon != null && coverUrls.all { it == null }) {
+            Box(coverModifier.clip(FrequencyShapes.Card).background(colors.surface), contentAlignment = Alignment.Center) {
+                Icon(emptyIcon, contentDescription = null, tint = colors.text, modifier = Modifier.fillMaxSize(0.34f))
+            }
+        } else when (coverStyle) {
             CoverStyle.Round -> Cover(coverUrls.firstOrNull()?.let { resizeThumbnail(it, 600) }, coverModifier, size = null, shape = CircleShape)
             CoverStyle.Square -> Cover(coverUrls.firstOrNull()?.let { resizeThumbnail(it, 600) }, coverModifier, size = null, shape = FrequencyShapes.Card)
             CoverStyle.Mosaic -> Mosaic(coverUrls, coverModifier)

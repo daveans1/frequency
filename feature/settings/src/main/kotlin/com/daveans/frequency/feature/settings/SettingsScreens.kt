@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
@@ -117,7 +117,7 @@ fun NavGraphBuilder.settingsGraph(
                 NavigationRow(
                     title = stringResource(R.string.settings_comments_privacy),
                     summary = stringResource(R.string.settings_comments_privacy_summary),
-                    icon = Icons.Outlined.ChatBubbleOutline,
+                    icon = Icons.Rounded.ChatBubble,
                     onClick = { navController.navigate(CommentsPrivacyRoute) },
                 )
             }

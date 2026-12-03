@@ -94,18 +94,21 @@ internal fun LyricsContent(
                 LyricsState.Offline -> Message(stringResource(R.string.lyrics_offline)) {
                     QuietButton(stringResource(R.string.lyrics_try_again), { lyrics.load(song, force = true) })
                 }
-                is LyricsState.Ready -> {
-                    val lines = s.lyrics.synced
-                    if (lines != null) {
-                        SyncedLines(lines, player, onSeek = { player.connection.seekTo(it) })
-                    } else {
-                        PlainLyrics(s.lyrics.plain.orEmpty())
+                // The source sits below the lines, not over them.
+                is LyricsState.Ready -> Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        val lines = s.lyrics.synced
+                        if (lines != null) {
+                            SyncedLines(lines, player, onSeek = { player.connection.seekTo(it) })
+                        } else {
+                            PlainLyrics(s.lyrics.plain.orEmpty())
+                        }
                     }
                     Text(
                         stringResource(R.string.lyrics_source, s.lyrics.source),
                         style = FrequencyTheme.type.caption,
                         color = colors.textSecondary,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 4.dp),
+                        modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
                     )
                 }
             }

@@ -105,4 +105,31 @@ class ParsersTest {
         assertEquals("50 Cent", plain.artistsText)
         assertEquals(225_000L, plain.durationMs)
     }
+
+    @Test
+    fun `the All tab reads one-row item sections`() {
+        val root = Json.parseToJsonElement(
+            """{"contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
+              {"itemSectionRenderer": {"contents": [{"musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Godzilla"}]}}},
+                  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Song"}, {"text": " • "},
+                    {"text": "Eminem", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCa"}}}]}}},
+                  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "1.5B plays"}]}}}
+                ],
+                "playlistItemData": {"videoId": "v2"}}}]}},
+              {"itemSectionRenderer": {"contents": [{"musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "2Pac"}]}}},
+                  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artist"}, {"text": " • "}, {"text": "51.4M monthly audience"}]}}}
+                ],
+                "navigationEndpoint": {"browseEndpoint": {"browseId": "UCb", "browseEndpointContextSupportedConfigs":
+                  {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}}}]}}
+            ]}}}}]}}}""",
+        ).jsonObject
+        val page = Parsers.searchPage(root)
+        assertEquals(2, page.items.size)
+        assertEquals("Eminem", (page.items[0] as SongItem).song.artistsText)
+        assertEquals("2Pac", page.items[1].title)
+    }
 }
