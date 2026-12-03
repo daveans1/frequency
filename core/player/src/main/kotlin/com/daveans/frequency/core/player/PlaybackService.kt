@@ -18,6 +18,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -134,6 +135,32 @@ class PlaybackService : MediaLibraryService() {
         setUpEqualizer()
         publishExtras()
         watchNetwork()
+        // The heart follows likes made anywhere: the player screen, a list, or a sync.
+        scope.launch { deps.likedSongIds.collect { updateNotificationButtons() } }
+    }
+
+    /**
+     * Like and Repeat on the playing notification (and the lock screen), next to previous, play and
+     * next. The heart is filled for a liked song; the repeat icon shows off, queue or one song.
+     */
+    private fun updateNotificationButtons(likedOverride: Boolean? = null) {
+        val songId = player.currentMediaItem?.mediaId
+        val liked = likedOverride ?: (songId != null && songId in deps.likedSongIds.value)
+        val like = CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+            .setDisplayName(getString(if (liked) R.string.notification_unlike else R.string.notification_like))
+            .setSessionCommand(SessionCommand(COMMAND_LIKE, Bundle.EMPTY))
+            .setEnabled(songId != null)
+            .build()
+        val (icon, label) = when (player.repeatMode) {
+            Player.REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL to R.string.notification_repeat_all
+            Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE to R.string.notification_repeat_one
+            else -> CommandButton.ICON_REPEAT_OFF to R.string.notification_repeat_off
+        }
+        val repeat = CommandButton.Builder(icon)
+            .setDisplayName(getString(label))
+            .setSessionCommand(SessionCommand(COMMAND_REPEAT, Bundle.EMPTY))
+            .build()
+        session.setCustomLayout(listOf(like, repeat))
     }
 
     // ---- a bad connection: say so, and pick up again when it's back ----
@@ -190,6 +217,7 @@ class PlaybackService : MediaLibraryService() {
             ) {
                 scheduleSave()
             }
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_REPEAT_MODE_CHANGED)) updateNotificationButtons()
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 retriedSongId = null
                 recorded = false
@@ -272,6 +300,8 @@ class PlaybackService : MediaLibraryService() {
         ): MediaSession.ConnectionResult {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(SessionCommand(COMMAND_SLEEP, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_LIKE, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_REPEAT, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -286,6 +316,23 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<SessionResult> {
             if (customCommand.customAction == COMMAND_SLEEP) {
                 setSleepTimer(args.getInt(ARG_MINUTES, 0))
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            if (customCommand.customAction == COMMAND_LIKE) {
+                val song = player.currentMediaItem?.toSong()
+                if (song != null) {
+                    val liked = song.id !in deps.likedSongIds.value
+                    deps.setLiked(song, liked)
+                    updateNotificationButtons(likedOverride = liked)
+                }
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            if (customCommand.customAction == COMMAND_REPEAT) {
+                player.repeatMode = when (player.repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             return super.onCustomCommand(session, controller, customCommand, args)
@@ -603,6 +650,8 @@ class PlaybackService : MediaLibraryService() {
         const val EXTRA_EQ_MAX = "frequency.eqMax"
         const val EXTRA_EQ_PRESETS = "frequency.eqPresets"
         const val COMMAND_SLEEP = "frequency.sleep"
+        const val COMMAND_LIKE = "frequency.like"
+        const val COMMAND_REPEAT = "frequency.repeat"
         const val ARG_MINUTES = "minutes"
         const val SLEEP_END_OF_SONG = -1
         const val FADE_TICK_MS = 100L

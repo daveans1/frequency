@@ -221,6 +221,15 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
         appScope.launch { libraryRepository.recordPlay(song) }
     }
 
+    override val likedSongIds: StateFlow<Set<String>> by lazy {
+        libraryRepository.likedSongs().map { songs -> songs.mapTo(HashSet()) { it.id } as Set<String> }
+            .stateIn(appScope, SharingStarted.Eagerly, emptySet())
+    }
+
+    override fun setLiked(song: Song, liked: Boolean) {
+        appScope.launch { libraryRepository.setLiked(song, liked) }
+    }
+
     override fun onSongListened(song: Song) {
         if (settings.value.historyPaused) return
         syncManager.reportListen(song)
