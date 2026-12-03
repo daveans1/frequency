@@ -51,13 +51,13 @@ uploads it as a build artifact and deletes the key.
 
 ## 4. Publish a release (in-app updates)
 
-On a version tag with the key in place, the same job also publishes a **GitHub Release** with
-the APK attached (`frequency-v0.2.0.apk`). The app's update check reads the latest release, so
-publishing one is what offers the update to everyone.
+Releases are automatic. When a push to `main` carries a `versionName` (in `app/build.gradle.kts`)
+that has no GitHub Release yet, the `Release build` job builds the signed APK and publishes a
+**GitHub Release** tagged `v<versionName>` with the APK attached (`frequency-v0.2.0.apk`). The
+app's update check reads the latest release, so that is what offers the update to everyone.
 
-1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` (the tag must match the
-   name: `versionName = "0.2.0"` goes with tag `v0.2.0`) and merge that to `main`.
-2. Tag that commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+To ship an update: raise `versionCode` and `versionName` in a PR and merge it. Pushing a matching
+tag by hand (`v0.2.0`) also works.
 
 Without the signing secrets no release is published, because Android can't install an unsigned
 update. Preview and debug builds are signed with test keys, so Android refuses to update them
