@@ -20,7 +20,7 @@ class StreamResolverTest {
         val calls = mutableListOf<String>()
         val resolver = StreamResolver(player = { client, id ->
             calls += client.name
-            if (client.name == "IOS") playable(id) else throw IOException("down")
+            if (client.name == "IOS") playable(id) else throw InnerTubeException("down", 403)
         }, clientOrder = { order })
 
         val first = resolver.resolve("song", AudioQuality.High)
@@ -37,7 +37,7 @@ class StreamResolverTest {
     fun `a client that fails twice is skipped for a while`() = runTest {
         var time = 0L
         val resolver = StreamResolver(
-            player = { client, id -> if (client.name == "VISIONOS") throw IOException("down") else playable(id) },
+            player = { client, id -> if (client.name == "VISIONOS") throw InnerTubeException("down", 403) else playable(id) },
             clientOrder = { order },
             now = { time },
         )
@@ -68,7 +68,7 @@ class StreamResolverTest {
     @Test
     fun `the fallback is used when every client fails`() = runTest {
         val resolver = StreamResolver(
-            player = { _, _ -> throw IOException("blocked") },
+            player = { _, _ -> throw InnerTubeException("blocked", 403) },
             clientOrder = { order },
             fallback = object : FallbackStreamSource {
                 override suspend fun audioFormats(videoId: String) = listOf(opus)
@@ -79,7 +79,7 @@ class StreamResolverTest {
 
     @Test
     fun `everything failing is reported as blocked`() = runTest {
-        val resolver = StreamResolver(player = { _, _ -> throw IOException("blocked") }, clientOrder = { order })
+        val resolver = StreamResolver(player = { _, _ -> throw InnerTubeException("blocked", 403) }, clientOrder = { order })
         try {
             resolver.resolve("x", AudioQuality.High)
             fail()
@@ -92,5 +92,46 @@ class StreamResolverTest {
     fun `a pinned client is the only one tried`() {
         val resolver = StreamResolver(player = { _, id -> playable(id) }, clientOrder = { order }, pinnedClient = { "ANDROID_VR" })
         assertEquals(listOf("ANDROID_VR"), resolver.plannedClients().map { it.name })
+    }
+
+    @Test
+    fun `no connection is reported as a network problem, not a block`() = runTest {
+        val calls = mutableListOf<String>()
+        var fallbackCalled = false
+        val resolver = StreamResolver(
+            player = { client, _ -> calls += client.name; throw IOException("timeout") },
+            clientOrder = { order },
+            fallback = object : FallbackStreamSource {
+                override suspend fun audioFormats(videoId: String): List<AudioFormat> {
+                    fallbackCalled = true
+                    return listOf(opus)
+                }
+            },
+        )
+        try {
+            resolver.resolve("x", AudioQuality.High)
+            fail()
+        } catch (e: StreamUnavailableException) {
+            assertEquals(StreamUnavailableException.Kind.Network, e.kind)
+        }
+        // It gives up quickly, and no client is held responsible for the bad connection.
+        assertEquals(listOf("VISIONOS", "ANDROID_VR"), calls)
+        assertTrue(!fallbackCalled)
+        assertEquals(order, resolver.plannedClients().map { it.name })
+    }
+
+    @Test
+    fun `a dropped connection after YouTube answered still tries the rest`() = runTest {
+        val resolver = StreamResolver(
+            player = { client, id ->
+                when (client.name) {
+                    "VISIONOS" -> throw InnerTubeException("refused", 403)
+                    "ANDROID_VR" -> throw IOException("reset")
+                    else -> playable(id)
+                }
+            },
+            clientOrder = { order },
+        )
+        assertEquals("IOS", resolver.resolve("x", AudioQuality.High).source)
     }
 }

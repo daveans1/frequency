@@ -287,8 +287,8 @@ class PlayerConnection(private val context: Context) {
         }
         val error = c.playerError ?: return null
         return when {
-            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
-                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> PlaybackError.Offline
+            c.sessionExtras.getString(PlaybackService.EXTRA_ERROR) == PlaybackService.ERROR_NETWORK ||
+                PlaybackService.isNetworkError(error) -> PlaybackError.Offline
             else -> PlaybackError.Other(error.errorCodeName)
         }
     }

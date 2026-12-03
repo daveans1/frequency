@@ -26,6 +26,9 @@ class StreamUnavailableException(val kind: Kind, message: String, cause: Throwab
         AgeRestricted,
         /** Every method failed: YouTube is likely blocking playback right now. */
         Blocked,
+
+        /** Nothing could be reached: the phone is offline or its connection is too weak. */
+        Network,
     }
 }
 
@@ -81,14 +84,27 @@ class StreamResolver(
     ): ResolvedStream {
         var ageRestricted = false
         var lastError: Throwable? = null
+        // A failure to connect says nothing about the client: it isn't held against it, and two in a
+        // row with no answer from YouTube at all means the connection is the problem, not YouTube.
+        var answered = false
+        var networkFailures = 0
         for (client in plannedClients(avoid)) {
             val response = try {
                 player(client, videoId)
-            } catch (e: IOException) {
+            } catch (e: InnerTubeException) {
+                answered = true
                 markFailed(client.name)
                 lastError = e
                 continue
+            } catch (e: IOException) {
+                lastError = e
+                networkFailures++
+                if (!answered && networkFailures >= NETWORK_FAILURES_TO_GIVE_UP) {
+                    throw StreamUnavailableException(StreamUnavailableException.Kind.Network, "Couldn't reach YouTube", e)
+                }
+                continue
             }
+            answered = true
             when (response) {
                 is PlayerResponse.Playable -> {
                     val format = pickFormat(response.formats.filter { it.url != null }, quality)
@@ -141,6 +157,9 @@ class StreamResolver(
             }
         }
 
+        if (!answered && networkFailures > 0 && !ageRestricted) {
+            throw StreamUnavailableException(StreamUnavailableException.Kind.Network, "Couldn't reach YouTube", lastError)
+        }
         throw if (ageRestricted) {
             StreamUnavailableException(StreamUnavailableException.Kind.AgeRestricted, "Age-restricted song", lastError)
         } else {
@@ -171,6 +190,9 @@ class StreamResolver(
         const val FALLBACK_NAME = "NEWPIPE"
         const val PIPED_NAME = "PIPED"
         const val UNHEALTHY_FOR_MS = 30 * 60 * 1000L
+
+        /** Connection failures in a row, before any answer, that mean the phone can't reach YouTube. */
+        const val NETWORK_FAILURES_TO_GIVE_UP = 2
 
         /** High: the best Opus (about 160 kbps). Normal: AAC 128 kbps, else the closest below it. */
         fun pickFormat(formats: List<AudioFormat>, quality: AudioQuality): AudioFormat? = when (quality) {
