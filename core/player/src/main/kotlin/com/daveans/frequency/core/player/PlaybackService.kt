@@ -4,6 +4,9 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.Equalizer
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -130,6 +133,28 @@ class PlaybackService : MediaLibraryService() {
         openEqualizerSession()
         setUpEqualizer()
         publishExtras()
+        watchNetwork()
+    }
+
+    // ---- a bad connection: say so, and pick up again when it's back ----
+
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    /** When a connection comes back after playback stopped on a network error, play resumes by itself. */
+    private fun watchNetwork() {
+        val cm = getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                scope.launch {
+                    if (errorKind == ERROR_NETWORK && player.playerError != null) {
+                        player.prepare()
+                        player.play()
+                    }
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(callback) }.onSuccess { networkCallback = callback }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
@@ -143,6 +168,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        networkCallback?.let { cb -> runCatching { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(cb) } }
         closeEqualizerSession()
         runCatching { equalizer?.release() }
         saveQueueNow()
@@ -213,6 +239,7 @@ class PlaybackService : MediaLibraryService() {
                 when {
                     message.contains("Removed:") -> ERROR_UNAVAILABLE
                     message.contains("Blocked:") || message.contains("AgeRestricted:") -> ERROR_BLOCKED
+                    message.contains("Network:") || isNetworkError(error) -> ERROR_NETWORK
                     else -> null
                 },
             )
@@ -581,6 +608,17 @@ class PlaybackService : MediaLibraryService() {
         const val FADE_TICK_MS = 100L
         const val ERROR_BLOCKED = "blocked"
         const val ERROR_UNAVAILABLE = "unavailable"
+
+        /** Offline, or a connection too weak to reach YouTube. */
+        const val ERROR_NETWORK = "network"
+
+        /** Media3's own codes for a connection that failed or timed out, or no network at all. */
+        fun isNetworkError(error: PlaybackException): Boolean =
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+                generateSequence<Throwable>(error) { it.cause }.any {
+                    it is java.net.UnknownHostException || it is java.net.SocketTimeoutException || it is java.net.ConnectException
+                }
         const val ROOT_ID = "root"
         const val SAVE_DEBOUNCE_MS = 1_500L
         const val LISTEN_CHECK_MS = 5_000L

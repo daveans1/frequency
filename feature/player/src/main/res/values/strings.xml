@@ -24,7 +24,8 @@
     <string name="player_blocked_detail">YouTube is refusing every streaming method at the moment. Downloads still play.</string>
     <string name="player_try_another">Try another method</string>
     <string name="player_unavailable">This song isn\'t available</string>
-    <string name="player_offline">You\'re offline</string>
+    <string name="player_network_title">Connection problem</string>
+    <string name="player_network_detail">Your connection is too weak or offline, so YouTube can\'t be reached. It plays again by itself once the connection is back. Downloads still play.</string>
     <string name="player_error_other">Something went wrong (%1$s)</string>
     <string name="player_try_again">Try again</string>
     <string name="up_next_title">Up next</string>

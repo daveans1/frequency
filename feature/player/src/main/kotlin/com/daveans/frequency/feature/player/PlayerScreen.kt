@@ -6,16 +6,13 @@ import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.text.style.TextAlign
-import com.daveans.frequency.core.design.music.LocalMusicActions
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -25,6 +22,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -41,10 +40,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
@@ -59,35 +61,32 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.animation.Crossfade
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.saveable.rememberSaveable
-import com.daveans.frequency.core.design.music.SongOptionExtra
-import com.daveans.frequency.core.design.theme.FrequencyMotion
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -98,15 +97,18 @@ import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.SecondaryButton
 import com.daveans.frequency.core.design.component.largeThumbnail
+import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.SongOptionExtra
+import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.rememberReduceMotion
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.player.PlaybackError
 import com.daveans.frequency.core.player.PlaybackState
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * The full player, drawn over everything while [PlayerSheetState.fraction] is above zero.
@@ -581,6 +583,7 @@ private fun LikeButton(liked: Boolean, onToggle: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ErrorCard(error: PlaybackError, onRetry: () -> Unit, onTryAnother: () -> Unit, onSkip: () -> Unit) {
     val colors = FrequencyTheme.colors
@@ -597,7 +600,8 @@ private fun ErrorCard(error: PlaybackError, onRetry: () -> Unit, onTryAnother: (
             PlaybackError.Blocked -> {
                 Text(stringResource(R.string.player_blocked_title), style = FrequencyTheme.type.bodyStrong, color = colors.text)
                 Text(stringResource(R.string.player_blocked_detail), style = FrequencyTheme.type.caption, color = colors.textSecondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Buttons move to a second line on narrow screens instead of squeezing their text.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryButton(stringResource(R.string.player_try_another), onTryAnother)
                     SecondaryButton(stringResource(R.string.player_try_again), onRetry)
                 }
@@ -607,7 +611,8 @@ private fun ErrorCard(error: PlaybackError, onRetry: () -> Unit, onTryAnother: (
                 SecondaryButton(stringResource(R.string.player_next), onSkip)
             }
             PlaybackError.Offline -> {
-                Text(stringResource(R.string.player_offline), style = FrequencyTheme.type.bodyStrong, color = colors.text)
+                Text(stringResource(R.string.player_network_title), style = FrequencyTheme.type.bodyStrong, color = colors.text)
+                Text(stringResource(R.string.player_network_detail), style = FrequencyTheme.type.caption, color = colors.textSecondary)
                 SecondaryButton(stringResource(R.string.player_try_again), onRetry)
             }
             is PlaybackError.Other -> {
