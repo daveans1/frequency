@@ -15,6 +15,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,20 +95,25 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
     val title = stringResource(R.string.downloads_title)
     val source = QueueSource(title, QueueSource.Kind.Downloads)
     val removeLabel = stringResource(R.string.downloads_remove)
+    var query by rememberSaveable { mutableStateOf("") }
+    var finding by rememberSaveable { mutableStateOf(false) }
 
     PageFrame(onBack = onBack) {
-        val items = list ?: return@PageFrame
+        val all = list ?: return@PageFrame
+        val allDone = all.filter { it.state == DownloadState.Done }
+        // While finding, the list, Play and Shuffle cover only the songs that match.
+        val items = all.filter { it.song.matches(query) }
         val done = items.filter { it.state == DownloadState.Done }.map { it.song }
         item(key = "header") {
             CollectionHeader(
                 title = title,
                 details = stringResource(
                     R.string.downloads_details,
-                    done.size,
+                    allDone.size,
                     android.text.format.Formatter.formatShortFileSize(context, bytes),
                     android.text.format.Formatter.formatShortFileSize(context, limitMb * 1024 * 1024),
                 ),
-                coverUrls = done.take(4).map { it.thumbnailUrl },
+                coverUrls = allDone.take(4).map { it.song.thumbnailUrl },
                 coverStyle = CoverStyle.Mosaic,
                 onPlay = { actions.play(done, 0, source) }.takeIf { done.isNotEmpty() },
                 onShuffle = { actions.play(done, 0, source, shuffle = true) }.takeIf { done.size > 1 },
@@ -113,7 +121,28 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
                 emptyIcon = Icons.Rounded.DownloadDone,
             )
         }
-        if (items.isEmpty()) {
+        if (all.isNotEmpty()) {
+            item(key = "find") {
+                FindInListRow(
+                    label = stringResource(R.string.downloads_find),
+                    query = query,
+                    onQueryChange = { query = it },
+                    finding = finding,
+                    onFindingChange = { finding = it },
+                )
+            }
+        }
+        if (all.isNotEmpty() && items.isEmpty()) {
+            item(key = "nomatch") {
+                Text(
+                    stringResource(R.string.browse_no_matches),
+                    style = FrequencyTheme.type.body,
+                    color = FrequencyTheme.colors.textSecondary,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                )
+            }
+        }
+        if (all.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
                     message = stringResource(R.string.downloads_empty_title),

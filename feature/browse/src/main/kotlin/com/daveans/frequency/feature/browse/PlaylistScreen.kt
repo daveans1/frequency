@@ -3,17 +3,14 @@ package com.daveans.frequency.feature.browse
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
@@ -21,7 +18,6 @@ import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -45,7 +41,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.ViewModel
@@ -70,15 +65,19 @@ import com.daveans.frequency.core.innertube.PlaylistPage
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal enum class PlaylistKind { YouTube, Local, Liked }
 
@@ -100,6 +99,10 @@ internal class PlaylistViewModel(val id: String, private val deps: BrowseDepende
         else -> PlaylistKind.YouTube
     }
     private val remote = MutableStateFlow<Load<PlaylistPage>>(Load.Loading)
+    private val _offline = MutableStateFlow(false)
+
+    /** A YouTube playlist shown from its downloaded songs because YouTube couldn't be reached. */
+    val offline: StateFlow<Boolean> = _offline.asStateFlow()
 
     val ui: StateFlow<Load<PlaylistUi>> = when (kind) {
         PlaylistKind.YouTube -> remote.map { load ->
@@ -136,7 +139,7 @@ internal class PlaylistViewModel(val id: String, private val deps: BrowseDepende
     fun load() {
         remote.value = Load.Loading
         viewModelScope.launch {
-            remote.value = runCatching { deps.youTube.playlist(id) }.fold({ Load.Ready(it) }, { Load.Failed })
+            remote.value = runCatching { fetch() }.fold({ Load.Ready(it) }, { Load.Failed })
         }
     }
 
@@ -149,9 +152,22 @@ internal class PlaylistViewModel(val id: String, private val deps: BrowseDepende
         if (remote.value !is Load.Ready) return load()
         _refreshing.value = true
         viewModelScope.launch {
-            runCatching { deps.youTube.playlist(id) }.onSuccess { remote.value = Load.Ready(it) }
+            runCatching { fetch() }.onSuccess { remote.value = Load.Ready(it) }
             _refreshing.value = false
         }
+    }
+
+    /** Loads the playlist, remembering its songs; offline, falls back to the ones downloaded. */
+    private suspend fun fetch(): PlaylistPage = try {
+        deps.youTube.playlist(id).also { page ->
+            _offline.value = false
+            withContext(Dispatchers.IO) { deps.offlinePages.savePlaylist(id, page) }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val downloaded = deps.downloads.done().first()
+        withContext(Dispatchers.IO) { deps.offlinePages.playlist(id, downloaded) }?.also { _offline.value = true } ?: throw e
     }
 
     fun toggleSaved() {
@@ -179,6 +195,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
     val viewModel = viewModel(key = "playlist-$id") { PlaylistViewModel(id, deps) }
     val load by viewModel.ui.collectAsStateWithLifecycle()
     val saved by viewModel.saved.collectAsStateWithLifecycle()
+    val offline by viewModel.offline.collectAsStateWithLifecycle()
     val actions = LocalMusicActions.current
     val kind = viewModel.kind
     var query by rememberSaveable { mutableStateOf("") }
@@ -240,13 +257,17 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                             SongSort.Artist -> songs.sortedBy { it.artistsText.lowercase() }
                         }
                     }
-                    .filter { query.isBlank() || it.title.contains(query, true) || it.artistsText.contains(query, true) }
+                    .filter { it.matches(query) }
                 val canReorder = kind == PlaylistKind.Local && sort == SongSort.Custom && query.isBlank()
 
                 item(key = "header") {
                     val details = listOfNotNull(
                         page.author,
-                        page.subtitle ?: pluralStringResource(R.plurals.browse_song_count, page.songs.size, page.songs.size),
+                        if (offline) {
+                            pluralStringResource(R.plurals.browse_offline_song_count, page.songs.size, page.songs.size)
+                        } else {
+                            page.subtitle ?: pluralStringResource(R.plurals.browse_song_count, page.songs.size, page.songs.size)
+                        },
                     ).joinToString(" • ")
                     CollectionHeader(
                         title = title,
@@ -278,27 +299,15 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                         }
                     }
                 }
-                if (kind != PlaylistKind.YouTube && page.songs.isNotEmpty()) {
+                if (page.songs.isNotEmpty()) {
                     item(key = "tools") {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            if (finding) {
-                                OutlinedTextField(
-                                    value = query,
-                                    onValueChange = { query = it },
-                                    singleLine = true,
-                                    placeholder = { Text(stringResource(R.string.browse_find_in_playlist)) },
-                                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                FrequencyIconButton(Icons.Rounded.Close, stringResource(R.string.browse_cancel), {
-                                    query = ""
-                                    finding = false
-                                })
-                            } else {
-                                QuietButton(stringResource(R.string.browse_find_in_playlist), { finding = true })
-                                Box(Modifier.weight(1f))
-                            }
+                        FindInListRow(
+                            label = stringResource(if (kind == PlaylistKind.Liked) R.string.browse_find_in_liked else R.string.browse_find_in_playlist),
+                            query = query,
+                            onQueryChange = { query = it },
+                            finding = finding,
+                            onFindingChange = { finding = it },
+                        ) {
                             Box {
                                 FrequencyIconButton(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.browse_sort), { showSortMenu = true })
                                 DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {

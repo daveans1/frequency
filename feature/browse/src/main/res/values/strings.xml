@@ -22,6 +22,8 @@
     <string name="browse_other_versions">Other versions</string>
     <string name="browse_liked_songs">Liked songs</string>
     <string name="browse_find_in_playlist">Find in playlist</string>
+    <string name="browse_find_in_liked">Find in liked songs</string>
+    <string name="downloads_find">Find in downloads</string>
     <string name="browse_sort">Sort</string>
     <string name="browse_sort_custom">Custom order</string>
     <string name="browse_sort_title">Title</string>
@@ -40,6 +42,11 @@
     <plurals name="browse_song_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
+    </plurals>
+    <!-- Shown on an album or playlist opened offline, which lists only its downloaded songs. -->
+    <plurals name="browse_offline_song_count">
+        <item quantity="one">Offline • %d downloaded song</item>
+        <item quantity="other">Offline • %d downloaded songs</item>
     </plurals>
     <string name="history_title">Listening history</string>
     <string name="history_clear_all">Clear all history</string>

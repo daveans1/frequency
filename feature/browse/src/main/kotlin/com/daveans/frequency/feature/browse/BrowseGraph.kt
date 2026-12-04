@@ -67,6 +67,7 @@ class BrowseDependencies(
     val youTube: YouTubeMusic,
     val library: LibraryRepository,
     val downloads: DownloadRepository,
+    val offlinePages: OfflinePages,
     val downloadLimitMb: StateFlow<Long>,
     val historyPaused: StateFlow<Boolean>,
     val setHistoryPaused: (Boolean) -> Unit,
