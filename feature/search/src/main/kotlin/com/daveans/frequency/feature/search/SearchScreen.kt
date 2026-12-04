@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -206,7 +204,6 @@ fun SearchScreen(
                         pair.forEach { category ->
                             BrowseTile(
                                 label = category.title,
-                                stripe = category.color?.let { Color(it.toInt()) },
                                 onClick = { actions.openMood(category.browseId, category.params, category.title) },
                                 modifier = Modifier.weight(1f),
                             )
@@ -223,7 +220,6 @@ fun SearchScreen(
                         pair.forEach { genre ->
                             BrowseTile(
                                 label = genre,
-                                stripe = null,
                                 onClick = {
                                     onQueryChange(genre)
                                     onSubmit(genre)
@@ -454,18 +450,21 @@ private fun RecentSearchRow(query: String, onClick: () -> Unit, onRemove: () -> 
     }
 }
 
+/**
+ * A mood or genre tile: the name on a plain card. YouTube gives each mood a colour, but the app
+ * keeps to black, white and album art (docs/DESIGN.md), so the colour isn't shown.
+ */
 @Composable
-private fun BrowseTile(label: String, stripe: Color?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
+private fun BrowseTile(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
         modifier = modifier
             .height(84.dp)
             .clip(FrequencyShapes.Card)
             .background(FrequencyTheme.colors.surface)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        contentAlignment = Alignment.BottomStart,
     ) {
-        if (stripe != null) Box(Modifier.width(6.dp).fillMaxHeight().background(stripe))
-        Box(Modifier.weight(1f).fillMaxHeight().padding(14.dp), contentAlignment = Alignment.BottomStart) {
-            Text(label, style = FrequencyTheme.type.section, color = FrequencyTheme.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
+        Text(label, style = FrequencyTheme.type.section, color = FrequencyTheme.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

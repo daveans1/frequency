@@ -59,7 +59,7 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, Relax, Energize, Focus, Workout), a Daily Mix hero card with a play button, Jump back in (your last 20 songs, three across, scrolling sideways, with a History link), New releases (horizontal row). Account photo top right.
 
 ### Search
-- **Empty:** search field, Recent searches (each removable, plus Clear all), and a Browse grid of genres and moods.
+- **Empty:** search field, Recent searches (each removable, plus Clear all), and a Browse grid of genres and moods: plain cards with the name, no colour (YouTube's mood colours clashed with the Stack look; David, 4 December 2026).
 - **Typing:** suggestions with the typed part dimmed and the completion bold, an arrow to fill the field, and matching songs, albums or artists just above the keyboard.
 - **Results:** filter chips (All, Songs, Albums, Artists, Playlists), a top result card with play, then songs with a three-dot menu each.
 
