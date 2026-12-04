@@ -38,6 +38,7 @@ import com.daveans.frequency.core.model.UserSettings
 import com.daveans.frequency.core.player.Downloads
 import com.daveans.frequency.core.player.PlaybackDependencies
 import com.daveans.frequency.core.player.PlayerConnection
+import com.daveans.frequency.feature.browse.OfflinePages
 import com.daveans.frequency.feature.settings.AccountActions
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -106,6 +107,7 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     val database: FrequencyDatabase by lazy { FrequencyDatabase.create(application) }
 
     val downloadRepository: DownloadRepository by lazy { DownloadRepository(database) }
+    val offlinePages: OfflinePages by lazy { OfflinePages(application.filesDir.resolve("offline-pages")) }
 
     val lyricsCache: LyricsCache by lazy { LyricsCache(database) }
 

@@ -209,6 +209,7 @@ fun FrequencyApp(
             youTube = container.youTubeMusic,
             library = container.libraryRepository,
             downloads = container.downloadRepository,
+            offlinePages = container.offlinePages,
             downloadLimitMb = container.downloadLimitMb,
             historyPaused = container.historyPaused,
             setHistoryPaused = { paused -> container.appScope.launch { container.settingsRepository.setHistoryPaused(paused) } },
