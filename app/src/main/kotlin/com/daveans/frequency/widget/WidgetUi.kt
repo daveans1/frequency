@@ -2,6 +2,7 @@ package com.daveans.frequency.widget
 
 import android.content.Context
 import android.content.Intent
+import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -20,6 +21,7 @@ import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.size
+import androidx.media3.common.util.UnstableApi
 import com.daveans.frequency.MainActivity
 import com.daveans.frequency.core.player.PlaybackService
 
@@ -35,6 +37,7 @@ internal object WidgetColors {
 }
 
 /** A command for the player service; a widget tap may start it even when the app is closed. */
+@OptIn(UnstableApi::class)
 internal fun playerAction(context: Context, action: String): Action =
     actionStartService(Intent(context, PlaybackService::class.java).setAction(action), isForegroundService = true)
 
