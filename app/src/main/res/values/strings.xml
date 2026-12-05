@@ -44,4 +44,23 @@
     <string name="crash_banner_action">Share report</string>
     <string name="crash_report_share">Share crash report</string>
     <string name="crash_report_subject">Frequency crash report</string>
+
+    <!-- Home screen widgets -->
+    <string name="widget_now_playing">Now playing</string>
+    <string name="widget_now_playing_description">Play, pause and skip from your home screen</string>
+    <string name="widget_quick_play">Quick play</string>
+    <string name="widget_quick_play_description">Start liked songs, downloads or your mix in one tap</string>
+    <string name="widget_nothing_playing">Nothing playing</string>
+    <string name="widget_tap_to_play">Tap play to start music</string>
+    <string name="widget_play">Play</string>
+    <string name="widget_pause">Pause</string>
+    <string name="widget_next">Next</string>
+    <string name="widget_previous">Previous</string>
+    <string name="widget_like">Like</string>
+    <string name="widget_unlike">Remove from liked songs</string>
+    <string name="widget_open">Open Frequency</string>
+    <string name="widget_liked">Liked</string>
+    <string name="widget_downloads">Downloads</string>
+    <string name="widget_daily_mix">Daily Mix</string>
+    <string name="widget_last_played">Last played</string>
 </resources>

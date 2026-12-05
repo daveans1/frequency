@@ -1,12 +1,17 @@
 package com.daveans.frequency.core.player
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.Equalizer
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -41,6 +46,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The one player. It owns the queue, audio focus, "headphones unplugged" pause, the media
@@ -142,7 +148,114 @@ class PlaybackService : MediaLibraryService() {
         publishExtras()
         watchNetwork()
         // The heart follows likes made anywhere: the player screen, a list, or a sync.
-        scope.launch { deps.likedSongIds.collect { updateNotificationButtons() } }
+        scope.launch {
+            deps.likedSongIds.collect {
+                updateNotificationButtons()
+                publishNowPlaying()
+            }
+        }
+    }
+
+    /** Likes or unlikes the playing song, from the notification or a widget. */
+    private fun toggleLikeCurrent() {
+        val song = player.currentMediaItem?.toSong() ?: return
+        val liked = song.id !in deps.likedSongIds.value
+        deps.setLiked(song, liked)
+        updateNotificationButtons(likedOverride = liked)
+        publishNowPlaying(likedOverride = liked)
+    }
+
+    /** Tells the app's widgets what's playing. Called on changes only, so widgets never poll. */
+    private fun publishNowPlaying(likedOverride: Boolean? = null) {
+        if (!::player.isInitialized) return
+        val song = player.currentMediaItem?.toSong()
+        val liked = likedOverride ?: (song != null && song.id in deps.likedSongIds.value)
+        runCatching { deps.onNowPlayingChanged(NowPlaying(song, player.playWhenReady, liked)) }
+    }
+
+    // ---- home screen widgets ----
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action
+        if (WidgetCommands.isWidgetAction(action)) {
+            handleWidgetCommand(action!!)
+            return START_NOT_STICKY
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    /**
+     * A tap on a widget. It starts this service as a foreground service, so the service must show
+     * its notification within a few seconds: right away when there's a queue, otherwise once the
+     * tap has filled one. With nothing to play, it briefly shows and removes a notification.
+     */
+    private fun handleWidgetCommand(action: String) {
+        scope.launch {
+            restoreJob?.join()
+            if (player.mediaItemCount > 0) onUpdateNotification(session, true)
+            when (action) {
+                WidgetCommands.ACTION_TOGGLE -> when {
+                    player.mediaItemCount == 0 -> quickPlay(QuickPlay.Liked)
+                    player.playWhenReady && player.playerError == null -> player.pause()
+                    else -> resume()
+                }
+                WidgetCommands.ACTION_NEXT -> if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+                WidgetCommands.ACTION_PREVIOUS -> player.seekToPrevious()
+                WidgetCommands.ACTION_LIKE -> toggleLikeCurrent()
+                else -> WidgetCommands.quickPlayOf(action)?.let { quickPlay(it) }
+            }
+            if (player.mediaItemCount > 0) {
+                onUpdateNotification(session, true)
+                // Paused: let the notification go back to a normal one once the change settles.
+                if (!player.playWhenReady) {
+                    delay(WIDGET_SETTLE_MS)
+                    if (!player.playWhenReady) onUpdateNotification(session, false)
+                }
+            } else {
+                showAndDropForeground()
+            }
+        }
+    }
+
+    private fun resume() {
+        if (player.playbackState == Player.STATE_IDLE || player.playerError != null) player.prepare()
+        player.play()
+    }
+
+    /** Starts a Quick play tile's music, shuffled. Last played resumes the saved queue. */
+    private suspend fun quickPlay(kind: QuickPlay) {
+        if (kind == QuickPlay.LastPlayed) {
+            if (player.mediaItemCount > 0) return resume()
+            return quickPlay(QuickPlay.Liked)
+        }
+        val songs = withTimeoutOrNull(QUICK_PLAY_TIMEOUT_MS) { runCatching { deps.quickPlaySongs(kind) }.getOrNull() }.orEmpty()
+        if (songs.isEmpty()) return
+        player.shuffleModeEnabled = false
+        player.setMediaItems(songs.map { it.toMediaItem() }, songs.indices.random(), 0L)
+        player.shuffleModeEnabled = true
+        player.prepare()
+        player.play()
+    }
+
+    /** Meets the foreground promise when a widget tap found nothing to play. */
+    private fun showAndDropForeground() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(WIDGET_CHANNEL, getString(R.string.widget_channel), NotificationManager.IMPORTANCE_MIN),
+        )
+        val notification = Notification.Builder(this, WIDGET_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(getString(R.string.widget_nothing_to_play))
+            .build()
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(WIDGET_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else {
+                startForeground(WIDGET_NOTIFICATION_ID, notification)
+            }
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     /**
@@ -246,6 +359,9 @@ class PlaybackService : MediaLibraryService() {
                 watchListen(item.mediaId, song)
             }
             if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) maybeAutoplay()
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_TIMELINE_CHANGED)) {
+                publishNowPlaying()
+            }
             if (player.isPlaying || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) publishError(null)
         }
 
@@ -327,12 +443,7 @@ class PlaybackService : MediaLibraryService() {
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             if (customCommand.customAction == COMMAND_LIKE) {
-                val song = player.currentMediaItem?.toSong()
-                if (song != null) {
-                    val liked = song.id !in deps.likedSongIds.value
-                    deps.setLiked(song, liked)
-                    updateNotificationButtons(likedOverride = liked)
-                }
+                toggleLikeCurrent()
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             if (customCommand.customAction == COMMAND_REPEAT) {
@@ -658,8 +769,10 @@ class PlaybackService : MediaLibraryService() {
 
     private fun queueItems(): List<MediaItem> = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
 
+    private var restoreJob: Job? = null
+
     private fun restoreQueue() {
-        scope.launch {
+        restoreJob = scope.launch {
             val saved = withContext(Dispatchers.IO) { queueStore.load() } ?: return@launch
             if (saved.songs.isEmpty() || player.mediaItemCount > 0 || !isActive) return@launch
             player.setMediaItems(
@@ -693,6 +806,10 @@ class PlaybackService : MediaLibraryService() {
         const val COMMAND_SLEEP = "frequency.sleep"
         const val COMMAND_LIKE = "frequency.like"
         const val COMMAND_REPEAT = "frequency.repeat"
+        const val WIDGET_CHANNEL = "frequency.widget"
+        const val WIDGET_NOTIFICATION_ID = 2001
+        const val WIDGET_SETTLE_MS = 1_500L
+        const val QUICK_PLAY_TIMEOUT_MS = 3_000L
         const val ARG_MINUTES = "minutes"
         const val SLEEP_END_OF_SONG = -1
         const val FADE_TICK_MS = 100L

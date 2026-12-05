@@ -3,6 +3,7 @@ package com.daveans.frequency
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -32,14 +33,18 @@ import com.daveans.frequency.core.innertube.YouTubeCommentSource
 import com.daveans.frequency.core.innertube.YouTubeCookie
 import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.model.DownloadState
+import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.StreamQuality
 import com.daveans.frequency.core.model.UserSettings
 import com.daveans.frequency.core.player.Downloads
+import com.daveans.frequency.core.player.NowPlaying
 import com.daveans.frequency.core.player.PlaybackDependencies
 import com.daveans.frequency.core.player.PlayerConnection
+import com.daveans.frequency.core.player.QuickPlay
 import com.daveans.frequency.feature.browse.OfflinePages
 import com.daveans.frequency.feature.settings.AccountActions
+import com.daveans.frequency.widget.WidgetUpdater
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +56,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -231,6 +237,37 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
 
     override fun setLiked(song: Song, liked: Boolean) {
         appScope.launch { libraryRepository.setLiked(song, liked) }
+    }
+
+    /** Redraws the home screen widgets when the player changes. */
+    val widgetUpdater: WidgetUpdater by lazy { WidgetUpdater(application, appScope) }
+
+    override fun onNowPlayingChanged(nowPlaying: NowPlaying) = widgetUpdater.publish(nowPlaying)
+
+    /**
+     * The songs a Quick play tile starts. Offline, every tile plays downloads, since nothing else
+     * can play without a connection.
+     */
+    override suspend fun quickPlaySongs(kind: QuickPlay): List<Song> {
+        if (kind == QuickPlay.Downloads || !isOnline()) return downloadRepository.done().first()
+        return when (kind) {
+            QuickPlay.Liked -> libraryRepository.likedSongs().first()
+            QuickPlay.DailyMix -> dailyMix()
+            QuickPlay.Downloads, QuickPlay.LastPlayed -> emptyList()
+        }
+    }
+
+    /** The same mix Home shows on its Daily Mix card. */
+    private suspend fun dailyMix(): List<Song> {
+        val playlists = youTubeMusic.home().shelves.flatMap { it.items }.filterIsInstance<PlaylistItem>()
+        val mix = playlists.firstOrNull { it.title.contains("mix", ignoreCase = true) } ?: playlists.firstOrNull() ?: return emptyList()
+        return if (mix.id.startsWith("RD")) youTubeMusic.next(null, mix.id).items else youTubeMusic.playlist(mix.id, maxPages = 2).songs
+    }
+
+    private fun isOnline(): Boolean {
+        val cm = application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     override fun onSongListened(song: Song) {

@@ -2,6 +2,8 @@
 <resources>
     <string name="downloads_channel">Downloads</string>
     <string name="downloads_channel_description">Progress of songs saving for offline listening</string>
+    <string name="widget_channel">Widget</string>
+    <string name="widget_nothing_to_play">Nothing to play yet. Open Frequency to find music.</string>
     <string name="notification_like">Like</string>
     <string name="notification_unlike">Remove like</string>
     <string name="notification_repeat_off">Repeat is off</string>
