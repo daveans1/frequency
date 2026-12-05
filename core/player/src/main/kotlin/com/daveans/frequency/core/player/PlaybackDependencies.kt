@@ -37,6 +37,12 @@ interface PlaybackDependencies {
     /** A song has played for a while; when signed in, the app tells YouTube about the listen. */
     fun onSongListened(song: Song) {}
 
+    /** The song, play state or like changed; the app redraws its home screen widgets. */
+    fun onNowPlayingChanged(nowPlaying: NowPlaying) {}
+
+    /** The songs a Quick play tile starts (liked songs, downloads, Daily Mix); empty when there are none. */
+    suspend fun quickPlaySongs(kind: QuickPlay): List<Song> = emptyList()
+
     /** A download changed state; the app keeps its Downloads list. [song] is known when it was added. */
     fun onDownloadChanged(songId: String, song: Song?, state: DownloadState, bytes: Long)
 
