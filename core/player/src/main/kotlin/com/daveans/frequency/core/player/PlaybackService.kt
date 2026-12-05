@@ -13,6 +13,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -178,21 +179,23 @@ class PlaybackService : MediaLibraryService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (WidgetCommands.isWidgetAction(action)) {
+            // A widget tap starts this service as a foreground service, which must call
+            // startForeground within seconds or Android closes the app. Keep that promise at once,
+            // before any waiting: restoring the queue or fetching songs can take longer.
+            startWidgetForeground()
+            // With the app closed, no controller has connected yet, so the session isn't added
+            // and Media3 would never show (or start in the foreground with) its notification.
+            if (!isSessionAdded(session)) addSession(session)
             handleWidgetCommand(action!!)
             return START_NOT_STICKY
         }
         return super.onStartCommand(intent, flags, startId)
     }
 
-    /**
-     * A tap on a widget. It starts this service as a foreground service, so the service must show
-     * its notification within a few seconds: right away when there's a queue, otherwise once the
-     * tap has filled one. With nothing to play, it briefly shows and removes a notification.
-     */
+    /** A tap on a widget, once the saved queue is back. */
     private fun handleWidgetCommand(action: String) {
         scope.launch {
             restoreJob?.join()
-            if (player.mediaItemCount > 0) onUpdateNotification(session, true)
             when (action) {
                 WidgetCommands.ACTION_TOGGLE -> when {
                     player.mediaItemCount == 0 -> quickPlay(QuickPlay.Liked)
@@ -205,14 +208,13 @@ class PlaybackService : MediaLibraryService() {
                 else -> WidgetCommands.quickPlayOf(action)?.let { quickPlay(it) }
             }
             if (player.mediaItemCount > 0) {
-                onUpdateNotification(session, true)
-                // Paused: let the notification go back to a normal one once the change settles.
-                if (!player.playWhenReady) {
-                    delay(WIDGET_SETTLE_MS)
-                    if (!player.playWhenReady) onUpdateNotification(session, false)
-                }
+                // The real player notification takes the placeholder's place (same id): in the
+                // foreground while playing, a normal notification when paused.
+                onUpdateNotification(session, player.playWhenReady)
             } else {
-                showAndDropForeground()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                Toast.makeText(this@PlaybackService, R.string.widget_nothing_to_play, Toast.LENGTH_LONG).show()
+                stopSelf()
             }
         }
     }
@@ -237,25 +239,26 @@ class PlaybackService : MediaLibraryService() {
         player.play()
     }
 
-    /** Meets the foreground promise when a widget tap found nothing to play. */
-    private fun showAndDropForeground() {
+    /**
+     * A short-lived notification that meets the foreground promise of a widget tap. It uses the
+     * player notification's id, so the player notification replaces it instead of adding a second.
+     */
+    private fun startWidgetForeground() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(WIDGET_CHANNEL, getString(R.string.widget_channel), NotificationManager.IMPORTANCE_MIN),
         )
         val notification = Notification.Builder(this, WIDGET_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.widget_nothing_to_play))
+            .setContentTitle(getString(R.string.widget_starting))
             .build()
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(WIDGET_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                startForeground(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
             } else {
-                startForeground(WIDGET_NOTIFICATION_ID, notification)
+                startForeground(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, notification)
             }
         }
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
     }
 
     /**
@@ -807,8 +810,6 @@ class PlaybackService : MediaLibraryService() {
         const val COMMAND_LIKE = "frequency.like"
         const val COMMAND_REPEAT = "frequency.repeat"
         const val WIDGET_CHANNEL = "frequency.widget"
-        const val WIDGET_NOTIFICATION_ID = 2001
-        const val WIDGET_SETTLE_MS = 1_500L
         const val QUICK_PLAY_TIMEOUT_MS = 3_000L
         const val ARG_MINUTES = "minutes"
         const val SLEEP_END_OF_SONG = -1
