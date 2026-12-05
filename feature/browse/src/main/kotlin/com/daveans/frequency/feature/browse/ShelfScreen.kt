@@ -71,7 +71,7 @@ internal class ShelfViewModel(private val route: ShelfRoute, private val deps: B
         _refreshing.value = true
         viewModelScope.launch {
             runCatching { deps.youTube.shelfPage(browseId, route.params) }
-                .onSuccess { full -> if (full.items.isNotEmpty()) _page.value = Load.Ready(full) }
+                .onSuccess { full -> fuller(full)?.let { _page.value = Load.Ready(it) } }
             _refreshing.value = false
         }
     }
@@ -85,9 +85,25 @@ internal class ShelfViewModel(private val route: ShelfRoute, private val deps: B
         if (known == null) _page.value = Load.Loading
         viewModelScope.launch {
             runCatching { deps.youTube.shelfPage(browseId, route.params) }
-                .onSuccess { full -> if (full.items.isNotEmpty()) _page.value = Load.Ready(full) else if (known == null) _page.value = Load.Failed }
+                .onSuccess { full ->
+                    val page = fuller(full)
+                    if (page != null) _page.value = Load.Ready(page) else if (known == null) _page.value = Load.Failed
+                }
                 .onFailure { if (known == null) _page.value = Load.Failed }
         }
+    }
+
+    /**
+     * The fuller page, when it really is more of the same shelf. The link behind "More" sometimes
+     * leads somewhere else (Recaps led to the person's own uploads), so a page that shares nothing
+     * with the shelf, or has fewer items, leaves the shelf as it was.
+     */
+    private fun fuller(full: Shelf): Shelf? {
+        if (full.items.isEmpty()) return null
+        val shelf = known ?: return full
+        val knownIds = shelf.items.mapTo(HashSet()) { it.id }
+        val overlaps = full.items.any { it.id in knownIds }
+        return full.takeIf { overlaps && it.items.size >= shelf.items.size }
     }
 }
 
