@@ -40,6 +40,10 @@
     <string name="download_waiting_wifi">Will download when you\'re on Wi-Fi. You can change this in Settings › Downloads.</string>
     <string name="update_banner">Frequency %1$s is ready</string>
     <string name="update_banner_action">Update</string>
+    <string name="crash_banner">Frequency closed unexpectedly last time</string>
+    <string name="crash_banner_action">Share report</string>
+    <string name="crash_report_share">Share crash report</string>
+    <string name="crash_report_subject">Frequency crash report</string>
 
     <!-- Home screen widgets -->
     <string name="widget_now_playing">Now playing</string>
