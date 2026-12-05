@@ -63,6 +63,7 @@ class FrequencyApplication : Application(), PlaybackDependencies.Provider, Singl
 
     override fun onCreate() {
         super.onCreate()
+        CrashReports.install(this)
         container = AppContainer(this)
         container.appScope.launch { container.remoteConfig.refreshIfStale() }
         container.startWatchers()

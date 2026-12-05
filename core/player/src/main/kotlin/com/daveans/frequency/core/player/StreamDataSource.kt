@@ -108,6 +108,12 @@ internal class StreamDataSourceFactory(
             }
         } catch (e: StreamUnavailableException) {
             throw IOException("${e.kind.name}: ${e.message}", e)
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            // Anything else (an odd reply, a parse error) is a failed load the player can report,
+            // never a reason for the app to close.
+            throw IOException("Unexpected: ${e.javaClass.simpleName}: ${e.message}", e)
         }
         val length = stream.format.contentLength
         return spec.buildUpon()

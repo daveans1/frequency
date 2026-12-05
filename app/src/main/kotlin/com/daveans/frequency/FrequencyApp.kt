@@ -107,8 +107,10 @@ import com.daveans.frequency.feature.settings.SettingsExtras
 import com.daveans.frequency.feature.settings.SettingsRoute
 import com.daveans.frequency.feature.settings.SignInRoute
 import com.daveans.frequency.feature.settings.settingsGraph
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class TopLevel(val route: Any, val matches: (NavDestination) -> Boolean) {
     Home(HomeRoute, { it.hasRoute<HomeRoute>() }),
@@ -235,6 +237,20 @@ fun FrequencyApp(
             )
             if (result == SnackbarResult.ActionPerformed) container.updateManager.download()
         }
+    }
+
+    // The app closed unexpectedly last time: offer to share what went wrong.
+    val crashMessage = stringResource(R.string.crash_banner)
+    val crashAction = stringResource(R.string.crash_banner_action)
+    LaunchedEffect(Unit) {
+        val report = withContext(Dispatchers.IO) { CrashReports.takePending(context) } ?: return@LaunchedEffect
+        val result = snackbar.showSnackbar(
+            message = crashMessage,
+            actionLabel = crashAction,
+            withDismissAction = true,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) CrashReports.share(context, report)
     }
 
     val storedAccount by container.accountStore.account.collectAsStateWithLifecycle()
