@@ -47,7 +47,19 @@ data class PlaybackState(
 }
 
 /** The current song's stream: its format, bitrate in bits per second, the method that worked and loudness. */
-data class StreamDetails(val mimeType: String, val bitrate: Int, val source: String, val loudnessDb: Double?) {
+data class StreamDetails(
+    val mimeType: String,
+    val bitrate: Int,
+    val source: String,
+    val loudnessDb: Double?,
+    /** Played from the downloaded file rather than a stream. */
+    val saved: Boolean = false,
+    /** True when [bitrate] is worked out from the file's size and length. */
+    val bitrateAveraged: Boolean = false,
+    val fileBytes: Long = 0,
+    val sampleRateHz: Int = 0,
+    val channels: Int = 0,
+) {
     val codec: String get() = when {
         "opus" in mimeType -> "Opus"
         "mp4a" in mimeType -> "AAC"
@@ -256,6 +268,11 @@ class PlayerConnection(private val context: Context) {
                         bitrate = c.sessionExtras.getInt(PlaybackService.EXTRA_STREAM_BITRATE),
                         source = c.sessionExtras.getString(PlaybackService.EXTRA_STREAM_SOURCE).orEmpty(),
                         loudnessDb = if (c.sessionExtras.containsKey(PlaybackService.EXTRA_STREAM_LOUDNESS)) c.sessionExtras.getDouble(PlaybackService.EXTRA_STREAM_LOUDNESS) else null,
+                        saved = c.sessionExtras.getBoolean(PlaybackService.EXTRA_STREAM_SAVED),
+                        bitrateAveraged = c.sessionExtras.getBoolean(PlaybackService.EXTRA_STREAM_BITRATE_AVERAGE),
+                        fileBytes = c.sessionExtras.getLong(PlaybackService.EXTRA_FILE_BYTES),
+                        sampleRateHz = c.sessionExtras.getInt(PlaybackService.EXTRA_SAMPLE_RATE),
+                        channels = c.sessionExtras.getInt(PlaybackService.EXTRA_CHANNELS),
                     )
                 },
                 equalizer = c.sessionExtras.getIntArray(PlaybackService.EXTRA_EQ_BANDS)?.let { bands ->
