@@ -3,7 +3,6 @@ package com.daveans.frequency
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -54,12 +53,14 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class FrequencyApplication : Application(), PlaybackDependencies.Provider, SingletonImageLoader.Factory {
     lateinit var container: AppContainer
@@ -85,7 +86,10 @@ class FrequencyApplication : Application(), PlaybackDependencies.Provider, Singl
     /** Covers decoded at display size, memory cache capped at about 15% of app memory. */
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.okHttpClient })) }
+            .components {
+                add(SavedArtworkInterceptor(context) { container.artwork })
+                add(OkHttpNetworkFetcherFactory(callFactory = { container.okHttpClient }))
+            }
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
             .diskCache {
                 DiskCache.Builder()
@@ -115,6 +119,8 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
 
     val downloadRepository: DownloadRepository by lazy { DownloadRepository(database) }
     val offlinePages: OfflinePages by lazy { OfflinePages(application.filesDir.resolve("offline-pages")) }
+
+    val artwork: ArtworkStore by lazy { ArtworkStore(application) }
 
     val lyricsCache: LyricsCache by lazy { LyricsCache(database) }
 
@@ -249,7 +255,7 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
      * can play without a connection.
      */
     override suspend fun quickPlaySongs(kind: QuickPlay): List<Song> {
-        if (kind == QuickPlay.Downloads || !isOnline()) return downloadRepository.done().first()
+        if (kind == QuickPlay.Downloads || !isOnline(application)) return downloadRepository.done().first()
         return when (kind) {
             QuickPlay.Liked -> libraryRepository.likedSongs().first()
             QuickPlay.DailyMix -> dailyMix()
@@ -262,12 +268,6 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
         val playlists = youTubeMusic.home().shelves.flatMap { it.items }.filterIsInstance<PlaylistItem>()
         val mix = playlists.firstOrNull { it.title.contains("mix", ignoreCase = true) } ?: playlists.firstOrNull() ?: return emptyList()
         return if (mix.id.startsWith("RD")) youTubeMusic.next(null, mix.id).items else youTubeMusic.playlist(mix.id, maxPages = 2).songs
-    }
-
-    private fun isOnline(): Boolean {
-        val cm = application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     override fun onSongListened(song: Song) {
@@ -333,6 +333,35 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
                 Downloads.peek()?.setWifiOnly(wifiOnly)
             }
         }
+        // Covers of everything kept on the phone are saved so they show offline: on start, and
+        // again a few seconds after the downloads or the library change.
+        appScope.launch {
+            delay(ARTWORK_START_DELAY_MS)
+            combine(
+                downloadRepository.done(),
+                libraryRepository.likedSongs(),
+                libraryRepository.playlists(),
+                libraryRepository.savedAlbums(),
+                libraryRepository.savedArtists(),
+            ) { done, liked, local, albums, artists ->
+                buildSet {
+                    done.forEach { it.thumbnailUrl?.let(::add) }
+                    liked.forEach { it.thumbnailUrl?.let(::add) }
+                    local.forEach { it.thumbnailUrl?.let(::add) }
+                    albums.forEach { it.thumbnailUrl?.let(::add) }
+                    artists.forEach { it.thumbnailUrl?.let(::add) }
+                }
+            }
+                .combine(libraryRepository.savedPlaylists()) { covers, saved -> covers + saved.mapNotNull { it.playlist.thumbnailUrl } }
+                .distinctUntilChanged()
+                .collectLatest { covers ->
+                    delay(ARTWORK_SETTLE_MS)
+                    val pages = withContext(Dispatchers.IO) { offlinePages.thumbnails() }
+                    artwork.sync(covers + pages) {
+                        isOnline(application) && (!settings.value.downloadWifiOnly || isUnmetered(application))
+                    }
+                }
+        }
         // Liked songs download by themselves when the setting is on (checked on start and on each like).
         mainScope.launch {
             combine(
@@ -345,3 +374,6 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
         }
     }
 }
+
+private const val ARTWORK_START_DELAY_MS = 20_000L
+private const val ARTWORK_SETTLE_MS = 3_000L

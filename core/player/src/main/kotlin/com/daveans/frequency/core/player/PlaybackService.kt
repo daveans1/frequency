@@ -21,6 +21,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder.UnshuffledShuffleOrder
@@ -348,6 +349,8 @@ class PlaybackService : MediaLibraryService() {
                 publishExtras()
             }
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) updateFadeTicker()
+            // A saved song's format is known once its audio track opens.
+            if (events.contains(Player.EVENT_TRACKS_CHANGED)) publishExtras()
             if (events.contains(Player.EVENT_AUDIO_SESSION_ID)) {
                 openEqualizerSession()
                 setUpEqualizer()
@@ -531,6 +534,41 @@ class PlaybackService : MediaLibraryService() {
         publishExtras()
     }
 
+    private class SavedAudio(
+        val mimeType: String,
+        val bitrate: Int,
+        val averaged: Boolean,
+        val bytes: Long,
+        val sampleRate: Int,
+        val channels: Int,
+    )
+
+    /**
+     * What a downloaded song's file holds: its size from the download cache, its format from the
+     * audio track the player opened. Null unless the whole song is saved on the phone.
+     */
+    private fun savedAudio(songId: String): SavedAudio? = runCatching {
+        val cache = StreamDataSourceFactory.downloadCache(this)
+        val declaredLength = ContentMetadata.getContentLength(cache.getContentMetadata(songId))
+        val length = if (declaredLength > 0) cache.getCachedBytes(songId, 0, declaredLength) else cache.getCachedSpans(songId).sumOf { it.length }
+        // The download cache holds only downloads; a song still downloading isn't saved yet.
+        if (length <= 0 || (declaredLength > 0 && length < declaredLength)) return null
+        val format = player.currentTracks.groups
+            .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
+            ?.getTrackFormat(0)
+        val durationMs = player.duration.takeIf { it > 0 && it != C.TIME_UNSET }
+        val declared = format?.bitrate?.takeIf { it > 0 } ?: format?.averageBitrate?.takeIf { it > 0 }
+        val bitrate = declared ?: durationMs?.let { (length * 8_000 / it).toInt() } ?: 0
+        SavedAudio(
+            mimeType = format?.sampleMimeType ?: format?.containerMimeType ?: "audio/unknown",
+            bitrate = bitrate,
+            averaged = declared == null,
+            bytes = length,
+            sampleRate = format?.sampleRate?.takeIf { it > 0 } ?: 0,
+            channels = format?.channelCount?.takeIf { it > 0 } ?: 0,
+        )
+    }.getOrNull()
+
     /** Everything screens read from the session: the error, the sleep timer and the audio session. */
     private fun publishExtras() {
         session.setSessionExtras(
@@ -539,11 +577,23 @@ class PlaybackService : MediaLibraryService() {
                 if (sleepAtMs > 0) putLong(EXTRA_SLEEP_AT, sleepAtMs)
                 if (sleepEndOfSong) putBoolean(EXTRA_SLEEP_END_OF_SONG, true)
                 putInt(EXTRA_AUDIO_SESSION, player.audioSessionId)
-                player.currentMediaItem?.mediaId?.let { id -> streams.streamFor(id) }?.let { stream ->
+                val songId = player.currentMediaItem?.mediaId
+                val stream = songId?.let { streams.streamFor(it) }
+                val saved = if (stream == null && songId != null) savedAudio(songId) else null
+                if (stream != null) {
                     putString(EXTRA_STREAM_MIME, stream.format.mimeType)
                     putInt(EXTRA_STREAM_BITRATE, stream.format.bitrate)
                     putString(EXTRA_STREAM_SOURCE, stream.source)
                     stream.loudnessDb?.let { putDouble(EXTRA_STREAM_LOUDNESS, it) }
+                } else if (saved != null) {
+                    putString(EXTRA_STREAM_MIME, saved.mimeType)
+                    putInt(EXTRA_STREAM_BITRATE, saved.bitrate)
+                    putBoolean(EXTRA_STREAM_SAVED, true)
+                    putBoolean(EXTRA_STREAM_BITRATE_AVERAGE, saved.averaged)
+                    putLong(EXTRA_FILE_BYTES, saved.bytes)
+                    putInt(EXTRA_SAMPLE_RATE, saved.sampleRate)
+                    putInt(EXTRA_CHANNELS, saved.channels)
+                    streams.loudness[songId]?.let { putDouble(EXTRA_STREAM_LOUDNESS, it) }
                 }
                 equalizer?.let { eq ->
                     runCatching {
@@ -802,6 +852,11 @@ class PlaybackService : MediaLibraryService() {
         const val EXTRA_STREAM_BITRATE = "frequency.streamBitrate"
         const val EXTRA_STREAM_SOURCE = "frequency.streamSource"
         const val EXTRA_STREAM_LOUDNESS = "frequency.streamLoudness"
+        const val EXTRA_STREAM_SAVED = "frequency.streamSaved"
+        const val EXTRA_STREAM_BITRATE_AVERAGE = "frequency.streamBitrateAverage"
+        const val EXTRA_FILE_BYTES = "frequency.fileBytes"
+        const val EXTRA_SAMPLE_RATE = "frequency.sampleRate"
+        const val EXTRA_CHANNELS = "frequency.channels"
         const val EXTRA_EQ_LEVELS = "frequency.eqLevels"
         const val EXTRA_EQ_MIN = "frequency.eqMin"
         const val EXTRA_EQ_MAX = "frequency.eqMax"

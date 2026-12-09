@@ -95,6 +95,13 @@ class OfflinePages(private val dir: File) {
         if (file.exists()) json.decodeFromString(Entry.serializer(), file.readText()) else null
     }.getOrNull()
 
+    /** The covers of every saved page, so they can be kept for offline. Reads files: call off the main thread. */
+    fun thumbnails(): List<String> = listOf(ALBUMS, PLAYLISTS).flatMap { kind ->
+        File(dir, kind).listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { file ->
+            runCatching { json.decodeFromString(Entry.serializer(), file.readText()).thumbnailUrl }.getOrNull()
+        }
+    }
+
     /** Ids are letters, digits, '_' and '-'; anything else is replaced to keep a safe file name. */
     private fun fileFor(kind: String, id: String) = File(File(dir, kind), id.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json")
 

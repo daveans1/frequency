@@ -1,14 +1,17 @@
 package com.daveans.frequency.core.design.component
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -22,20 +25,26 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.theme.BrandColors
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import kotlinx.coroutines.launch
 
 data class DockTab(
     val label: String,
@@ -45,7 +54,8 @@ data class DockTab(
 
 /**
  * The floating dock: the mini player (once something has played) above the three tabs.
- * The active tab gets a filled icon and a small cyan dot, never colour alone.
+ * The active tab gets a filled icon inside a soft cyan pill that slides between tabs, its
+ * leading edge first, so the change reads as movement and not colour alone.
  * Above 150% text size the tabs also show their labels.
  */
 @Composable
@@ -66,26 +76,74 @@ fun Dock(
             .background(colors.dock),
     ) {
         miniPlayer?.invoke()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = FrequencyDimens.DockTabsHeight)
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            tabs.forEachIndexed { index, tab ->
-                // The weight sits on a plain Box: TooltipBox doesn't pass a weight on to its own
-                // layout, so given directly the first tab took the whole width and hid the others.
-                Box(Modifier.weight(1f)) {
-                    DockTabItem(
-                        tab = tab,
-                        selected = index == selectedIndex,
-                        showLabel = showLabels,
-                        onClick = { onSelect(index) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = FrequencyDimens.DockTabsHeight)) {
+            if (tabs.isNotEmpty() && selectedIndex in tabs.indices) {
+                SelectionPill(
+                    count = tabs.size,
+                    selectedIndex = selectedIndex,
+                    tabWidth = maxWidth / tabs.size,
+                    height = if (showLabels) 58.dp else 40.dp,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+            }
+            DockTabs(tabs, selectedIndex, showLabels, onSelect)
+        }
+    }
+}
+
+/**
+ * The highlight behind the active tab. Its two ends move on separate springs: the end in the
+ * direction of travel moves first and the other catches up, so the pill stretches as it slides.
+ */
+@Composable
+private fun SelectionPill(count: Int, selectedIndex: Int, tabWidth: Dp, height: Dp, modifier: Modifier = Modifier) {
+    val width = minOf(tabWidth - 12.dp, 68.dp)
+    fun startOf(index: Int) = tabWidth * index.coerceIn(0, count - 1) + (tabWidth - width) / 2
+    val start = remember { Animatable(startOf(selectedIndex), Dp.VectorConverter) }
+    val end = remember { Animatable(startOf(selectedIndex) + width, Dp.VectorConverter) }
+    LaunchedEffect(selectedIndex, tabWidth) {
+        val targetStart = startOf(selectedIndex)
+        val forward = targetStart > start.value
+        val lead = spring<Dp>(dampingRatio = 0.78f, stiffness = 900f)
+        val trail = spring<Dp>(dampingRatio = 0.85f, stiffness = 300f)
+        launch { start.animateTo(targetStart, if (forward) trail else lead) }
+        launch { end.animateTo(targetStart + width, if (forward) lead else trail) }
+    }
+    Box(
+        modifier
+            .offset { IntOffset(start.value.roundToPx(), 0) }
+            .layout { measurable, _ ->
+                val w = (end.value - start.value).coerceAtLeast(0.dp).roundToPx()
+                val h = height.roundToPx()
+                val placeable = measurable.measure(Constraints.fixed(w, h))
+                layout(w, h) { placeable.place(0, 0) }
+            }
+            .clip(CircleShape)
+            .background(BrandColors.Cyan.copy(alpha = 0.18f)),
+    )
+}
+
+@Composable
+private fun DockTabs(tabs: List<DockTab>, selectedIndex: Int, showLabels: Boolean, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = FrequencyDimens.DockTabsHeight)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEachIndexed { index, tab ->
+            // The weight sits on a plain Box: TooltipBox doesn't pass a weight on to its own
+            // layout, so given directly the first tab took the whole width and hid the others.
+            Box(Modifier.weight(1f)) {
+                DockTabItem(
+                    tab = tab,
+                    selected = index == selectedIndex,
+                    showLabel = showLabels,
+                    onClick = { onSelect(index) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -126,13 +184,6 @@ private fun DockTabItem(
             if (showLabel) {
                 Text(tab.label, style = FrequencyTheme.type.caption, color = tint)
             }
-            Spacer(Modifier.height(5.dp))
-            Box(
-                Modifier
-                    .size(5.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) BrandColors.Cyan else Color.Transparent),
-            )
         }
     }
 }
