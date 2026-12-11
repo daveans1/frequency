@@ -31,7 +31,7 @@ jobs:
           r=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin/retrace | head -n1)
           "$r" $m cur/.github/crash/trace.txt > out.txt || true
           cat out.txt
-          for c in b2.d i3.p1 i3.D0 Y1.q i2.s b2.m b2.q i2.G i3.u1 i2.v D2.a i3.g1 i3.e Z1.c b2.D Q3.i i3.l1 b2.l; do
+          for c in x4.w U4.a u5.q p5.a p5.J; do
             grep -E -- "-> $c:\$" $m >> classes.txt || true
           done
           cat classes.txt
