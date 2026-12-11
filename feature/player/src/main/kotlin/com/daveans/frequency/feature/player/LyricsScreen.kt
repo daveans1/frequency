@@ -1,7 +1,9 @@
 package com.daveans.frequency.feature.player
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -36,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -169,11 +170,13 @@ private fun SyncedLines(lines: List<LyricLine>, player: PlayerViewModel, onSeek:
         val middle = constraints.maxHeight / 3
         LaunchedEffect(current) {
             if (current < 0 || System.currentTimeMillis() - lastTouched < FOLLOW_PAUSE_MS) return@LaunchedEffect
+            // One eased glide to the new line, the same speed as the line's own fade and grow,
+            // so the lines move together instead of snapping.
             val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == current }
             if (info != null) {
-                listState.animateScrollBy((info.offset - middle).toFloat())
+                listState.animateScrollBy((info.offset - middle).toFloat(), tween(LINE_MOVE_MS, easing = FastOutSlowInEasing))
             } else {
-                listState.scrollToItem(current, -middle)
+                listState.animateScrollToItem(current, -middle)
             }
         }
         LazyColumn(
@@ -192,8 +195,14 @@ private fun SyncedLines(lines: List<LyricLine>, player: PlayerViewModel, onSeek:
 @Composable
 private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onClick: () -> Unit) {
     val colors = FrequencyTheme.colors
-    val scale by animateFloatAsState(if (isCurrent) 1f else 0.86f, label = "lyricScale")
-    val color by animateColorAsState(if (isCurrent) colors.text else colors.textSecondary, label = "lyricColor")
+    val motion = tween<Float>(LINE_MOVE_MS, easing = FastOutSlowInEasing)
+    val scale by animateFloatAsState(if (isCurrent) 1f else 0.86f, motion, label = "lyricScale")
+    val fade by animateFloatAsState(if (isPast) 0.7f else 1f, motion, label = "lyricFade")
+    val color by animateColorAsState(
+        if (isCurrent) colors.text else colors.textSecondary,
+        tween(LINE_MOVE_MS, easing = FastOutSlowInEasing),
+        label = "lyricColor",
+    )
     Text(
         line.text.ifBlank { "♪" },
         style = FrequencyTheme.type.title.copy(fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 32.sp),
@@ -201,8 +210,8 @@ private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onCli
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .alpha(if (isPast) 0.7f else 1f)
             .graphicsLayer {
+                alpha = fade
                 scaleX = scale
                 scaleY = scale
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
@@ -212,3 +221,6 @@ private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onCli
 }
 
 private const val FOLLOW_PAUSE_MS = 3_000L
+
+/** How long a line takes to glide into place, brighten and grow. */
+private const val LINE_MOVE_MS = 550

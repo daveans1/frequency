@@ -1,7 +1,9 @@
 package com.daveans.frequency.feature.search
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +74,7 @@ import com.daveans.frequency.core.design.music.MusicActions
 import com.daveans.frequency.core.design.music.SongListRow
 import com.daveans.frequency.core.design.music.SongRowsPlaceholder
 import com.daveans.frequency.core.design.music.itemSubtitle
+import com.daveans.frequency.core.design.music.longPress
 import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
@@ -312,9 +315,11 @@ private fun LazyListScope.results(
 }
 
 /** The best match, bigger, with Play for a song. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TopResultCard(item: BrowseItem, onOpen: () -> Unit, onPlay: (() -> Unit)?, onMore: (() -> Unit)?) {
     val colors = FrequencyTheme.colors
+    val actions = LocalMusicActions.current
     Column(Modifier.padding(vertical = 8.dp)) {
         Text(stringResource(R.string.search_top_result), style = FrequencyTheme.type.label, color = colors.textSecondary)
         Row(
@@ -323,7 +328,7 @@ private fun TopResultCard(item: BrowseItem, onOpen: () -> Unit, onPlay: (() -> U
                 .fillMaxWidth()
                 .clip(FrequencyShapes.Card)
                 .background(colors.surface)
-                .clickable(onClick = onOpen)
+                .combinedClickable(onClick = onOpen, onLongClick = { actions.longPress(item) })
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),

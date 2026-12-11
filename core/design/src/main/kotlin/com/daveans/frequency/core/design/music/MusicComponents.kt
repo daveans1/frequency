@@ -144,6 +144,7 @@ fun DownloadedBadge(modifier: Modifier = Modifier) {
 }
 
 /** A row for any item: round cover for artists, square for the rest. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BrowseItemRow(
     item: BrowseItem,
@@ -151,13 +152,16 @@ fun BrowseItemRow(
     onMore: (() -> Unit)?,
     modifier: Modifier = Modifier,
     subtitle: String = itemSubtitle(item),
+    /** A long press shows the item's options unless a screen gives its own. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = FrequencyTheme.colors
+    val actions = LocalMusicActions.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { actions.longPress(item) })
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

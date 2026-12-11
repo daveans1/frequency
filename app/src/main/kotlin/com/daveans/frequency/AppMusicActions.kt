@@ -12,21 +12,27 @@ import androidx.navigation.NavHostController
 import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.music.MusicActions
 import com.daveans.frequency.core.design.music.SongOptionExtra
+import com.daveans.frequency.core.model.AlbumItem
+import com.daveans.frequency.core.model.ArtistItem
+import com.daveans.frequency.core.model.BrowseItem
+import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
-import com.daveans.frequency.feature.browse.OpenShelves
-import com.daveans.frequency.feature.browse.ShelfRoute
 import com.daveans.frequency.core.model.Song
-import com.daveans.frequency.feature.browse.AlbumRoute
+import com.daveans.frequency.core.model.SongItem
 import com.daveans.frequency.core.player.DownloadRefusal
+import com.daveans.frequency.feature.browse.AlbumRoute
 import com.daveans.frequency.feature.browse.ArtistRoute
 import com.daveans.frequency.feature.browse.DownloadsRoute
 import com.daveans.frequency.feature.browse.HistoryRoute
 import com.daveans.frequency.feature.browse.MoodRoute
+import com.daveans.frequency.feature.browse.OpenShelves
 import com.daveans.frequency.feature.browse.PlaylistRoute
+import com.daveans.frequency.feature.browse.ShelfRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The options sheet's subject: a song and any extra rows from where it was opened. */
@@ -53,6 +59,12 @@ class AppMusicActions(
 
     /** The song whose options sheet is open, if any. */
     var options by mutableStateOf<OptionsRequest?>(null)
+
+    /** The album, playlist or artist whose options sheet is open, if any. */
+    var itemOptions by mutableStateOf<BrowseItem?>(null)
+
+    /** The song whose details sheet is open, if any. */
+    var songInfo by mutableStateOf<Song?>(null)
 
     /** Songs waiting for the person to pick a playlist. */
     var addingToPlaylist by mutableStateOf<List<Song>?>(null)
@@ -98,6 +110,67 @@ class AppMusicActions(
 
     override fun showSongOptions(song: Song, extras: List<SongOptionExtra>, fromPlayer: Boolean) {
         options = OptionsRequest(song, extras, fromPlayer)
+    }
+
+    override fun showItemOptions(item: BrowseItem) {
+        if (item is SongItem) showSongOptions(item.song) else itemOptions = item
+    }
+
+    override fun showSongDetails(song: Song) {
+        songInfo = song
+    }
+
+    /** Loads the songs of an album or playlist, then runs [block]; says so when nothing loads. */
+    fun withSongs(item: BrowseItem, block: (List<Song>) -> Unit) {
+        scope.launch {
+            val songs = runCatching { songsOf(item) }.getOrDefault(emptyList())
+            if (songs.isEmpty()) showMessage(context.getString(R.string.play_failed)) else block(songs)
+        }
+    }
+
+    /** An album's or playlist's songs: from YouTube Music, or for an album offline, its downloaded songs. */
+    private suspend fun songsOf(item: BrowseItem): List<Song> {
+        val library = container.libraryRepository
+        return when (item) {
+            is SongItem -> listOf(item.song)
+            is AlbumItem -> runCatching { container.youTubeMusic.album(item.id).songs }
+                .getOrElse { container.downloadRepository.done().first().filter { it.album?.id == item.id } }
+            is PlaylistItem -> when {
+                item.id == PlaylistRoute.LIKED -> library.likedSongs().first()
+                LibraryRepository.isLocalPlaylist(item.id) -> library.playlistSongs(item.id).first()
+                item.id.startsWith("RD") -> container.youTubeMusic.next(null, item.id).items
+                else -> container.youTubeMusic.playlist(item.id, maxPages = 3).songs
+            }
+            is ArtistItem -> emptyList()
+        }
+    }
+
+    fun playNextAll(songs: List<Song>) {
+        player.playNext(songs)
+        showMessage(context.getString(R.string.options_playing_next))
+    }
+
+    fun addAllToQueue(songs: List<Song>) {
+        player.addToQueue(songs)
+        showMessage(context.getString(R.string.options_added_to_queue))
+    }
+
+    /** An artist's songs shuffled, or their radio, from their page. */
+    fun playArtist(artistId: String, radio: Boolean) {
+        scope.launch {
+            val page = runCatching { container.youTubeMusic.artist(artistId) }.getOrNull()
+            val playlistId = if (radio) page?.radioPlaylistId else page?.shufflePlaylistId
+            if (page == null || playlistId == null) {
+                showMessage(context.getString(R.string.play_failed))
+                return@launch
+            }
+            val source = if (radio) {
+                QueueSource(context.getString(R.string.radio_title, page.artist.name), QueueSource.Kind.Radio, artistId)
+            } else {
+                QueueSource(page.artist.name, QueueSource.Kind.Artist, artistId)
+            }
+            playPlaylist(playlistId, source, shuffle = !radio)
+        }
     }
 
     override fun addToPlaylist(songs: List<Song>) {

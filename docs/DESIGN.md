@@ -49,7 +49,7 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 
 - **Three tabs:** Home, Search, Library, shown as icons in one floating dock at the bottom. The dock also holds the mini player, so the common actions sit within thumb reach.
 - **Your photo, top right of every tab,** opens the account menu as a bottom sheet.
-- **One options sheet for every song:** the player's More button and the three dots on any song in a list open the same sheet.
+- **One options sheet for every song:** the player's More button, the three dots on any song in a list, and a long press on any song anywhere open the same sheet, which includes Details. A long press on an album, playlist or artist opens a matching sheet: Play, Shuffle (Start radio for an artist), Play next, Add to queue, Add to playlist, Download, Save to library, Share, Go to artist.
 - **Progressive disclosure:** only what you use every few seconds is big on screen; occasional actions live one tap away.
 - **Icons without labels where the meaning is familiar** (tabs, player tools). Each has a screen-reader name and shows its name on long press. Lists (options, account menu, settings) keep their words.
 
@@ -75,7 +75,7 @@ Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, 
 Song header, then three quick actions (Add to playlist, Download, Share), then Start radio, Go to album, Go to artist, Sleep timer, Equalizer, Song details (quality and source), Not interested.
 
 ### Comments
-A sheet over the player showing the song's **YouTube comments**: count, sort by Top / Newest / By time, and a small "Comments from: Song · Music video" switch when the song has a linked music video (it changes only the comments shown; the app plays audio only and has no video player). Each comment shows avatar, name, the moment it mentions (if any, tap to jump), age, text, Reply and like. The composer has an "At 2:21" toggle (on by default) that starts the comment with the current time, and a one-line note "Posts publicly on YouTube as @handle". Long-press a comment (or its three dots) for Report to YouTube, Hide this person (on this phone), Copy text, and Delete on your own. Anyone can read without signing in; tapping the composer offers "Sign in to YouTube Music to comment".
+A sheet over the player showing the song's **YouTube comments**: count, sort by Top / Newest / By time, and a small "Comments from: Song · Music video" switch when the song has a linked music video (it changes only the comments shown; the app plays audio only and has no video player). Each comment shows avatar, name, the moment it mentions (if any, tap to jump), age, text, Reply and like. Names are small and grey so the comment itself leads (David, 11 December 2026). The composer has an "At 2:21" toggle (on by default) that starts the comment with that time: the time follows the song until you start typing, then stays put, and shows as a small tag inside the text box, and a one-line note "Posts publicly on YouTube as @handle". Long-press a comment (or its three dots) for Report to YouTube, Hide this person (on this phone), Copy text, and Delete on your own. Anyone can read without signing in; tapping the composer offers "Sign in to YouTube Music to comment".
 
 ### Library
 Title with New playlist and account photo, filter chips (All, Playlists, Albums, Artists), Liked songs and Downloaded tiles, then recent items with a downloaded marker and a three-dot menu.
