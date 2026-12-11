@@ -177,6 +177,22 @@ class PlayerConnection(private val context: Context) {
         if (c.mediaItemCount == 1) { c.prepare(); c.play() }
     }
 
+    /** Puts [songs] right after the current song, in their order. */
+    fun playNext(songs: List<Song>) = withController { c ->
+        if (songs.isNotEmpty()) {
+            val at = if (c.mediaItemCount == 0) 0 else c.currentMediaItemIndex + 1
+            c.addMediaItems(at, songs.map { it.toMediaItem() })
+            if (c.mediaItemCount == songs.size) { c.prepare(); c.play() }
+        }
+    }
+
+    fun addToQueue(songs: List<Song>) = withController { c ->
+        if (songs.isNotEmpty()) {
+            c.addMediaItems(songs.map { it.toMediaItem() })
+            if (c.mediaItemCount == songs.size) { c.prepare(); c.play() }
+        }
+    }
+
     fun addToQueue(song: Song) = withController { c ->
         c.addMediaItem(song.toMediaItem())
         if (c.mediaItemCount == 1) { c.prepare(); c.play() }

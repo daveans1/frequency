@@ -64,6 +64,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.Dock
 import com.daveans.frequency.core.design.component.DockTab
 import com.daveans.frequency.core.design.component.LocalAccountPhoto
@@ -71,13 +72,22 @@ import com.daveans.frequency.core.design.music.DownloadsView
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.ShareLinks
+import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.LocalDockClearance
+import com.daveans.frequency.core.model.AlbumItem
+import com.daveans.frequency.core.model.ArtistItem
+import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadState
+import com.daveans.frequency.core.model.PlaylistItem
+import com.daveans.frequency.core.model.QueueSource
+import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.core.model.SongItem
 import com.daveans.frequency.core.model.UserSettings
 import com.daveans.frequency.feature.browse.BrowseDependencies
+import com.daveans.frequency.feature.browse.PlaylistRoute
 import com.daveans.frequency.feature.browse.browseGraph
 import com.daveans.frequency.feature.home.HomeRoute
 import com.daveans.frequency.feature.home.homeScreen
@@ -109,6 +119,7 @@ import com.daveans.frequency.feature.settings.SignInRoute
 import com.daveans.frequency.feature.settings.settingsGraph
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -532,10 +543,21 @@ fun FrequencyApp(
                         if (playback.current?.id == song.id) container.playerConnection.next()
                         actions.showMessage(notInterestedText)
                     },
+                    details = { actions.showSongDetails(song) },
                 ),
                 fromPlayer = request.fromPlayer,
                 onDismiss = { actions.options = null },
             )
+        }
+
+        actions.itemOptions?.let { item ->
+            ItemOptionsHost(item, actions, container)
+        }
+
+        actions.songInfo?.let { song ->
+            val downloads by container.downloadRepository.all().collectAsStateWithLifecycle(initialValue = emptyList())
+            val bytes = downloads.firstOrNull { it.song.id == song.id && it.state == DownloadState.Done }?.bytes
+            SongInfoSheet(song = song, savedBytes = bytes, onDismiss = { actions.songInfo = null })
         }
 
         actions.addingToPlaylist?.let { songs ->
@@ -589,3 +611,72 @@ private fun NavHostController.navigateToTab(tab: TopLevel) {
 
 /** How many "Not interested" songs are remembered; the oldest drop off. */
 private const val NOT_INTERESTED_MAX = 500
+
+/** The options sheet for a long-pressed album, playlist or artist, wired to the app's actions. */
+@Composable
+private fun ItemOptionsHost(item: BrowseItem, actions: AppMusicActions, container: AppContainer) {
+    val library = container.libraryRepository
+    val savedFlow = remember(item) {
+        when (item) {
+            is AlbumItem -> library.isAlbumSaved(item.id)
+            is ArtistItem -> library.isArtistSaved(item.id)
+            is PlaylistItem -> library.isPlaylistSaved(item.id)
+            is SongItem -> flowOf(false)
+        }
+    }
+    val saved by savedFlow.collectAsStateWithLifecycle(initialValue = false)
+    val savedText = stringResource(R.string.item_options_saved)
+    val removedText = stringResource(R.string.item_options_removed)
+    // Liked songs and playlists made on this phone are already the library's own.
+    val own = item is PlaylistItem && (item.id == PlaylistRoute.LIKED || LibraryRepository.isLocalPlaylist(item.id))
+    val source = when (item) {
+        is AlbumItem -> QueueSource(item.title, QueueSource.Kind.Album, item.id)
+        is PlaylistItem -> if (item.id == PlaylistRoute.LIKED) {
+            QueueSource(item.title, QueueSource.Kind.LikedSongs)
+        } else {
+            QueueSource(item.title, QueueSource.Kind.Playlist, item.id)
+        }
+        else -> null
+    }
+    val songs = item is AlbumItem || item is PlaylistItem
+    fun withSongs(block: (List<Song>) -> Unit): (() -> Unit)? = if (songs) { { actions.withSongs(item, block) } } else null
+    ItemOptionsSheet(
+        item = item,
+        saved = saved,
+        handlers = ItemOptionHandlers(
+            play = withSongs { actions.play(it, 0, source) },
+            shuffle = withSongs { actions.play(it, 0, source, shuffle = true) }
+                ?: { actions.playArtist(item.id, radio = false) },
+            startRadio = if (item is ArtistItem) { { actions.playArtist(item.id, radio = true) } } else null,
+            playNext = withSongs(actions::playNextAll),
+            addToQueue = withSongs(actions::addAllToQueue),
+            addToPlaylist = withSongs { actions.addToPlaylist(it) },
+            download = withSongs { actions.download(it) },
+            share = when {
+                own -> null
+                item is AlbumItem -> { { actions.share(item.title, ShareLinks.album(item.id)) } }
+                item is ArtistItem -> { { actions.share(item.title, ShareLinks.artist(item.id)) } }
+                else -> { { actions.share(item.title, ShareLinks.playlist(item.id)) } }
+            },
+            toggleSaved = if (own) {
+                null
+            } else {
+                {
+                    val save = !saved
+                    container.appScope.launch {
+                        when (item) {
+                            is AlbumItem -> library.setAlbumSaved(item.album, save)
+                            is ArtistItem -> library.setArtistSaved(item.artist, save)
+                            is PlaylistItem -> library.setPlaylistSaved(item.playlist, item.author, save)
+                            is SongItem -> Unit
+                        }
+                    }
+                    actions.showMessage(if (save) savedText else removedText)
+                }
+            },
+            goToArtist = (item as? AlbumItem)?.album?.artists?.firstNotNullOfOrNull { it.id }?.let { id -> { actions.openArtist(id) } },
+            open = { actions.open(item) },
+        ),
+        onDismiss = { actions.itemOptions = null },
+    )
+}

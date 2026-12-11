@@ -42,6 +42,14 @@ interface MusicActions {
 
     fun showSongOptions(song: Song, extras: List<SongOptionExtra> = emptyList(), fromPlayer: Boolean = false)
 
+    /** Options for any item: a song's sheet, or play, queue, save and share for an album, playlist or artist. */
+    fun showItemOptions(item: BrowseItem) {
+        if (item is SongItem) showSongOptions(item.song)
+    }
+
+    /** A song's details: artists, album, length, whether it's saved on the phone, and its id. */
+    fun showSongDetails(song: Song) {}
+
     /** Opens the "Add to playlist" sheet for these songs. */
     fun addToPlaylist(songs: List<Song>)
 
@@ -106,7 +114,5 @@ object ShareLinks {
     fun artist(id: String) = "https://music.youtube.com/channel/$id"
 }
 
-/** A long press on a tile: a song shows its options; other items have none yet. */
-fun MusicActions.longPress(item: BrowseItem) {
-    if (item is SongItem) showSongOptions(item.song)
-}
+/** A long press anywhere: a song shows its options, an album, playlist or artist shows theirs. */
+fun MusicActions.longPress(item: BrowseItem) = showItemOptions(item)

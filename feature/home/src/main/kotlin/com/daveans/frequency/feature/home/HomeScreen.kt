@@ -1,7 +1,9 @@
 package com.daveans.frequency.feature.home
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -296,6 +298,7 @@ fun HomeScreen(
                             JumpBackTile(
                                 song = song,
                                 onClick = { actions.play(recent, index, source) },
+                                onLongClick = { actions.showSongOptions(song) },
                                 modifier = Modifier.width(tile),
                             )
                         }
@@ -349,15 +352,17 @@ fun HomeScreen(
 }
 
 /** The Daily Mix hero card: cover, title, subtitle and a round play button. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MixCard(item: PlaylistItem, onOpen: () -> Unit, onPlay: () -> Unit, modifier: Modifier = Modifier) {
     val colors = FrequencyTheme.colors
+    val actions = LocalMusicActions.current
     Row(
         modifier
             .fillMaxWidth()
             .clip(FrequencyShapes.Card)
             .background(colors.surface)
-            .clickable(onClick = onOpen)
+            .combinedClickable(onClick = onOpen, onLongClick = { actions.longPress(item) })
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -378,10 +383,11 @@ private fun MixCard(item: PlaylistItem, onOpen: () -> Unit, onPlay: () -> Unit, 
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun JumpBackTile(song: Song, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun JumpBackTile(song: Song, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
     // No clip on the tile: a rounded clip cut the first letter of the title's last line.
-    Column(modifier.clickable(onClick = onClick)) {
+    Column(modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         Cover(resizeThumbnail(song.thumbnailUrl, 300), Modifier.fillMaxWidth().aspectRatio(1f), size = null, shape = FrequencyShapes.Card)
         Spacer(Modifier.height(8.dp))
         Text(song.title, style = FrequencyTheme.type.label, color = FrequencyTheme.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -114,6 +114,12 @@ fun CommentsSheet(
     var draft by rememberSaveable { mutableStateOf("") }
     var replyingTo by remember { mutableStateOf<ReplyTarget?>(null) }
     var atMoment by rememberSaveable { mutableStateOf(true) }
+    // The moment follows the song until the person starts writing, then stays where they began,
+    // so the comment is stamped with the part they're writing about.
+    var pinnedMs by rememberSaveable { mutableStateOf<Long?>(null) }
+    val writing = draft.isNotEmpty()
+    LaunchedEffect(writing) { pinnedMs = if (writing) position else null }
+    val moment = pinnedMs ?: position
     var deleting by remember { mutableStateOf<Comment?>(null) }
     val focus = remember { FocusRequester() }
     val eventText = mapOf(
@@ -285,17 +291,21 @@ fun CommentsSheet(
                     onDraftChange = { draft = it },
                     replyingTo = replyingTo?.comment,
                     onCancelReply = { replyingTo = null },
-                    momentMs = position.takeIf { canSeek && replyingTo == null && atMoment },
+                    momentMs = moment.takeIf { canSeek && replyingTo == null && atMoment },
                     showMoment = canSeek && replyingTo == null,
-                    onMomentToggle = { atMoment = !atMoment },
-                    momentLabel = formatTime(position),
+                    onMomentToggle = {
+                        atMoment = !atMoment
+                        // Turned back on: stamp the part playing now.
+                        if (atMoment && writing) pinnedMs = position
+                    },
+                    momentLabel = formatTime(moment),
                     handle = posting.handle,
                     available = replyingTo != null || state.createParams != null,
                     loaded = state.status == CommentsStatus.Ready,
                     sending = state.posting,
                     focus = focus,
                     onSend = {
-                        val at = position.takeIf { canSeek && replyingTo == null && atMoment }
+                        val at = moment.takeIf { canSeek && replyingTo == null && atMoment }
                         val target = replyingTo
                         if (viewModel.post(draft, target?.comment, target?.thread, at)) {
                             draft = ""
@@ -386,6 +396,19 @@ private fun Composer(
                 .heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // The stamp the comment will start with, so it's clear the time goes with it.
+            if (momentMs != null) {
+                Text(
+                    momentLabel,
+                    style = FrequencyTheme.type.caption,
+                    color = colors.text,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .clip(FrequencyShapes.Pill)
+                        .background(colors.background)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
             Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
                 if (draft.isEmpty()) {
                     Text(
@@ -498,8 +521,8 @@ private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCal
                 }
                 Text(
                     comment.authorName,
-                    style = FrequencyTheme.type.label,
-                    color = colors.text,
+                    style = FrequencyTheme.type.caption,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -511,7 +534,7 @@ private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCal
                 val jump = stringResource(R.string.comments_jump_to, time)
                 Text(
                     stringResource(R.string.comments_at, time),
-                    style = FrequencyTheme.type.label,
+                    style = FrequencyTheme.type.caption,
                     color = if (canSeek) colors.text else colors.textSecondary,
                     modifier = Modifier
                         .padding(vertical = 4.dp)
