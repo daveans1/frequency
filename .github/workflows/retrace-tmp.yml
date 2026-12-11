@@ -1,0 +1,39 @@
+name: Retrace 0.1.9 (temporary)
+on:
+  push:
+    branches: [claude/project-thread-n9sj3e]
+permissions:
+  contents: read
+jobs:
+  retrace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: cur
+      - uses: actions/checkout@v5
+        with:
+          ref: v0.1.9
+          path: old
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build 0.1.9 release (unsigned)
+        working-directory: old
+        run: ./gradlew assembleRelease --stacktrace
+      - name: Retrace
+        run: |
+          m=old/app/build/outputs/mapping/release/mapping.txt
+          ls -la $m
+          r=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin/retrace | head -n1)
+          "$r" $m cur/.github/crash/trace.txt > out.txt || true
+          cat out.txt
+          for c in b2.d i3.p1 i3.D0 Y1.q i2.s b2.m b2.q i2.G i3.u1 i2.v D2.a i3.g1 i3.e Z1.c b2.D Q3.i i3.l1 b2.l; do
+            grep -E -- "-> $c:\$" $m >> classes.txt || true
+          done
+          cat classes.txt
+          msg=$( (cat out.txt; echo ----; cat classes.txt) | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
+          echo "::notice title=retrace::$msg"
