@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -123,7 +124,7 @@ class PlaybackService : MediaLibraryService() {
             intent.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
-        session = MediaLibrarySession.Builder(this, player, LibraryCallback())
+        session = MediaLibrarySession.Builder(this, SessionPlayer(player), LibraryCallback())
             .apply { openApp?.let { setSessionActivity(it) } }
             .build()
 
@@ -233,9 +234,9 @@ class PlaybackService : MediaLibraryService() {
         }
         val songs = withTimeoutOrNull(QUICK_PLAY_TIMEOUT_MS) { runCatching { deps.quickPlaySongs(kind) }.getOrNull() }.orEmpty()
         if (songs.isEmpty()) return
-        player.shuffleModeEnabled = false
+        setShuffle(false)
         player.setMediaItems(songs.map { it.toMediaItem() }, songs.indices.random(), 0L)
-        player.shuffleModeEnabled = true
+        setShuffle(true)
         player.prepare()
         player.play()
     }
@@ -373,12 +374,6 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             fadeInCurrent = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
-        }
-
-        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            if (shuffleModeEnabled == queueShuffled) return
-            queueShuffled = shuffleModeEnabled
-            if (shuffleModeEnabled) shuffleQueue() else unshuffleQueue()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -786,6 +781,27 @@ class PlaybackService : MediaLibraryService() {
      * Add to queue, autoplay) go where they were put. The player's own shuffle order left songs
      * out, placed new ones before the current song where they never played, and ended early.
      */
+    /**
+     * Turns shuffle on or off and rearranges the queue to match. The queue is rearranged only after
+     * the player has told every listener about the shuffle change. Rearranging it from inside a
+     * listener (as onShuffleModeEnabledChanged once did) let the media session read an old queue
+     * with the new position and crash ("IllegalStateException" in PlayerInfo).
+     */
+    private fun setShuffle(enabled: Boolean) {
+        player.shuffleModeEnabled = enabled
+        if (enabled == queueShuffled) return
+        queueShuffled = enabled
+        if (enabled) shuffleQueue() else unshuffleQueue()
+    }
+
+    /**
+     * The player the media session hands to the app's screens, the notification, Bluetooth and
+     * widgets. Their shuffle button goes through [setShuffle], so it rearranges the queue safely.
+     */
+    private inner class SessionPlayer(player: Player) : ForwardingPlayer(player) {
+        override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) = setShuffle(shuffleModeEnabled)
+    }
+
     private fun shuffleQueue() {
         val items = queueItems()
         unshuffledIds = items.map { it.mediaId }
