@@ -61,6 +61,7 @@ import com.daveans.frequency.core.design.component.AccountAvatarButton
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.ErrorState
+import com.daveans.frequency.core.design.component.FilledRoundButton
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.QuietButton
@@ -345,9 +346,7 @@ private fun TopResultCard(item: BrowseItem, onOpen: () -> Unit, onPlay: (() -> U
                 Text(itemSubtitle(item), style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (onPlay != null) {
-                IconButton(onClick = onPlay, modifier = Modifier.size(48.dp).clip(CircleShape).background(colors.text)) {
-                    Icon(Icons.Rounded.PlayArrow, stringResource(R.string.search_play), tint = colors.background)
-                }
+                FilledRoundButton(Icons.Rounded.PlayArrow, stringResource(R.string.search_play), onPlay, size = 48.dp, iconSize = 24.dp)
             }
             if (onMore != null) {
                 FrequencyIconButton(Icons.Rounded.MoreVert, stringResource(R.string.search_song_options, item.title), onMore)

@@ -54,6 +54,7 @@ import com.daveans.frequency.core.design.component.BrandLockup
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.ErrorState
+import com.daveans.frequency.core.design.component.FilledRoundButton
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.RefreshBox
@@ -546,14 +547,13 @@ private fun MixCard(item: PlaylistItem, onOpen: () -> Unit, onPlay: () -> Unit, 
             Text(item.title, style = FrequencyTheme.type.section, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(itemSubtitle(item), style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onClick = onPlay, modifier = Modifier.size(52.dp).clip(CircleShape).background(colors.text)) {
-            Icon(
-                Icons.Rounded.PlayArrow,
-                contentDescription = stringResource(R.string.home_play_mix, item.title),
-                tint = colors.background,
-                modifier = Modifier.size(28.dp),
-            )
-        }
+        FilledRoundButton(
+            icon = Icons.Rounded.PlayArrow,
+            contentDescription = stringResource(R.string.home_play_mix, item.title),
+            onClick = onPlay,
+            size = 52.dp,
+            iconSize = 28.dp,
+        )
     }
 }
 

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.R
 import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.FilledRoundButton
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.SectionHeader
@@ -389,17 +390,13 @@ fun CollectionHeader(
                 Spacer(Modifier.width(8.dp))
             }
             if (onPlay != null) {
-                IconButton(
+                FilledRoundButton(
+                    icon = Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(R.string.design_play),
                     onClick = onPlay,
-                    modifier = Modifier.size(60.dp).clip(CircleShape).background(colors.text),
-                ) {
-                    Icon(
-                        Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(R.string.design_play),
-                        tint = colors.background,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
+                    size = 60.dp,
+                    iconSize = 32.dp,
+                )
             }
         }
     }
