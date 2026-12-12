@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -67,6 +66,7 @@ import androidx.navigation.compose.rememberNavController
 import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.Dock
 import com.daveans.frequency.core.design.component.DockTab
+import com.daveans.frequency.core.design.component.FrequencySnackbarHost
 import com.daveans.frequency.core.design.component.LocalAccountPhoto
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.DownloadsView
@@ -416,7 +416,7 @@ fun FrequencyApp(
                 },
             )
 
-            SnackbarHost(
+            FrequencySnackbarHost(
                 snackbar,
                 Modifier
                     .align(Alignment.BottomCenter)

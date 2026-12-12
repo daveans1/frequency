@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import kotlinx.coroutines.launch
@@ -62,6 +63,8 @@ fun MiniPlayer(
     var downDrag by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val openLabel = stringResource(R.string.player_open)
+    val actions = LocalMusicActions.current
+    val stoppedLabel = stringResource(R.string.mini_player_stopped)
 
     Column(
         modifier
@@ -93,8 +96,11 @@ fun MiniPlayer(
                     val pulled = downDrag
                     when {
                         pulled > SWIPE_AWAY_PX -> {
-                            viewModel.connection.stopAndClear()
+                            val connection = viewModel.connection
+                            val cleared = connection.stopAndClear()
                             downDrag = 0f
+                            // Undo brings back the queue, the song and the spot in it.
+                            actions.showMessage(stoppedLabel, cleared?.let { { connection.restore(it) } })
                         }
                         pulled > 0f -> scope.launch {
                             // Cancelled: ease back into place rather than jumping.
