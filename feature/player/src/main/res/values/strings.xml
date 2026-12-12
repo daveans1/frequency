@@ -140,4 +140,15 @@
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>
     </plurals>
+    <!-- Music videos -->
+    <string name="video_switch_song">Song</string>
+    <string name="video_switch_video">Video</string>
+    <string name="video_fullscreen">Watch fullscreen</string>
+    <string name="video_exit_fullscreen">Exit fullscreen</string>
+    <string name="video_show_controls">Show controls</string>
+    <string name="video_hide_controls">Hide controls</string>
+    <string name="video_waiting_for_wifi">Videos play on Wi-Fi only. Change this in Settings.</string>
+    <string name="video_failed">This video couldn\'t load, so the song is playing.</string>
+    <string name="details_video">Video</string>
+    <string name="details_video_value">%1$dp %2$s</string>
 </resources>

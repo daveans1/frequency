@@ -41,6 +41,21 @@ data class AudioFormat(
     val isAac get() = mimeType.contains("mp4a")
 }
 
+/** One video-only format offered for a music video (its picture, without sound). */
+data class VideoFormat(
+    val itag: Int,
+    val url: String?,
+    val mimeType: String,
+    val width: Int,
+    val height: Int,
+    val bitrate: Int,
+    val contentLength: Long?,
+) {
+    /** H.264, which every phone decodes in hardware. */
+    val isAvc get() = mimeType.contains("avc1")
+    val isVp9 get() = mimeType.contains("vp9") || mimeType.contains("vp09")
+}
+
 sealed interface PlayerResponse {
     data class Playable(
         val videoId: String,
@@ -48,6 +63,8 @@ sealed interface PlayerResponse {
         val loudnessDb: Double?,
         val expiresInSeconds: Long?,
         val durationMs: Long?,
+        /** The picture-only formats, for playing a music video. Empty for songs. */
+        val videoFormats: List<VideoFormat> = emptyList(),
     ) : PlayerResponse
 
     /** YouTube said no: [status] is its own code, e.g. LOGIN_REQUIRED or UNPLAYABLE. */

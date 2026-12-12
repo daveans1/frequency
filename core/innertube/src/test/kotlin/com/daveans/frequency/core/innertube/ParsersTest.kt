@@ -58,6 +58,13 @@ class ParsersTest {
     }
 
     @Test
+    fun `player keeps video formats apart, for music videos`() {
+        val result = Parsers.player(load("player_ok.json"), "h5EofwRzit0") as PlayerResponse.Playable
+        assertEquals(listOf(137), result.videoFormats.map { it.itag })
+        assertTrue(result.videoFormats.single().isAvc)
+    }
+
+    @Test
     fun `age restriction is recognised`() {
         val result = Parsers.player(load("player_login_required.json"), "x") as PlayerResponse.Blocked
         assertTrue(result.isAgeRestricted)

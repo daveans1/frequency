@@ -158,4 +158,12 @@
     <string name="about_update_install">Install %1$s</string>
     <string name="about_auto_update">Check every day</string>
     <string name="about_auto_update_summary">Looks for a new version once a day and shows a banner when there is one. Android asks you before anything installs.</string>
+    <!-- Music videos -->
+    <string name="video_section">Music videos</string>
+    <string name="video_play">Play music videos</string>
+    <string name="video_play_summary">When a song has a music video, show it in place of the cover. The Song/Video switch on Now playing changes this too. The video loads only while Now playing is on screen.</string>
+    <string name="video_wifi_only">Videos on Wi-Fi only</string>
+    <string name="video_wifi_only_summary">On mobile data, music videos play as songs to save data.</string>
+    <string name="video_quality">Video quality</string>
+    <string name="video_quality_lines">%1$dp</string>
 </resources>

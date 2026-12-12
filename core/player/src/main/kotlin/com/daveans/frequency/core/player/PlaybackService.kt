@@ -24,7 +24,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder.UnshuffledShuffleOrder
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -97,6 +96,28 @@ class PlaybackService : MediaLibraryService() {
     /** The built-in equalizer on the player's audio session; null when the phone has none. */
     private var equalizer: Equalizer? = null
 
+    // ---- music videos ----
+
+    /** Music videos play as videos. Follows the setting, and changes at once with the Song/Video switch. */
+    private var playVideos = false
+    private var storedPlayVideos: Boolean? = null
+
+    /** Songs whose video wouldn't play this session; they play as songs. */
+    private val videoFailed = mutableSetOf<String>()
+
+    /** Songs whose video failed for want of a connection; tried again when one comes back. */
+    private val videoOffline = mutableSetOf<String>()
+
+    /** Songs being looked up for a linked music video, and lookups that failed (tried again once online). */
+    private val lookingUp = mutableSetOf<String>()
+    private val lookupFailed = mutableSetOf<String>()
+
+    /** A song switched between song and video: the same play goes on, so it isn't counted again. */
+    private var switchingSongId: String? = null
+
+    /** Someone is looking at the video (Now playing is open), so the picture is worth loading. */
+    private var videoShown = false
+
     override fun onCreate() {
         super.onCreate()
         deps = (application as PlaybackDependencies.Provider).playbackDependencies
@@ -104,7 +125,7 @@ class PlaybackService : MediaLibraryService() {
         queueStore = QueueStore(this)
 
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(streams.create()))
+            .setMediaSourceFactory(QueueMediaSourceFactory(streams.create(), streams.forVideos()))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -118,6 +139,10 @@ class PlaybackService : MediaLibraryService() {
             .build()
         // Shuffle rearranges the queue itself (see shuffleQueue), so the player always plays it in order.
         player.setShuffleOrder(UnshuffledShuffleOrder(0))
+        // A music video's picture loads only while someone is looking (see setVideoShown).
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+            .build()
         player.addListener(PlayerListener())
 
         val openApp = packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
@@ -136,14 +161,26 @@ class PlaybackService : MediaLibraryService() {
         restoreQueue()
 
         // Audio settings apply as soon as they change.
-        streams.onLoudness = { songId -> scope.launch { if (player.currentMediaItem?.mediaId == songId) applyVolume() } }
-        streams.onResolved = { songId -> scope.launch { if (player.currentMediaItem?.mediaId == songId) publishExtras() } }
+        streams.onLoudness = { songId -> scope.launch { if (currentStreamKey() == songId) applyVolume() } }
+        streams.onResolved = { songId ->
+            scope.launch {
+                if (currentStreamKey() == songId) {
+                    applyVolume()
+                    publishExtras()
+                }
+            }
+        }
         scope.launch {
             deps.settings.collect { settings ->
                 player.skipSilenceEnabled = settings.skipSilence
                 applyVolume()
                 updateFadeTicker()
                 applyEqualizer()
+                if (settings.playVideos != storedPlayVideos) {
+                    storedPlayVideos = settings.playVideos
+                    playVideos = settings.playVideos
+                }
+                applyPlayMode()
             }
         }
         openEqualizerSession()
@@ -235,7 +272,7 @@ class PlaybackService : MediaLibraryService() {
         val songs = withTimeoutOrNull(QUICK_PLAY_TIMEOUT_MS) { runCatching { deps.quickPlaySongs(kind) }.getOrNull() }.orEmpty()
         if (songs.isEmpty()) return
         setShuffle(false)
-        player.setMediaItems(songs.map { it.toMediaItem() }, songs.indices.random(), 0L)
+        player.setMediaItems(songs.map { playModeFor(it.toMediaItem()) }, songs.indices.random(), 0L)
         setShuffle(true)
         player.prepare()
         player.play()
@@ -298,6 +335,12 @@ class PlaybackService : MediaLibraryService() {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
                 scope.launch {
+                    // Moving between Wi-Fi and mobile data can start or stop videos (Videos on Wi-Fi only),
+                    // and videos that failed while offline get another go.
+                    videoOffline.clear()
+                    lookupFailed.clear()
+                    applyPlayMode()
+                    lookUpVideos()
                     if (errorKind == ERROR_NETWORK && player.playerError != null) {
                         player.prepare()
                         player.play()
@@ -343,12 +386,25 @@ class PlaybackService : MediaLibraryService() {
             }
             if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_REPEAT_MODE_CHANGED)) updateNotificationButtons()
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-                retriedSongId = null
-                recorded = false
-                listenJob?.cancel()
+                // Switching between song and video keeps the same play going.
+                val switched = switchingSongId != null && player.currentMediaItem?.mediaId == switchingSongId
+                switchingSongId = null
+                if (!switched) {
+                    retriedSongId = null
+                    recorded = false
+                    listenJob?.cancel()
+                }
                 applyVolume()
                 publishExtras()
             }
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
+                // Not from inside the listener: changing the queue here confuses the media session.
+                scope.launch {
+                    applyPlayMode()
+                    lookUpVideos()
+                }
+            }
+            if (events.contains(Player.EVENT_VIDEO_SIZE_CHANGED)) publishExtras()
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED)) updateFadeTicker()
             // A saved song's format is known once its audio track opens.
             if (events.contains(Player.EVENT_TRACKS_CHANGED)) publishExtras()
@@ -398,6 +454,23 @@ class PlaybackService : MediaLibraryService() {
             )
             val expired = generateSequence<Throwable>(error) { it.cause }
                 .any { it is HttpDataSource.InvalidResponseCodeException && it.responseCode in listOf(403, 410) }
+            val playingVideo = player.currentMediaItem?.localConfiguration?.uri?.playingVideoId()
+            if (playingVideo != null) {
+                if (expired && retriedSongId != songId) {
+                    retriedSongId = songId
+                    streams.invalidateVideo(playingVideo)
+                    player.prepare()
+                    player.play()
+                    return
+                }
+                // The video won't play: carry on with the song from the same moment. A downloaded
+                // song plays even offline; otherwise the song waits for the connection, which then
+                // brings the video back.
+                if (errorKind == ERROR_NETWORK) videoOffline += songId else videoFailed += songId
+                publishError(null)
+                switchCurrent(playModeFor(player.currentMediaItem!!), prepare = true)
+                return
+            }
             when {
                 // A link that expired or was refused: fetch a fresh one once, from another method.
                 expired && retriedSongId != songId -> {
@@ -427,6 +500,8 @@ class PlaybackService : MediaLibraryService() {
                 .add(SessionCommand(COMMAND_SLEEP, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_LIKE, Bundle.EMPTY))
                 .add(SessionCommand(COMMAND_REPEAT, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_VIDEO_MODE, Bundle.EMPTY))
+                .add(SessionCommand(COMMAND_VIDEO_SHOWN, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -445,6 +520,14 @@ class PlaybackService : MediaLibraryService() {
             }
             if (customCommand.customAction == COMMAND_LIKE) {
                 toggleLikeCurrent()
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            if (customCommand.customAction == COMMAND_VIDEO_MODE) {
+                setPlayVideos(args.getBoolean(ARG_ON))
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            if (customCommand.customAction == COMMAND_VIDEO_SHOWN) {
+                setVideoShown(args.getBoolean(ARG_ON))
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             if (customCommand.customAction == COMMAND_REPEAT) {
@@ -468,9 +551,14 @@ class PlaybackService : MediaLibraryService() {
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
             mediaItems.map { item ->
-                item.buildUpon().setUri(songUri(item.mediaId)).setCustomCacheKey(item.mediaId).build()
+                playModeFor(item.buildUpon().setUri(songUri(item.mediaId)).setCustomCacheKey(item.mediaId).build())
             }.toMutableList(),
         )
+
+        /** The app's screens closed (or crashed) without saying the video is hidden. */
+        override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+            if (controller.packageName == packageName) setVideoShown(false)
+        }
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
@@ -518,7 +606,7 @@ class PlaybackService : MediaLibraryService() {
             val have = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
             val skip = have + deps.settings.value.notInterested
             val fresh = radio.items.filter { it.id !in skip }.distinctBy { it.id }.take(AUTOPLAY_COUNT)
-            if (fresh.isNotEmpty()) player.addMediaItems(fresh.map { it.toMediaItem() })
+            if (fresh.isNotEmpty()) player.addMediaItems(fresh.map { playModeFor(it.toMediaItem()) })
         }
     }
 
@@ -572,9 +660,22 @@ class PlaybackService : MediaLibraryService() {
                 if (sleepAtMs > 0) putLong(EXTRA_SLEEP_AT, sleepAtMs)
                 if (sleepEndOfSong) putBoolean(EXTRA_SLEEP_END_OF_SONG, true)
                 putInt(EXTRA_AUDIO_SESSION, player.audioSessionId)
-                val songId = player.currentMediaItem?.mediaId
-                val stream = songId?.let { streams.streamFor(it) }
-                val saved = if (stream == null && songId != null) savedAudio(songId) else null
+                val item = player.currentMediaItem
+                val songId = item?.mediaId
+                val playingVideo = item?.localConfiguration?.uri?.playingVideoId()
+                val video = playingVideo?.let { streams.videoFor(it) }
+                val stream = if (playingVideo != null) video?.audio else songId?.let { streams.streamFor(it) }
+                val saved = if (stream == null && songId != null && playingVideo == null) savedAudio(songId) else null
+                item?.musicVideoId()?.let { putString(EXTRA_VIDEO_ID, it) }
+                if (playVideos) putBoolean(EXTRA_VIDEO_WANTED, true)
+                if (playingVideo != null) putBoolean(EXTRA_VIDEO_PLAYING, true)
+                if (playVideos && songId != null && songId in videoFailed) putBoolean(EXTRA_VIDEO_FAILED, true)
+                if (playVideos && waitingForWifi()) putBoolean(EXTRA_VIDEO_WAITING_FOR_WIFI, true)
+                video?.let {
+                    putInt(EXTRA_VIDEO_HEIGHT, it.video.height)
+                    putString(EXTRA_VIDEO_MIME, it.video.mimeType)
+                    putInt(EXTRA_VIDEO_BITRATE, it.video.bitrate)
+                }
                 if (stream != null) {
                     putString(EXTRA_STREAM_MIME, stream.format.mimeType)
                     putInt(EXTRA_STREAM_BITRATE, stream.format.bitrate)
@@ -606,6 +707,108 @@ class PlaybackService : MediaLibraryService() {
                 }
             },
         )
+    }
+
+    // ---- music videos ----
+
+    /** The key a playing item's stream details and loudness are kept under: its video, or the song. */
+    private fun currentStreamKey(): String? {
+        val item = player.currentMediaItem ?: return null
+        return item.localConfiguration?.uri?.playingVideoId() ?: item.mediaId
+    }
+
+    private fun isMetered(): Boolean =
+        (getSystemService(CONNECTIVITY_SERVICE) as? ConnectivityManager)?.isActiveNetworkMetered ?: false
+
+    /** Videos are on, but held back on mobile data by Videos on Wi-Fi only. */
+    private fun waitingForWifi(): Boolean = deps.settings.value.videoWifiOnly && isMetered()
+
+    /** The item set to play as a video or as a song, as the switch, the settings and the network say. */
+    private fun playModeFor(item: MediaItem): MediaItem {
+        val video = item.musicVideoId()?.takeIf {
+            playVideos && item.mediaId !in videoFailed && item.mediaId !in videoOffline && !waitingForWifi()
+        }
+        return item.playingAs(video)
+    }
+
+    /** The Song/Video switch: remembered in Settings, and applied to the queue at once. */
+    private fun setPlayVideos(on: Boolean) {
+        playVideos = on
+        // Choosing Video again tries a video that failed before.
+        if (on) player.currentMediaItem?.mediaId?.let { videoFailed -= it }
+        runCatching { deps.setPlayVideos(on) }
+        applyPlayMode()
+        publishExtras()
+    }
+
+    /** Sets every queue item to play as a video or a song; the playing one carries on from where it is. */
+    private fun applyPlayMode() {
+        val count = player.mediaItemCount
+        if (count == 0) return
+        val current = player.currentMediaItemIndex.coerceIn(0, count - 1)
+        val items = queueItems()
+        val wanted = items.map(::playModeFor)
+        fun changed(range: IntRange) = range.any { wanted[it].localConfiguration?.uri != items[it].localConfiguration?.uri }
+        // Whole ranges at once: one queue change rather than one per song.
+        if (changed(current + 1 until count)) player.replaceMediaItems(current + 1, count, wanted.subList(current + 1, count))
+        if (changed(0 until current)) player.replaceMediaItems(0, current, wanted.subList(0, current))
+        if (changed(current..current)) switchCurrent(wanted[current])
+    }
+
+    /**
+     * Puts [item] in place of the playing one and goes on from the same moment. A song and its
+     * music video can differ in length, so the moment is the same time, not the same lyric.
+     * [prepare] loads it again after an error; it then plays or stays paused as it was.
+     */
+    private fun switchCurrent(item: MediaItem, prepare: Boolean = false) {
+        val index = player.currentMediaItemIndex
+        if (index !in 0 until player.mediaItemCount) return
+        val position = player.currentPosition.coerceAtLeast(0)
+        switchingSongId = item.mediaId
+        player.replaceMediaItem(index, item)
+        if (player.currentMediaItemIndex == index) player.seekTo(index, position)
+        if (prepare) player.prepare()
+        publishExtras()
+    }
+
+    /**
+     * Asks YouTube Music whether the playing song and the next one have a music video, so the
+     * Song/Video switch can show and a video can start without a gap. Once per song.
+     */
+    private fun lookUpVideos() {
+        val current = player.currentMediaItemIndex
+        if (current < 0) return
+        for (i in current..minOf(current + 1, player.mediaItemCount - 1)) {
+            val item = player.getMediaItemAt(i)
+            if (item.musicVideoId() != null || item.videoLookedUp || item.mediaId in lookupFailed) continue
+            if (!lookingUp.add(item.mediaId)) continue
+            val songId = item.mediaId
+            scope.launch {
+                val video = runCatching { withContext(Dispatchers.IO) { deps.youTubeMusic.musicVideoOf(songId) } }
+                lookingUp -= songId
+                if (video.isFailure) {
+                    lookupFailed += songId
+                    return@launch
+                }
+                for (j in 0 until player.mediaItemCount) {
+                    val queued = player.getMediaItemAt(j)
+                    if (queued.mediaId != songId || queued.videoLookedUp) continue
+                    val updated = playModeFor(queued.withLookedUpVideo(video.getOrNull()))
+                    val newLink = updated.localConfiguration?.uri != queued.localConfiguration?.uri
+                    if (j == player.currentMediaItemIndex && newLink) switchCurrent(updated) else player.replaceMediaItem(j, updated)
+                }
+                if (player.currentMediaItem?.mediaId == songId) publishExtras()
+            }
+        }
+    }
+
+    /** Loads the picture only while it is on screen; otherwise the video's sound plays on alone. */
+    private fun setVideoShown(shown: Boolean) {
+        if (videoShown == shown) return
+        videoShown = shown
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !shown)
+            .build()
     }
 
     // ---- sleep timer ----
@@ -642,7 +845,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun applyVolume() {
         val settings = deps.settings.value
-        val songId = player.currentMediaItem?.mediaId
+        val songId = currentStreamKey()
         val gain = if (settings.normalizeVolume && songId != null) {
             streams.loudness[songId]?.let { db -> 10.0.pow(-db / 20.0).toFloat().coerceIn(0.1f, 1f) } ?: 1f
         } else {
@@ -846,7 +1049,7 @@ class PlaybackService : MediaLibraryService() {
             val saved = withContext(Dispatchers.IO) { queueStore.load() } ?: return@launch
             if (saved.songs.isEmpty() || player.mediaItemCount > 0 || !isActive) return@launch
             player.setMediaItems(
-                saved.songs.map { it.toSong().toMediaItem() },
+                saved.songs.map { playModeFor(it.toSong().toMediaItem()) },
                 saved.index.coerceIn(0, saved.songs.lastIndex),
                 saved.positionMs,
             )
@@ -881,6 +1084,17 @@ class PlaybackService : MediaLibraryService() {
         const val COMMAND_SLEEP = "frequency.sleep"
         const val COMMAND_LIKE = "frequency.like"
         const val COMMAND_REPEAT = "frequency.repeat"
+        const val COMMAND_VIDEO_MODE = "frequency.videoMode"
+        const val COMMAND_VIDEO_SHOWN = "frequency.videoShown"
+        const val ARG_ON = "on"
+        const val EXTRA_VIDEO_ID = "frequency.videoId"
+        const val EXTRA_VIDEO_WANTED = "frequency.videoWanted"
+        const val EXTRA_VIDEO_PLAYING = "frequency.videoPlaying"
+        const val EXTRA_VIDEO_FAILED = "frequency.videoFailed"
+        const val EXTRA_VIDEO_WAITING_FOR_WIFI = "frequency.videoWaitingForWifi"
+        const val EXTRA_VIDEO_HEIGHT = "frequency.videoHeight"
+        const val EXTRA_VIDEO_MIME = "frequency.videoMime"
+        const val EXTRA_VIDEO_BITRATE = "frequency.videoBitrate"
         const val WIDGET_CHANNEL = "frequency.widget"
         const val QUICK_PLAY_TIMEOUT_MS = 3_000L
         const val ARG_MINUTES = "minutes"

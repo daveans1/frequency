@@ -13,6 +13,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.daveans.frequency.core.innertube.AudioQuality
 import com.daveans.frequency.core.innertube.ResolvedStream
+import com.daveans.frequency.core.innertube.ResolvedVideo
 import com.daveans.frequency.core.innertube.StreamResolver
 import com.daveans.frequency.core.innertube.StreamUnavailableException
 import kotlinx.coroutines.runBlocking
@@ -74,6 +75,71 @@ internal class StreamDataSourceFactory(
         val upstream = OkHttpDataSource.Factory(deps.okHttpClient)
         val map = if (fresh) downloadLinks else links
         return ResolvingDataSource.Factory(upstream) { spec -> resolve(spec, quality(), fresh, map) }
+    }
+
+    // ---- music videos ----
+
+    /** Each playing music video's sound and picture links, from one answer so they match. */
+    private val videoLinks = ConcurrentHashMap<String, ResolvedVideo>()
+    private val videoLocks = ConcurrentHashMap<String, Any>()
+    private val videoAvoid = ConcurrentHashMap<String, MutableSet<String>>()
+
+    /** The links the player is using for the music video [videoId], if fetched this session. */
+    fun videoFor(videoId: String): ResolvedVideo? = videoLinks[videoId]
+
+    /**
+     * What a music video's two parts read: YouTube directly, without the song caches, so a video
+     * never mixes with (or pushes out) cached songs. Both parts ask for their link at the same
+     * moment; a lock per video makes the second wait for the first answer rather than ask again.
+     */
+    fun forVideos(): DataSource.Factory =
+        ResolvingDataSource.Factory(OkHttpDataSource.Factory(deps.okHttpClient)) { spec -> resolveVideoPart(spec) }
+
+    /** Called by the service when a video link stopped working; the next read fetches new ones. */
+    fun invalidateVideo(videoId: String) {
+        val stale = videoLinks.remove(videoId) ?: return
+        deps.streamResolver.reportPlaybackFailure(stale.audio.source)
+        videoAvoid.getOrPut(videoId) { ConcurrentHashMap.newKeySet() } += stale.audio.source
+    }
+
+    private fun resolveVideoPart(spec: DataSpec): DataSpec {
+        val (part, videoId) = spec.uri.videoPart() ?: return spec
+        val links = synchronized(videoLocks.getOrPut(videoId) { Any() }) {
+            videoLinks[videoId]
+                ?.takeIf { it.audio.expiresAtMs == null || it.audio.expiresAtMs!! - System.currentTimeMillis() > MARGIN_MS }
+                ?: try {
+                    runBlocking {
+                        deps.streamResolver.resolveVideo(
+                            videoId,
+                            deps.currentQuality(),
+                            deps.settings.value.videoQuality,
+                            videoAvoid[videoId].orEmpty(),
+                        )
+                    }.also { links ->
+                        videoLinks[videoId] = links
+                        links.audio.loudnessDb?.let { db -> loudness[videoId] = db }
+                        onResolved?.invoke(videoId)
+                    }
+                } catch (e: StreamUnavailableException) {
+                    throw IOException("${e.kind.name}: ${e.message}", e)
+                } catch (e: IOException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw IOException("Unexpected: ${e.javaClass.simpleName}: ${e.message}", e)
+                }
+        }
+        val (url, length) = when (part) {
+            VideoPart.Sound -> links.audio.url to links.audio.format.contentLength
+            VideoPart.Picture -> links.videoUrl to links.video.contentLength
+        }
+        return spec.buildUpon()
+            .setUri(url)
+            .apply {
+                if (length != null && spec.length == androidx.media3.common.C.LENGTH_UNSET.toLong()) {
+                    setLength(length - spec.position)
+                }
+            }
+            .build()
     }
 
     /** Called by the service when a link stopped working (for example HTTP 403). */

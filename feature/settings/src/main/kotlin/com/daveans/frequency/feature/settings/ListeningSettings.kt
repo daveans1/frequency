@@ -123,6 +123,27 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewMo
         val off = stringResource(R.string.audio_crossfade_off)
         val options = listOf(0 to off) + listOf(3, 6, 9, 12).map { it to pluralStringResource(R.plurals.audio_seconds, it, it) }
         RadioGroup(options, settings.crossfadeSeconds, onSelect = { seconds -> viewModel.update { it.copy(crossfadeSeconds = seconds) } })
+    }    item { SectionHeader(stringResource(R.string.video_section), Modifier.padding(top = 12.dp)) }
+    item {
+        SwitchRow(
+            title = stringResource(R.string.video_play),
+            summary = stringResource(R.string.video_play_summary),
+            checked = settings.playVideos,
+            onCheckedChange = { on -> viewModel.update { it.copy(playVideos = on) } },
+        )
+    }
+    item {
+        SwitchRow(
+            title = stringResource(R.string.video_wifi_only),
+            summary = stringResource(R.string.video_wifi_only_summary),
+            checked = settings.videoWifiOnly,
+            onCheckedChange = { on -> viewModel.update { it.copy(videoWifiOnly = on) } },
+        )
+    }
+    item { SectionHeader(stringResource(R.string.video_quality), Modifier.padding(top = 12.dp)) }
+    item {
+        val options = com.daveans.frequency.core.model.VIDEO_QUALITIES.map { lines -> lines to stringResource(R.string.video_quality_lines, lines) }
+        RadioGroup(options, settings.videoQuality, onSelect = { lines -> viewModel.update { it.copy(videoQuality = lines) } })
     }
 }
 

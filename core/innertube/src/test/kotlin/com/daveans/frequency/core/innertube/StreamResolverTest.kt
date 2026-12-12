@@ -134,4 +134,54 @@ class StreamResolverTest {
         )
         assertEquals("IOS", resolver.resolve("x", AudioQuality.High).source)
     }
+
+    private fun video(itag: Int, mime: String, height: Int) =
+        VideoFormat(itag, "https://v/$itag", mime, height * 16 / 9, height, height * 2_000, null)
+
+    private val avc360 = video(134, "video/mp4; codecs=\"avc1.4d401e\"", 360)
+    private val avc720 = video(136, "video/mp4; codecs=\"avc1.4d401f\"", 720)
+    private val avc1080 = video(137, "video/mp4; codecs=\"avc1.640028\"", 1080)
+    private val vp9720 = video(247, "video/webm; codecs=\"vp9\"", 720)
+    private val av1720 = video(398, "video/mp4; codecs=\"av01.0.05M.08\"", 720)
+
+    @Test
+    fun `video picks the tallest H264 within the chosen quality`() {
+        val all = listOf(avc360, avc720, avc1080, vp9720, av1720)
+        assertEquals(136, StreamResolver.pickVideoFormat(all, 720)?.itag)
+        assertEquals(137, StreamResolver.pickVideoFormat(all, 1080)?.itag)
+        assertEquals(134, StreamResolver.pickVideoFormat(all, 480)?.itag)
+    }
+
+    @Test
+    fun `video falls back to VP9, never AV1, and to the smallest when all are taller`() {
+        assertEquals(247, StreamResolver.pickVideoFormat(listOf(vp9720, av1720), 720)?.itag)
+        assertEquals(null, StreamResolver.pickVideoFormat(listOf(av1720), 720))
+        assertEquals(136, StreamResolver.pickVideoFormat(listOf(avc720, avc1080), 360)?.itag)
+    }
+
+    @Test
+    fun `video takes sound and picture from the same client, skipping clients without pictures`() = runTest {
+        val resolver = StreamResolver(
+            player = { client, id ->
+                if (client.name == "VISIONOS") playable(id) else playable(id).copy(videoFormats = listOf(avc720, avc1080))
+            },
+            clientOrder = { order },
+        )
+        val links = resolver.resolveVideo("omv", AudioQuality.Normal, maxHeight = 720)
+        assertEquals("ANDROID_VR", links.audio.source)
+        assertEquals(140, links.audio.format.itag)
+        assertEquals(136, links.video.itag)
+        assertEquals("https://v/136", links.videoUrl)
+    }
+
+    @Test
+    fun `video with no pictures anywhere is reported as blocked`() = runTest {
+        val resolver = StreamResolver(player = { _, id -> playable(id) }, clientOrder = { order })
+        try {
+            resolver.resolveVideo("omv", AudioQuality.High, maxHeight = 720)
+            fail()
+        } catch (e: StreamUnavailableException) {
+            assertEquals(StreamUnavailableException.Kind.Blocked, e.kind)
+        }
+    }
 }

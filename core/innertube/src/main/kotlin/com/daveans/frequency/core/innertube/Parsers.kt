@@ -251,6 +251,19 @@ internal object Parsers {
             return PlayerResponse.Blocked(status, root.at("playabilityStatus", "reason").str)
         }
         val streaming = root["streamingData"]
+        val videoFormats = streaming.at("adaptiveFormats").objects.mapNotNull { f ->
+            val mime = f["mimeType"].str ?: return@mapNotNull null
+            if (!mime.startsWith("video/")) return@mapNotNull null
+            VideoFormat(
+                itag = f["itag"].long?.toInt() ?: return@mapNotNull null,
+                url = f["url"].str,
+                mimeType = mime,
+                width = f["width"].long?.toInt() ?: 0,
+                height = f["height"].long?.toInt() ?: 0,
+                bitrate = (f["bitrate"].long ?: f["averageBitrate"].long ?: 0L).toInt(),
+                contentLength = f["contentLength"].long,
+            )
+        }
         val formats = streaming.at("adaptiveFormats").objects.mapNotNull { f ->
             val mime = f["mimeType"].str ?: return@mapNotNull null
             if (!mime.startsWith("audio/")) return@mapNotNull null
@@ -270,6 +283,7 @@ internal object Parsers {
             loudnessDb = root.at("playerConfig", "audioConfig", "loudnessDb").double,
             expiresInSeconds = streaming.at("expiresInSeconds").long,
             durationMs = root.at("videoDetails", "lengthSeconds").long?.times(1000),
+            videoFormats = videoFormats,
         )
     }
 
