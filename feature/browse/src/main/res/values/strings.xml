@@ -77,4 +77,5 @@
     <string name="artist_about">About</string>
     <string name="artist_about_more">Read more</string>
     <string name="artist_about_less">Show less</string>
+    <string name="browse_more_like_these">More like these</string>
 </resources>

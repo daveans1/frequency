@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.daveans.frequency.core.design.component.ErrorState
+import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.music.ItemTile
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.ShelfPlaceholder
@@ -26,7 +27,9 @@ import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
+import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,7 +63,33 @@ internal class ShelfViewModel(private val route: ShelfRoute, private val deps: B
     private val _page = MutableStateFlow<Load<Shelf>>(known?.let { Load.Ready(it) } ?: Load.Loading)
     val page: StateFlow<Load<Shelf>> = _page.asStateFlow()
 
+    /** Songs like the shelf's own, after them, when a shelf of songs has no fuller page behind it. */
+    private val _related = MutableStateFlow<List<Song>>(emptyList())
+    val related: StateFlow<List<Song>> = _related.asStateFlow()
+    private var relatedJob: Job? = null
+
     init { load() }
+
+    private fun loadRelated() {
+        if (relatedJob != null) return
+        val shelf = (_page.value as? Load.Ready)?.value ?: return
+        val songs = shelf.items.filterIsInstance<SongItem>().map { it.song }
+        if (songs.isEmpty() || songs.size != shelf.items.size || songs.size >= ENOUGH) return
+        val have = songs.mapTo(HashSet()) { it.id }
+        relatedJob = viewModelScope.launch {
+            // Radios of the first two songs, taken in turns, so the list leans on the whole shelf.
+            val radios = songs.take(2).map { seed ->
+                runCatching { deps.youTube.radio(seed.id).items }.getOrDefault(emptyList())
+            }
+            val out = LinkedHashMap<String, Song>()
+            var i = 0
+            while (out.size < ENOUGH && radios.any { i < it.size }) {
+                radios.forEach { radio -> radio.getOrNull(i)?.takeIf { it.id !in have }?.let { out.putIfAbsent(it.id, it) } }
+                i++
+            }
+            _related.value = out.values.toList()
+        }
+    }
 
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
@@ -79,7 +108,7 @@ internal class ShelfViewModel(private val route: ShelfRoute, private val deps: B
     fun load() {
         val browseId = route.browseId
         if (browseId == null) {
-            if (known == null) _page.value = Load.Failed
+            if (known == null) _page.value = Load.Failed else loadRelated()
             return
         }
         if (known == null) _page.value = Load.Loading
@@ -90,7 +119,13 @@ internal class ShelfViewModel(private val route: ShelfRoute, private val deps: B
                     if (page != null) _page.value = Load.Ready(page) else if (known == null) _page.value = Load.Failed
                 }
                 .onFailure { if (known == null) _page.value = Load.Failed }
+            loadRelated()
         }
+    }
+
+    private companion object {
+        /** A shelf this long is full enough without songs like it. */
+        const val ENOUGH = 50
     }
 
     /**
@@ -114,6 +149,8 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
     val title = (load as? Load.Ready)?.value?.title?.ifBlank { null } ?: route.title
 
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val related by viewModel.related.collectAsStateWithLifecycle()
+    val relatedTitle = stringResource(R.string.browse_more_like_these)
     PageFrame(
         onBack = onBack,
         title = title,
@@ -125,7 +162,21 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
             Load.Failed -> item {
                 ErrorState(stringResource(R.string.browse_load_failed), stringResource(R.string.browse_try_again), viewModel::load)
             }
-            is Load.Ready -> shelfItems(state.value.items, QueueSource(title, QueueSource.Kind.Mood, null))
+            is Load.Ready -> {
+                shelfItems(state.value.items, QueueSource(title, QueueSource.Kind.Mood, null))
+                if (related.isNotEmpty()) {
+                    item(key = "related-header") { SectionHeader(title = relatedTitle, modifier = Modifier.padding(top = 16.dp)) }
+                    val source = QueueSource(relatedTitle, QueueSource.Kind.Mood, null)
+                    itemsIndexed(related, key = { i, song -> "related-$i-${song.id}" }) { i, song ->
+                        val actions = LocalMusicActions.current
+                        SongListRow(
+                            song = song,
+                            onClick = { actions.play(related, i, source) },
+                            onMore = { actions.showSongOptions(song) },
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -31,8 +32,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,13 +75,22 @@ import com.daveans.frequency.core.innertube.HomePage
 import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
+import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.core.model.SongItem
 import java.time.LocalTime
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -113,6 +125,16 @@ data class HomeUiState(
     val selected: String? = null,
     /** A pull to refresh is loading; the feed stays on screen. */
     val refreshing: Boolean = false,
+    /** More shelves further down Home are loading. */
+    val loadingMore: Boolean = false,
+)
+
+/** Shelves Frequency builds itself from what was played on this phone. */
+data class PersonalShelves(
+    /** Songs like several recent plays, blended. */
+    val recommended: Shelf? = null,
+    /** Songs like the most recent play. */
+    val becauseYouPlayed: Shelf? = null,
 )
 
 class HomeViewModel(
@@ -125,7 +147,104 @@ class HomeViewModel(
     val recent: StateFlow<List<Song>> = library.recentlyPlayed(RECENT_LIMIT)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    init { load(null) }
+    private val _personal = MutableStateFlow(personalCache?.takeIf { System.currentTimeMillis() - it.first < CACHE_MS }?.second ?: PersonalShelves())
+    val personal: StateFlow<PersonalShelves> = _personal.asStateFlow()
+
+    private var moreJob: Job? = null
+
+    init {
+        load(null)
+        viewModelScope.launch {
+            // Builds once there is something played; kept for the same 30 minutes as Home.
+            if (_personal.value.recommended != null) return@launch
+            val seeds = library.recentlyPlayed(RECENT_LIMIT).first { it.isNotEmpty() }
+            buildPersonal(seeds)
+        }
+    }
+
+    private suspend fun buildPersonal(recent: List<Song>) {
+        val shelves = runCatching { personalShelves(recent) }.getOrNull() ?: return
+        personalCache = System.currentTimeMillis() to shelves
+        _personal.value = shelves
+    }
+
+    /**
+     * "Because you played" is the radio of the latest song. "Recommended for you" blends the radios
+     * of up to three other recent songs by different artists, leaving out what was just played.
+     */
+    private suspend fun personalShelves(recent: List<Song>): PersonalShelves = coroutineScope {
+        val played = recent.mapTo(HashSet()) { it.id }
+        val latest = recent.first()
+        val artistOf = { song: Song -> song.artists.firstOrNull()?.name ?: song.id }
+        val others = recent.drop(1).filter { artistOf(it) != artistOf(latest) }.distinctBy(artistOf).take(3)
+            .ifEmpty { recent.drop(1).take(1) }
+        val latestRadio = async { radioOf(latest) }
+        val otherRadios = others.map { async { radioOf(it) } }.awaitAll()
+        val because = latestRadio.await().filter { it.id !in played }.take(PERSONAL_SIZE)
+
+        val blended = LinkedHashMap<String, Song>()
+        val sources = otherRadios.ifEmpty { listOf(latestRadio.await().drop(PERSONAL_SIZE)) }
+        val skip = if (otherRadios.isEmpty()) played else played + because.map { it.id }
+        var i = 0
+        while (blended.size < RECOMMENDED_SIZE && sources.any { i < it.size }) {
+            sources.forEach { radio -> radio.getOrNull(i)?.takeIf { it.id !in skip }?.let { blended.putIfAbsent(it.id, it) } }
+            i++
+        }
+        PersonalShelves(
+            recommended = blended.values.toList().takeIf { it.isNotEmpty() }?.let { songs ->
+                Shelf(title = "", items = songs.map(::SongItem))
+            },
+            becauseYouPlayed = because.takeIf { it.isNotEmpty() && otherRadios.isNotEmpty() }?.let { songs ->
+                Shelf(title = latest.title, items = songs.map(::SongItem))
+            },
+        )
+    }
+
+    private suspend fun radioOf(song: Song): List<Song> {
+        val first = runCatching { youTube.radio(song.id) }.getOrNull() ?: return emptyList()
+        // One more page when the first is short, so the shelves and their See all are full.
+        val more = first.continuation?.takeIf { first.items.size < RECOMMENDED_SIZE }
+            ?.let { runCatching { youTube.nextContinuation(it).items }.getOrNull() }
+            .orEmpty()
+        return (first.items + more).distinctBy { it.id }
+    }
+
+    /**
+     * Loads the next page of shelves further down Home, if there is one. Right after Home loads
+     * it keeps going until there are [EAGER_SHELVES] shelves, so Home is full without a scroll.
+     */
+    fun loadMore() {
+        if (moreJob?.isActive == true || _state.value.refreshing) return
+        moreJob = viewModelScope.launch {
+            _state.update { it.copy(loadingMore = true) }
+            while (nextPage()) {
+                val shown = (_state.value.feed as? HomeFeed.Loaded)?.page ?: break
+                if (shown.shelves.size >= EAGER_SHELVES) break
+            }
+            _state.update { it.copy(loadingMore = false) }
+        }
+    }
+
+    /** One more page of Home; false when there was none or it failed. */
+    private suspend fun nextPage(): Boolean {
+        val current = _state.value
+        val page = (current.feed as? HomeFeed.Loaded)?.page ?: return false
+        val token = page.continuation ?: return false
+        val params = current.selected
+        val more = runCatching { youTube.homeMore(token) }.getOrNull()
+        var added = false
+        _state.update { now ->
+            val loaded = (now.feed as? HomeFeed.Loaded)?.page
+            if (loaded == null || now.selected != params || loaded.continuation != token) return@update now
+            val shelves = (loaded.shelves + more?.shelves.orEmpty()).distinctBy { it.title to it.items.firstOrNull()?.id }
+            added = shelves.size > loaded.shelves.size
+            // A failed or empty page ends the feed; pull to refresh starts over.
+            val next = loaded.copy(shelves = shelves, continuation = more?.continuation?.takeIf { added })
+            cache[params.orEmpty()] = (cache[params.orEmpty()]?.first ?: System.currentTimeMillis()) to next
+            now.copy(feed = HomeFeed.Loaded(next))
+        }
+        return added
+    }
 
     fun select(params: String?) {
         if (params == _state.value.selected && _state.value.feed is HomeFeed.Loaded) return
@@ -144,23 +263,28 @@ class HomeViewModel(
         viewModelScope.launch {
             val page = runCatching { youTube.home(params) }.getOrNull()
             page?.let { cache[params.orEmpty()] = System.currentTimeMillis() to it }
+            moreJob?.cancel()
             _state.update {
                 if (page != null && it.selected == params) {
-                    it.copy(feed = HomeFeed.Loaded(page), chips = page.chips.ifEmpty { it.chips }, refreshing = false)
+                    it.copy(feed = HomeFeed.Loaded(page), chips = page.chips.ifEmpty { it.chips }, refreshing = false, loadingMore = false)
                 } else {
                     it.copy(refreshing = false)
                 }
             }
+            if (page != null) loadMore()
+            recent.value.takeIf { it.isNotEmpty() }?.let { buildPersonal(it) }
         }
     }
 
     private fun load(params: String?, force: Boolean = false) {
         val cached = cache[params.orEmpty()]?.takeIf { !force && System.currentTimeMillis() - it.first < CACHE_MS }
+        moreJob?.cancel()
         if (cached != null) {
-            _state.update { it.copy(feed = HomeFeed.Loaded(cached.second), selected = params, chips = it.chips.ifEmpty { cached.second.chips }) }
+            _state.update { it.copy(feed = HomeFeed.Loaded(cached.second), selected = params, chips = it.chips.ifEmpty { cached.second.chips }, loadingMore = false) }
+            loadMore()
             return
         }
-        _state.update { it.copy(feed = HomeFeed.Loading, selected = params) }
+        _state.update { it.copy(feed = HomeFeed.Loading, selected = params, loadingMore = false) }
         viewModelScope.launch {
             val result = runCatching { youTube.home(params) }
             result.getOrNull()?.let { cache[params.orEmpty()] = System.currentTimeMillis() to it }
@@ -171,6 +295,7 @@ class HomeViewModel(
                     onFailure = { current.copy(feed = HomeFeed.Failed) },
                 )
             }
+            if (result.isSuccess) loadMore()
         }
     }
 
@@ -178,6 +303,14 @@ class HomeViewModel(
         /** Home is cached for 30 minutes, so switching tabs never reloads it. */
         const val CACHE_MS = 30 * 60 * 1000L
         val cache = ConcurrentHashMap<String, Pair<Long, HomePage>>()
+
+        @Volatile
+        var personalCache: Pair<Long, PersonalShelves>? = null
+
+        /** Home keeps loading pages on its own until it has this many shelves. */
+        const val EAGER_SHELVES = 12
+        const val PERSONAL_SIZE = 25
+        const val RECOMMENDED_SIZE = 40
     }
 }
 
@@ -194,6 +327,8 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val recent by viewModel.recent.collectAsStateWithLifecycle()
+    val personal by viewModel.personal.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
     val actions = LocalMusicActions.current
     val greeting = stringResource(rememberGreeting())
     val pad = FrequencyDimens.ScreenPadding
@@ -206,7 +341,22 @@ fun HomeScreen(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
+    // Near the bottom, load the next page of shelves.
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 4
+        }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { viewModel.loadMore() }
+    }
+    val recommended = personal.recommended?.copy(title = stringResource(R.string.home_recommended))
+    val because = personal.becauseYouPlayed?.let { it.copy(title = stringResource(R.string.home_because_you_played, it.title)) }
+
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = LocalDockClearance.current + 24.dp),
     ) {
@@ -308,6 +458,17 @@ fun HomeScreen(
             }
         }
 
+        if (recommended != null) {
+            item(key = "recommended") {
+                ShelfRow(
+                    shelf = recommended,
+                    onItemClick = { actions.open(it, recommended.items, source.copy(title = recommended.title)) },
+                    onItemLongClick = actions::longPress,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+                )
+            }
+        }
+
         when (feed) {
             HomeFeed.Loading -> items(3) { ShelfPlaceholder() }
             HomeFeed.Failed -> item(key = "failed") {
@@ -338,13 +499,20 @@ fun HomeScreen(
                         )
                     }
                 }
-                itemsIndexed(feed.page.shelves, key = { i, shelf -> "shelf-$i-${shelf.title}" }) { _, shelf ->
+                // "Because you played" goes in after YouTube Music's first two shelves.
+                val shelves = feed.page.shelves.toMutableList<Shelf>().apply {
+                    if (because != null) add(minOf(2, size), because)
+                }
+                itemsIndexed(shelves, key = { i, shelf -> "shelf-$i-${shelf.title}" }) { _, shelf ->
                     ShelfRow(
                         shelf = shelf,
                         onItemClick = { actions.open(it, shelf.items, source.copy(title = shelf.title)) },
                         onItemLongClick = actions::longPress,
                         modifier = Modifier.padding(bottom = 12.dp),
                     )
+                }
+                if (state.loadingMore) {
+                    item(key = "more-loading") { ShelfPlaceholder() }
                 }
             }
         }

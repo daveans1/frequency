@@ -21,4 +21,6 @@
     <string name="home_failed">Couldn\'t load Home. Check your connection.</string>
     <string name="home_try_again">Try again</string>
     <string name="home_source">Home</string>
+    <string name="home_recommended">Recommended for you</string>
+    <string name="home_because_you_played">Because you played %1$s</string>
 </resources>
