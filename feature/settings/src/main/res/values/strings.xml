@@ -44,6 +44,8 @@
     <string name="appearance_theme">Theme</string>
     <string name="appearance_tint_player">Tint the player from the cover</string>
     <string name="appearance_tint_player_summary">Colours the player with a soft shade of the album art</string>
+    <string name="appearance_glow">Glow while playing</string>
+    <string name="appearance_glow_summary">A slow light in the album\'s colours around the mini player and the Now playing widget</string>
 
     <!-- Comments and privacy -->
     <string name="comments_dots">Comment dots on the seek bar</string>

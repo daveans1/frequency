@@ -28,6 +28,10 @@ class SettingsRepository internal constructor(
         dataStore.updateData { it.copy(tintPlayerFromCover = enabled) }
     }
 
+    suspend fun setGlowWhilePlaying(enabled: Boolean) {
+        dataStore.updateData { it.copy(glowWhilePlaying = enabled) }
+    }
+
     suspend fun setCommentDotsOnSeekBar(enabled: Boolean) {
         dataStore.updateData { it.copy(commentDotsOnSeekBar = enabled) }
     }

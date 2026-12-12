@@ -246,7 +246,7 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     }
 
     /** Redraws the home screen widgets when the player changes. */
-    val widgetUpdater: WidgetUpdater by lazy { WidgetUpdater(application, appScope) }
+    val widgetUpdater: WidgetUpdater by lazy { WidgetUpdater(application, appScope) { settings.value.glowWhilePlaying } }
 
     override fun onNowPlayingChanged(nowPlaying: NowPlaying) = widgetUpdater.publish(nowPlaying)
 
@@ -270,9 +270,9 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
         return if (mix.id.startsWith("RD")) youTubeMusic.next(null, mix.id).items else youTubeMusic.playlist(mix.id, maxPages = 2).songs
     }
 
-    override fun onSongListened(song: Song) {
+    override fun onSongListened(song: Song, playedMs: Long) {
         if (settings.value.historyPaused) return
-        syncManager.reportListen(song)
+        syncManager.reportListen(song, (playedMs / 1000).toInt())
     }
 
     /** The downloads storage limit, for the Downloads page. */

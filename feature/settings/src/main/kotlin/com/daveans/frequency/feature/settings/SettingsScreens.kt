@@ -157,6 +157,14 @@ fun NavGraphBuilder.settingsGraph(
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.appearance_glow),
+                    summary = stringResource(R.string.appearance_glow_summary),
+                    checked = settings.glowWhilePlaying,
+                    onCheckedChange = viewModel::setGlowWhilePlaying,
+                )
+            }
             contentLocaleSettings(viewModel, settings)
         }
     }

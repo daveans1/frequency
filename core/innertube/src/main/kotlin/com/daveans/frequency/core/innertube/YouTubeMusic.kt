@@ -243,15 +243,32 @@ class YouTubeMusic(val innerTube: InnerTube) {
 
     /**
      * Counts a listen in the account's YouTube Music history, the way the music web app does: a
-     * signed-in player request for the song, then a GET of the playback stats URL it hands back.
-     * Returns false when YouTube gave no such URL.
+     * signed-in player request for the song, a GET of the playback stats URL it hands back, then
+     * a watch-time report for the [playedSeconds] heard so far. Both go to music.youtube.com with
+     * the sign-in, as the web app sends them. Returns false when YouTube gave no stats URL, which
+     * happens when it didn't treat the player request as signed in.
      */
-    suspend fun reportPlay(videoId: String): Boolean {
-        val root = innerTube.post(YouTubeClient.WEB_REMIX, "player") { put("videoId", videoId) }
-        val url = Parsers.playbackStatsUrl(root) ?: return false
-        val cpn = (1..16).map { CPN_ALPHABET.random() }.joinToString("")
+    suspend fun reportPlay(videoId: String, playedSeconds: Int, lengthSeconds: Int?): Boolean {
         val client = YouTubeClient.WEB_REMIX
-        innerTube.ping("$url&ver=2&c=${client.clientName}&cver=${client.clientVersion}&cpn=$cpn")
+        val root = innerTube.post(client, "player") {
+            put("videoId", videoId)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+        }
+        val playback = Parsers.playbackStatsUrl(root) ?: return false
+        val cpn = (1..16).map { CPN_ALPHABET.random() }.joinToString("")
+        val common = "ver=2&c=${client.clientName}&cver=${client.clientVersion}&cpn=$cpn"
+        innerTube.ping(Parsers.toMusicStatsUrl(playback) + "&$common&cmt=0")
+        // The watch-time report is extra: history already counts from the playback ping.
+        val watchtime = Parsers.watchtimeStatsUrl(root) ?: return true
+        val len = lengthSeconds?.takeIf { it > 0 } ?: playedSeconds
+        val played = playedSeconds.coerceAtMost(len)
+        runCatching {
+            innerTube.ping(
+                Parsers.toMusicStatsUrl(watchtime) +
+                    "&$common&st=0&et=$played&cmt=$played&rt=$played&rtn=$played&len=$len&state=playing",
+            )
+        }
         return true
     }
 

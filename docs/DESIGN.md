@@ -12,7 +12,7 @@ Frequency uses the **Stack** look: heavy black-and-white type, rounded cards, an
 | Text | `#0A0A0A` | `#F5F5F5` |
 | Secondary text | `#6B6B6B` | `#A3A3A3` |
 | Surface (chips, cards, rows) | `#F2F2F2` | `#1A1A1A` |
-| Dock (mini player + tabs) | `#0A0A0A` | `#202020` |
+| Dock (mini player + tabs) | `#FFFFFF` with an 8% black hairline and a soft shadow | `#202020` with an 8% white hairline |
 | Player background | soft tint of the cover, e.g. `#EEF8F3` | dark tint of the cover, e.g. `#0E1714` |
 
 - **Type:** Inter Tight, ExtraBold for titles, Regular and SemiBold for body. Bundled with the app.
@@ -33,7 +33,7 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 | Brand cyan | `#1EC3F5` | Start of the gradient |
 | Brand green | `#1CF0A0` | End of the gradient |
 
-**How the brand fits the Stack look:** the app itself stays black, white and album art. The brand gradient appears only where it marks "this is Frequency": the app icon, the splash screen, the first-run and sign-in screens, and the README. Inside the app the logo appears where you land, not where you browse: the mark and the "frequency" wordmark at the top of Home, and a small mark beside the Search and Library titles (David's request, 2 December 2026). It is not used on detail pages, sheets or the player, so the music stays the focus. The mark is always drawn on its navy tile, so it reads the same in light and dark. The other brand touch is the soft cyan pill behind the active tab, which slides and stretches between tabs (David asked for it in place of the dot, 9 December 2026). The dock is dark in both themes, so cyan `#1EC3F5` works in light and dark. Where brand colour is ever used as text on white, it is the deeper `#0B7DA1`, which passes 4.5:1. This keeps the logo special and the music the focus.
+**How the brand fits the Stack look:** the app itself stays black, white and album art. The brand gradient appears only where it marks "this is Frequency": the app icon, the splash screen, the first-run and sign-in screens, and the README. Inside the app the logo appears where you land, not where you browse: the mark and the "frequency" wordmark at the top of Home, and a small mark beside the Search and Library titles (David's request, 2 December 2026). It is not used on detail pages, sheets or the player, so the music stays the focus. The mark is always drawn on its navy tile, so it reads the same in light and dark. The other brand touch is the soft cyan pill behind the active tab, which slides and stretches between tabs (David asked for it in place of the dot, 9 December 2026). The dock follows the theme (a white card in light mode, David's request on 12 December 2026, because the black dock clashed with white pages); the cyan pill is a soft tint, so it reads on both. Where brand colour is ever used as text on white, it is the deeper `#0B7DA1`, which passes 4.5:1. This keeps the logo special and the music the focus.
 
 **Turning the mockup into production files (phase 0):**
 
@@ -175,6 +175,7 @@ When the phone's "Remove animations" setting is on (animator duration scale 0), 
 These rules apply to every screen, in light and dark.
 
 **Layout and reach**
+- **Aura (12 December 2026):** while a song plays, a thin line of light in the cover's colours runs slowly around the dock's edge (one turn every 14 seconds) with a faint halo that breathes. It fades in on play and out on pause, stops completely when nothing plays, and holds still when the phone's animations are off. It's drawn only in the draw phase, so it never recomposes the dock. The Now playing widget gets the same colours as a still 2 dp edge while playing, since a widget can't animate. Settings › Appearance › Glow while playing turns both off.
 - Every scrolling list gets bottom padding equal to the dock's height, so the last row is never hidden behind it.
 - The mini player only appears once something has played. Swiping it down stops playback and clears it.
 - Phone-first. On tablets, foldables and landscape, content is centred with a maximum width, and the player switches to a two-column layout (cover left, controls right).

@@ -47,4 +47,14 @@ class LibraryParsersTest {
         assertEquals("https://s.youtube.com/api/stats/playback?docid=abc&ei=x", Parsers.playbackStatsUrl(root))
         assertNull(Parsers.playbackStatsUrl(Json.parseToJsonElement("{}").jsonObject))
     }
+
+    @Test
+    fun `stats urls are sent to music youtube com`() {
+        val root = Json.parseToJsonElement(
+            """{"playbackTracking": {"videostatsWatchtimeUrl": {"baseUrl": "https://s.youtube.com/api/stats/watchtime?docid=abc"}}}""",
+        ).jsonObject
+        val watchtime = Parsers.watchtimeStatsUrl(root)!!
+        assertEquals("https://music.youtube.com/api/stats/watchtime?docid=abc", Parsers.toMusicStatsUrl(watchtime))
+        assertEquals("https://music.youtube.com/api/stats/playback?x=1", Parsers.toMusicStatsUrl("https://music.youtube.com/api/stats/playback?x=1"))
+    }
 }

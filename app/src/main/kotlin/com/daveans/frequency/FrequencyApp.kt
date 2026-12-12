@@ -68,6 +68,7 @@ import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.Dock
 import com.daveans.frequency.core.design.component.DockTab
 import com.daveans.frequency.core.design.component.LocalAccountPhoto
+import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.DownloadsView
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
@@ -106,6 +107,7 @@ import com.daveans.frequency.feature.player.SongDetailsSheet
 import com.daveans.frequency.feature.player.UpNextSheet
 import com.daveans.frequency.feature.player.hasPhoneEqualizer
 import com.daveans.frequency.feature.player.openPhoneEqualizer
+import com.daveans.frequency.feature.player.rememberAuraColors
 import com.daveans.frequency.feature.player.rememberPlayerSheetState
 import com.daveans.frequency.feature.search.SearchRoute
 import com.daveans.frequency.feature.search.searchScreen
@@ -364,6 +366,10 @@ fun FrequencyApp(
                         .navigationBarsPadding(),
                 ) {
                     Spacer(Modifier.height(20.dp))
+                // The aura: a slow glow in the cover's colours around the dock while music plays.
+                val auraColors = rememberAuraColors(
+                    if (settings.glowWhilePlaying) resizeThumbnail(playback.current?.thumbnailUrl, 120) else null,
+                )
                 Dock(
                     tabs = listOf(
                         DockTab(stringResource(R.string.tab_home), Icons.Outlined.Home, Icons.Filled.Home),
@@ -378,6 +384,8 @@ fun FrequencyApp(
                     } else {
                         null
                     },
+                    aura = auraColors,
+                    auraActive = settings.glowWhilePlaying && playback.isPlaying && playback.current != null,
                 )
                 }
             }

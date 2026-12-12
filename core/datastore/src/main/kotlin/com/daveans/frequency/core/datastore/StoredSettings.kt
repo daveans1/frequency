@@ -20,6 +20,7 @@ import java.io.OutputStream
 internal data class StoredSettings(
     val themeMode: String = ThemeMode.System.name,
     val tintPlayerFromCover: Boolean = true,
+    val glowWhilePlaying: Boolean = true,
     val commentDotsOnSeekBar: Boolean = true,
     val hasFinishedWelcome: Boolean = false,
     val pinnedStreamClient: String? = null,
@@ -45,6 +46,7 @@ internal data class StoredSettings(
     fun toUserSettings() = UserSettings(
         themeMode = ThemeMode.entries.firstOrNull { it.name == themeMode } ?: ThemeMode.System,
         tintPlayerFromCover = tintPlayerFromCover,
+        glowWhilePlaying = glowWhilePlaying,
         commentDotsOnSeekBar = commentDotsOnSeekBar,
         hasFinishedWelcome = hasFinishedWelcome,
         pinnedStreamClient = pinnedStreamClient,
@@ -72,6 +74,7 @@ internal data class StoredSettings(
         fun from(s: UserSettings) = StoredSettings(
             themeMode = s.themeMode.name,
             tintPlayerFromCover = s.tintPlayerFromCover,
+            glowWhilePlaying = s.glowWhilePlaying,
             commentDotsOnSeekBar = s.commentDotsOnSeekBar,
             hasFinishedWelcome = s.hasFinishedWelcome,
             pinnedStreamClient = s.pinnedStreamClient,

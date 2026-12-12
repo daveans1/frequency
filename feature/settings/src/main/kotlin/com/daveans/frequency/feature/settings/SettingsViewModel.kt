@@ -23,6 +23,10 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
         viewModelScope.launch { repository.setTintPlayerFromCover(enabled) }
     }
 
+    fun setGlowWhilePlaying(enabled: Boolean) {
+        viewModelScope.launch { repository.setGlowWhilePlaying(enabled) }
+    }
+
     fun setPinnedStreamClient(name: String?) {
         viewModelScope.launch { repository.setPinnedStreamClient(name) }
     }

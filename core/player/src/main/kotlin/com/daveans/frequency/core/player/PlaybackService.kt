@@ -749,7 +749,8 @@ class PlaybackService : MediaLibraryService() {
                 val duration = player.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
                 if (player.currentPosition >= minOf(LISTEN_AFTER_MS, duration / 2)) break
             }
-            runCatching { deps.onSongListened(song) }
+            val played = player.currentPosition
+            runCatching { deps.onSongListened(song, played) }
         }
     }
 

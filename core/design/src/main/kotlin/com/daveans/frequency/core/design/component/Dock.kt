@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -57,6 +60,10 @@ data class DockTab(
  * The active tab gets a filled icon inside a soft cyan pill that slides between tabs, its
  * leading edge first, so the change reads as movement and not colour alone.
  * Above 150% text size the tabs also show their labels.
+ *
+ * The dock follows the theme: in light mode it's a white card lifted off the page by a hairline
+ * edge and a soft shadow, in dark mode a raised grey. While music plays, [aura] draws a slow glow
+ * in the cover's colours around its edge (see [Modifier.aura]).
  */
 @Composable
 fun Dock(
@@ -65,6 +72,8 @@ fun Dock(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     miniPlayer: (@Composable () -> Unit)? = null,
+    aura: AuraColors? = null,
+    auraActive: Boolean = false,
 ) {
     val colors = FrequencyTheme.colors
     val showLabels = LocalDensity.current.fontScale > 1.5f
@@ -72,8 +81,18 @@ fun Dock(
         modifier = modifier
             .padding(horizontal = FrequencyDimens.DockMargin, vertical = FrequencyDimens.DockMargin)
             .fillMaxWidth()
+            .shadow(
+                elevation = if (colors.isDark) 0.dp else 14.dp,
+                shape = FrequencyShapes.Dock,
+                ambientColor = Color.Black.copy(alpha = 0.10f),
+                spotColor = Color.Black.copy(alpha = 0.16f),
+                // No clip here: the aura draws just outside the dock's edge.
+                clip = false,
+            )
+            .aura(aura, auraActive, cornerRadius = FrequencyDimens.DockCornerRadius)
             .clip(FrequencyShapes.Dock)
-            .background(colors.dock),
+            .background(colors.dock)
+            .border(1.dp, colors.dockEdge, FrequencyShapes.Dock),
     ) {
         miniPlayer?.invoke()
         BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = FrequencyDimens.DockTabsHeight)) {

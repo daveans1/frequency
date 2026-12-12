@@ -8,7 +8,7 @@ object FrequencyShapes {
     val Small = RoundedCornerShape(14.dp)
     val Card = RoundedCornerShape(20.dp)
     val Sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    val Dock = RoundedCornerShape(24.dp)
+    val Dock = RoundedCornerShape(FrequencyDimens.DockCornerRadius)
     val Pill = RoundedCornerShape(percent = 50)
 }
 
@@ -16,6 +16,7 @@ object FrequencyShapes {
 object FrequencyDimens {
     val ScreenPadding = 20.dp
     val MinTouchTarget = 48.dp
+    val DockCornerRadius = 24.dp
     val DockTabsHeight = 64.dp
     val DockMargin = 12.dp
 
