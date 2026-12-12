@@ -118,8 +118,28 @@ class YouTubeMusic(val innerTube: InnerTube) {
         return page.copy(playlist = page.playlist.copy(songCount = page.songs.size))
     }
 
-    /** The full page behind a shelf's "More" (for example all of an artist's singles). */
-    suspend fun shelfPage(browseId: String, params: String?): Shelf = BrowseParsers.shelfPage(browse(browseId, params))
+    /**
+     * The full page behind a shelf's "More" (for example all of an artist's singles), following
+     * its continuations for up to [maxPages] pages so long lists come in whole.
+     */
+    suspend fun shelfPage(browseId: String, params: String?, maxPages: Int = 5): Shelf {
+        val root = browse(browseId, params)
+        val first = BrowseParsers.shelfPage(root)
+        var token = BrowseParsers.libraryItems(root).second
+        val items = first.items.toMutableList()
+        var pages = 1
+        while (token != null && pages < maxPages) {
+            val page = token
+            val next = runCatching {
+                BrowseParsers.libraryItems(browse(null, query = mapOf("ctoken" to page, "continuation" to page, "type" to "next")))
+            }.getOrNull() ?: break
+            if (next.first.isEmpty()) break
+            items += next.first
+            token = next.second
+            pages++
+        }
+        return first.copy(items = items.distinctBy { it.id })
+    }
 
     suspend fun moods(): List<MoodSection> = BrowseParsers.moods(browse("FEmusic_moods_and_genres"))
 
