@@ -123,7 +123,8 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewMo
         val off = stringResource(R.string.audio_crossfade_off)
         val options = listOf(0 to off) + listOf(3, 6, 9, 12).map { it to pluralStringResource(R.plurals.audio_seconds, it, it) }
         RadioGroup(options, settings.crossfadeSeconds, onSelect = { seconds -> viewModel.update { it.copy(crossfadeSeconds = seconds) } })
-    }    item { SectionHeader(stringResource(R.string.video_section), Modifier.padding(top = 12.dp)) }
+    }
+    item { SectionHeader(stringResource(R.string.video_section), Modifier.padding(top = 12.dp)) }
     item {
         SwitchRow(
             title = stringResource(R.string.video_play),
