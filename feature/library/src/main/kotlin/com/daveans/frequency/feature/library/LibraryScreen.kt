@@ -59,6 +59,8 @@ import com.daveans.frequency.core.design.component.TabHeader
 import com.daveans.frequency.core.design.music.BrowseItemRow
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.NowPlayingGlow
+import com.daveans.frequency.core.design.music.nowPlayingGlow
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -71,6 +73,7 @@ import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.Playlist
 import com.daveans.frequency.core.model.PlaylistItem
+import com.daveans.frequency.core.model.QueueSource
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -196,6 +199,7 @@ fun LibraryScreen(
                         title = stringResource(R.string.library_liked_songs),
                         subtitle = pluralStringResource(R.plurals.library_song_count, likedCount, likedCount),
                         icon = Icons.Rounded.Favorite,
+                        playing = { it.isSource(QueueSource("", QueueSource.Kind.LikedSongs)) },
                         onClick = { actions.openPlaylist(LIKED_PLAYLIST_ID) },
                         modifier = Modifier.weight(1f),
                     )
@@ -203,6 +207,7 @@ fun LibraryScreen(
                         title = stringResource(R.string.library_downloaded),
                         subtitle = pluralStringResource(R.plurals.library_song_count, downloadedCount, downloadedCount),
                         icon = Icons.Rounded.DownloadDone,
+                        playing = { it.isSource(QueueSource("", QueueSource.Kind.Downloads)) },
                         onClick = { actions.openDownloads() },
                         modifier = Modifier.weight(1f),
                     )
@@ -368,11 +373,13 @@ private fun CollectionTile(
     title: String,
     subtitle: String,
     icon: ImageVector,
+    playing: (NowPlayingGlow) -> Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
+            .nowPlayingGlow(20.dp, matches = playing)
             .clip(FrequencyShapes.Card)
             .background(FrequencyTheme.colors.surface)
             .clickable(onClick = onClick)

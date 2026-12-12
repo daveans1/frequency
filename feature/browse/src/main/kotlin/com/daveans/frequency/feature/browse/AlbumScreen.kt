@@ -112,6 +112,7 @@ internal fun AlbumScreen(id: String, deps: BrowseDependencies, onBack: () -> Uni
                     ).joinToString(" • ")
                     CollectionHeader(
                         title = page.album.title,
+                        source = source,
                         details = details,
                         coverUrls = listOf(page.album.thumbnailUrl),
                         coverStyle = CoverStyle.Square,

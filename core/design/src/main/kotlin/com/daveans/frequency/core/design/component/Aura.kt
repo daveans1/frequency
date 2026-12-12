@@ -115,7 +115,9 @@ fun Modifier.aura(
         val shader = SweepGradient(cx, cy, stops.map { it.toArgb() }.toIntArray(), null)
         val brush = ShaderBrush(shader)
         val matrix = Matrix()
-        onDrawBehind {
+        // The halo goes behind the content and the edge on top of it, so an opaque background
+        // or a cover image doesn't hide the edge.
+        onDrawWithContent {
             matrix.setRotate(angle.value, cx, cy)
             shader.setLocalMatrix(matrix)
             val alpha = shown * (0.75f + 0.25f * breath.value)
@@ -132,6 +134,7 @@ fun Modifier.aura(
                     alpha = alpha * HALO_ALPHA * (0.5f + 0.5f * breath.value) / i,
                 )
             }
+            drawContent()
             drawRoundRect(
                 brush = brush,
                 topLeft = Offset(stroke / 2, stroke / 2),

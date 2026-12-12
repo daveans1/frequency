@@ -67,6 +67,7 @@ import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SwitchRow
 import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.design.music.nowPlayingGlow
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.Song
@@ -280,7 +281,11 @@ private fun QueueRow(song: Song, highlighted: Boolean, onClick: () -> Unit, hand
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Cover(resizeThumbnail(song.thumbnailUrl, 120), size = 48.dp)
+        Cover(
+            resizeThumbnail(song.thumbnailUrl, 120),
+            Modifier.nowPlayingGlow(14.dp, small = true) { it.isSong(song.id) },
+            size = 48.dp,
+        )
         Column(Modifier.weight(1f)) {
             Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(song.artistsText, style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

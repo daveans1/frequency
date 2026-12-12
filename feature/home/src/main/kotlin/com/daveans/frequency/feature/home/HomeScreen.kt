@@ -61,6 +61,7 @@ import com.daveans.frequency.core.design.music.ShelfPlaceholder
 import com.daveans.frequency.core.design.music.ShelfRow
 import com.daveans.frequency.core.design.music.itemSubtitle
 import com.daveans.frequency.core.design.music.longPress
+import com.daveans.frequency.core.design.music.nowPlayingGlow
 import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
@@ -367,7 +368,12 @@ private fun MixCard(item: PlaylistItem, onOpen: () -> Unit, onPlay: () -> Unit, 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Cover(resizeThumbnail(item.thumbnailUrl, 300), size = 92.dp, shape = FrequencyShapes.Small)
+        Cover(
+            resizeThumbnail(item.thumbnailUrl, 300),
+            Modifier.nowPlayingGlow(14.dp) { it.isItem(item) },
+            size = 92.dp,
+            shape = FrequencyShapes.Small,
+        )
         Column(Modifier.weight(1f)) {
             Text(item.title, style = FrequencyTheme.type.section, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(itemSubtitle(item), style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -388,7 +394,12 @@ private fun MixCard(item: PlaylistItem, onOpen: () -> Unit, onPlay: () -> Unit, 
 private fun JumpBackTile(song: Song, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
     // No clip on the tile: a rounded clip cut the first letter of the title's last line.
     Column(modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
-        Cover(resizeThumbnail(song.thumbnailUrl, 300), Modifier.fillMaxWidth().aspectRatio(1f), size = null, shape = FrequencyShapes.Card)
+        Cover(
+            resizeThumbnail(song.thumbnailUrl, 300),
+            Modifier.fillMaxWidth().aspectRatio(1f).nowPlayingGlow(20.dp) { it.isSong(song.id) },
+            size = null,
+            shape = FrequencyShapes.Card,
+        )
         Spacer(Modifier.height(8.dp))
         Text(song.title, style = FrequencyTheme.type.label, color = FrequencyTheme.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

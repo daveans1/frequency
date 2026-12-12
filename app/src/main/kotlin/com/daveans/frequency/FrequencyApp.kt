@@ -72,6 +72,8 @@ import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.DownloadsView
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.LocalNowPlayingGlow
+import com.daveans.frequency.core.design.music.NowPlayingGlow
 import com.daveans.frequency.core.design.music.ShareLinks
 import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.design.theme.FrequencyDimens
@@ -278,9 +280,19 @@ fun FrequencyApp(
             commentsViewModel.reloadIfLoaded()
         }
     }
+    // The aura: a slow glow in the cover's colours around the dock, and around the playing song's
+    // cover and the collection it was started from, wherever they appear, while music plays.
+    val auraColors = rememberAuraColors(
+        if (settings.glowWhilePlaying) resizeThumbnail(playback.current?.thumbnailUrl, 120) else null,
+    )
+    val playingSource by playerViewModel.source.collectAsStateWithLifecycle()
+    val nowPlayingGlow = remember(playback.current?.id, playingSource, playback.isPlaying, auraColors) {
+        NowPlayingGlow(playback.current?.id, playingSource, playback.isPlaying, auraColors)
+    }
     CompositionLocalProvider(
         LocalMusicActions provides actions,
         LocalDownloads provides downloadsView,
+        LocalNowPlayingGlow provides nowPlayingGlow,
         LocalAccountPhoto provides account?.photoUrl,
     ) {
         Box(
@@ -366,10 +378,6 @@ fun FrequencyApp(
                         .navigationBarsPadding(),
                 ) {
                     Spacer(Modifier.height(20.dp))
-                // The aura: a slow glow in the cover's colours around the dock while music plays.
-                val auraColors = rememberAuraColors(
-                    if (settings.glowWhilePlaying) resizeThumbnail(playback.current?.thumbnailUrl, 120) else null,
-                )
                 Dock(
                     tabs = listOf(
                         DockTab(stringResource(R.string.tab_home), Icons.Outlined.Home, Icons.Filled.Home),
