@@ -35,7 +35,7 @@ import com.daveans.frequency.core.design.music.ShelfRow
 import com.daveans.frequency.core.design.music.SongListRow
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.design.music.longPress
-import com.daveans.frequency.core.design.music.open
+import com.daveans.frequency.core.design.music.openFromShelf
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.MoodCategory
 import com.daveans.frequency.core.innertube.MoodPage
@@ -84,7 +84,7 @@ internal fun MoodScreen(route: MoodRoute, deps: BrowseDependencies, onBack: () -
                 item(key = "shelf-$i") {
                     ShelfRow(
                         shelf = shelf,
-                        onItemClick = { actions.open(it, shelf.items, source) },
+                        onItemClick = { actions.openFromShelf(it, shelf, source) },
                         onItemLongClick = actions::longPress,
                         horizontalPadding = 0.dp,
                         modifier = Modifier.padding(bottom = 12.dp),

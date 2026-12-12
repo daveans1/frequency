@@ -81,7 +81,22 @@ internal object BrowseParsers {
     }
 
     /** Turns one section of a page into a shelf, or null when it is not a shelf of items. */
-    fun shelf(section: JsonObject): Shelf? {
+    fun shelf(section: JsonObject): Shelf? = rawShelf(section)?.let(::asMixStarter)
+
+    /**
+     * YouTube Music's "Song mixes" is a shelf of songs, each meant as the seed of a mix. It is
+     * shown as "Start a mix", and tapping a song starts its mix (David's ask, 12 December 2026).
+     */
+    internal fun asMixStarter(shelf: Shelf): Shelf {
+        val allSongs = shelf.items.isNotEmpty() && shelf.items.all { it is SongItem }
+        if (!allSongs || !MIX_TITLE.containsMatchIn(shelf.title)) return shelf
+        return shelf.copy(title = START_A_MIX, startsMixes = true)
+    }
+
+    const val START_A_MIX = "Start a mix"
+    private val MIX_TITLE = Regex("""\bmix(es)?\b""", RegexOption.IGNORE_CASE)
+
+    private fun rawShelf(section: JsonObject): Shelf? {
         section["musicCarouselShelfRenderer"].obj?.let { carousel ->
             val header = carousel.at("header", "musicCarouselShelfBasicHeaderRenderer")
             val title = header.at("title").text() ?: return null
