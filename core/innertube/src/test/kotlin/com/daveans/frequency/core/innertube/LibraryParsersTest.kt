@@ -49,6 +49,13 @@ class LibraryParsersTest {
     }
 
     @Test
+    fun `the view count is read from a player response`() {
+        val root = Json.parseToJsonElement("""{"videoDetails": {"videoId": "abc", "viewCount": "1234567890"}}""").jsonObject
+        assertEquals(1_234_567_890L, Parsers.viewCount(root))
+        assertNull(Parsers.viewCount(Json.parseToJsonElement("""{"videoDetails": {}}""").jsonObject))
+    }
+
+    @Test
     fun `stats urls are sent to music youtube com`() {
         val root = Json.parseToJsonElement(
             """{"playbackTracking": {"videostatsWatchtimeUrl": {"baseUrl": "https://s.youtube.com/api/stats/watchtime?docid=abc"}}}""",

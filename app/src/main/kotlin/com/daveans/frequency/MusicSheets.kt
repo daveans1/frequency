@@ -48,6 +48,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,6 +75,7 @@ import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.feature.library.NameDialog
+import com.daveans.frequency.feature.player.formatPlays
 
 /** What each row of the options sheet does. The app fills these in. */
 class SongOptionHandlers(
@@ -368,9 +370,10 @@ fun ItemOptionsSheet(
 /** A song's details from any options sheet: who, which album, how long, and whether it's on the phone. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SongInfoSheet(song: Song, savedBytes: Long?, onDismiss: () -> Unit) {
+fun SongInfoSheet(song: Song, savedBytes: Long?, onDismiss: () -> Unit, playCount: suspend (String) -> Long? = { null }) {
     val colors = FrequencyTheme.colors
     val context = LocalContext.current
+    val plays by produceState<Long?>(null, song.id) { value = runCatching { playCount(song.id) }.getOrNull() }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -394,6 +397,7 @@ fun SongInfoSheet(song: Song, savedBytes: Long?, onDismiss: () -> Unit) {
                     stringResource(R.string.song_info_not_saved)
                 },
             )
+            plays?.let { InfoRow(stringResource(R.string.song_info_plays), formatPlays(it)) }
             InfoRow(stringResource(R.string.song_info_id), song.id)
         }
     }

@@ -6,8 +6,8 @@ import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -63,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,6 +76,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -89,6 +93,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
@@ -100,7 +105,6 @@ import com.daveans.frequency.core.design.component.SecondaryButton
 import com.daveans.frequency.core.design.component.largeThumbnail
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.SongOptionExtra
-import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.rememberReduceMotion
@@ -109,6 +113,7 @@ import com.daveans.frequency.core.player.PlaybackError
 import com.daveans.frequency.core.player.PlaybackState
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -134,13 +139,65 @@ fun PlayerOverlay(
     val song = state.current
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = sheet.isExpanded && !showLyrics) { sheet.collapse() }
+    // Back on the lyrics returns to the song front, not out of the player.
     BackHandler(enabled = sheet.isExpanded && showLyrics) { showLyrics = false }
     if (!sheet.isExpanded && showLyrics && sheet.fraction <= 0f) showLyrics = false
     if (song == null || sheet.fraction <= 0f) return
 
     val tint by rememberPlayerTint(song.thumbnailUrl, tintFromCover)
+    val scope = rememberCoroutineScope()
+    val reduceMotion = rememberReduceMotion()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        sheet.heightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val height = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        sheet.heightPx = height
+        // Lyrics are a layer over Now playing: 0 is fully open, [height] is closed. Swiping it
+        // down (from anywhere, or past the top of the lines) or Back slides it off and shows
+        // the song front again; only a swipe on the front collapses the player.
+        var lyricsOffset by remember { mutableFloatStateOf(if (showLyrics) 0f else height) }
+        var lyricsJob by remember { mutableStateOf<Job?>(null) }
+        fun slideLyrics(open: Boolean, velocity: Float = 0f) {
+            lyricsJob?.cancel()
+            val target = if (open) 0f else height
+            if (reduceMotion) {
+                lyricsOffset = target
+                return
+            }
+            lyricsJob = scope.launch {
+                animate(lyricsOffset, target, velocity, spring(dampingRatio = 0.9f, stiffness = 450f)) { value, _ -> lyricsOffset = value }
+            }
+        }
+        LaunchedEffect(showLyrics) { slideLyrics(showLyrics) }
+        // A new height (rotation, split screen) keeps closed lyrics fully off screen.
+        LaunchedEffect(height) { if (!showLyrics) lyricsOffset = height }
+        fun dragLyrics(delta: Float): Float {
+            lyricsJob?.cancel()
+            val next = (lyricsOffset + delta).coerceIn(0f, height)
+            val used = next - lyricsOffset
+            lyricsOffset = next
+            return used
+        }
+        fun releaseLyrics(velocity: Float) {
+            val close = velocity > LYRICS_FLING || (velocity > -LYRICS_FLING && lyricsOffset > height * 0.25f)
+            if (close && showLyrics) showLyrics = false else slideLyrics(open = !close, velocity = velocity)
+        }
+        val lyricsScroll = remember(height) {
+            object : NestedScrollConnection {
+                // Pulled down past the first line: the rest moves the layer.
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                    if (available.y > 0f && source == NestedScrollSource.UserInput) Offset(0f, dragLyrics(available.y)) else Offset.Zero
+
+                // While the layer is pulled down, an upward drag lifts it back before scrolling.
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                    if (available.y < 0f && lyricsOffset > 0f) Offset(0f, dragLyrics(available.y)) else Offset.Zero
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (lyricsOffset <= 0f) return Velocity.Zero
+                    releaseLyrics(available.y)
+                    return available
+                }
+            }
+        }
+
         Box(
             Modifier
                 .fillMaxSize()
@@ -155,25 +212,36 @@ fun PlayerOverlay(
                     onDragStopped = { velocity -> sheet.settle(velocity) },
                 ),
         ) {
-            Crossfade(showLyrics, animationSpec = FrequencyMotion.short(), label = "lyrics") { lyricsOpen ->
-                if (lyricsOpen) {
+            PlayerContent(
+                viewModel = viewModel,
+                comments = comments,
+                state = state,
+                song = song,
+                showCommentDots = showCommentDots,
+                onCollapse = sheet::collapse,
+                onOpenUpNext = onOpenUpNext,
+                onOpenComments = onOpenComments,
+                onOpenLyrics = { showLyrics = true },
+                onOpenSleepTimer = onOpenSleepTimer,
+                onOpenEqualizer = onOpenEqualizer,
+                onOpenSongDetails = onOpenSongDetails,
+                onTryAnotherMethod = onTryAnotherMethod,
+            )
+            if (lyricsOffset < height) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationY = lyricsOffset }
+                        .background(tint)
+                        .nestedScroll(lyricsScroll)
+                        .draggable(
+                            orientation = Orientation.Vertical,
+                            state = rememberDraggableState { delta -> dragLyrics(delta) },
+                            onDragStopped = { velocity -> releaseLyrics(velocity) },
+                        ),
+                ) {
+                    LyricsBackdrop(song.thumbnailUrl, tint)
                     LyricsContent(lyrics = lyrics, player = viewModel, state = state, song = song, onClose = { showLyrics = false })
-                } else {
-                    PlayerContent(
-                        viewModel = viewModel,
-                        comments = comments,
-                        state = state,
-                        song = song,
-                        showCommentDots = showCommentDots,
-                        onCollapse = sheet::collapse,
-                        onOpenUpNext = onOpenUpNext,
-                        onOpenComments = onOpenComments,
-                        onOpenLyrics = { showLyrics = true },
-                        onOpenSleepTimer = onOpenSleepTimer,
-                        onOpenEqualizer = onOpenEqualizer,
-                        onOpenSongDetails = onOpenSongDetails,
-                        onTryAnotherMethod = onTryAnotherMethod,
-                    )
                 }
             }
         }
@@ -662,3 +730,6 @@ private fun openOutputSwitcher(context: Context) {
         runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 }
+
+/** Faster than this (px/s, downward) and a release closes the lyrics whatever the distance. */
+private const val LYRICS_FLING = 1_500f

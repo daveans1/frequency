@@ -1,9 +1,11 @@
 package com.daveans.frequency.feature.player
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -38,6 +40,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,9 +51,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.QuietButton
+import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.Lrc
 import com.daveans.frequency.core.innertube.LyricLine
@@ -55,9 +64,30 @@ import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.player.PlaybackState
 
 /**
+ * Behind the lyrics: the cover, heavily blurred and faint, over the player's tint, so the page
+ * takes on the song's colours the way the big streaming apps do. A second wash of the tint keeps
+ * text contrast where the tint alone guarantees it. Blur needs Android 12; older phones keep the
+ * plain tint.
+ */
+@Composable
+internal fun LyricsBackdrop(coverUrl: String?, tint: Color) {
+    if (coverUrl == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    Box(Modifier.fillMaxSize()) {
+        Cover(
+            resizeThumbnail(coverUrl, 240),
+            Modifier.fillMaxSize().blur(80.dp, BlurredEdgeTreatment.Rectangle).graphicsLayer { alpha = 0.55f },
+            size = null,
+            shape = RectangleShape,
+        )
+        Box(Modifier.fillMaxSize().background(tint.copy(alpha = 0.72f)))
+    }
+}
+
+/**
  * Lyrics, full screen on the player's tint: a small song header, synced lines in big type with
  * the current line larger and full contrast (it glides to the middle), tap a line to jump there,
- * and a compact seek bar and controls at the bottom. Plain lyrics simply scroll.
+ * and a compact seek bar and controls at the bottom. Plain lyrics simply scroll. It is a layer
+ * over Now playing: swipe down or Back returns to the song front (see PlayerOverlay).
  */
 @Composable
 internal fun LyricsContent(
@@ -80,7 +110,8 @@ internal fun LyricsContent(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FrequencyIconButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.lyrics_close), onClose)
-            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+            Cover(resizeThumbnail(song.thumbnailUrl, 120), Modifier.padding(start = 4.dp), size = 40.dp, shape = FrequencyShapes.Small)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(song.artistsText, style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

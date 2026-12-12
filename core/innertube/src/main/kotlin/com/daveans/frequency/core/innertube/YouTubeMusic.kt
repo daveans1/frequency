@@ -195,6 +195,27 @@ class YouTubeMusic(val innerTube: InnerTube) {
         songVersions[videoId] = songVersionId
     }
 
+    /**
+     * How many times a song has been played on YouTube (its view count), for Song details.
+     * Asks YouTube Music's web client first, then the iOS client, since either can leave it out.
+     * Null when neither says.
+     */
+    suspend fun playCount(videoId: String): Long? {
+        for (client in listOf(YouTubeClient.WEB_REMIX, YouTubeClient.IOS)) {
+            val count = runCatching {
+                Parsers.viewCount(
+                    innerTube.post(client, "player") {
+                        put("videoId", videoId)
+                        put("contentCheckOk", true)
+                        put("racyCheckOk", true)
+                    },
+                )
+            }.getOrNull()
+            if (count != null) return count
+        }
+        return null
+    }
+
     suspend fun player(client: YouTubeClient, videoId: String): PlayerResponse {
         val root = innerTube.post(client, "player") {
             put("videoId", videoId)
