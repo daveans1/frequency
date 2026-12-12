@@ -154,6 +154,7 @@
     <string name="about_update_ready">Version %1$s is downloaded</string>
     <string name="about_update_whats_new">What\'s new</string>
     <string name="about_update_download">Update to %1$s</string>
+    <string name="about_update_cancel">Cancel download</string>
     <string name="about_update_install">Install %1$s</string>
     <string name="about_auto_update">Check every day</string>
     <string name="about_auto_update_summary">Looks for a new version once a day and shows a banner when there is one. Android asks you before anything installs.</string>

@@ -54,4 +54,7 @@ interface UpdateActions {
 
     /** Downloads the update, then opens Android's installer, which always asks to confirm. */
     fun download()
+
+    /** Stops a download in progress and throws away what came down; the update stays on offer. */
+    fun cancelDownload()
 }
