@@ -88,6 +88,7 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
                 item(key = "header") {
                     CollectionHeader(
                         title = page.artist.name,
+                        source = source,
                         details = page.artist.subtitle,
                         coverUrls = listOf(page.artist.thumbnailUrl),
                         coverStyle = CoverStyle.Round,

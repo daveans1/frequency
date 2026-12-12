@@ -75,6 +75,7 @@ import com.daveans.frequency.core.design.music.SongListRow
 import com.daveans.frequency.core.design.music.SongRowsPlaceholder
 import com.daveans.frequency.core.design.music.itemSubtitle
 import com.daveans.frequency.core.design.music.longPress
+import com.daveans.frequency.core.design.music.nowPlayingGlow
 import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
@@ -335,6 +336,7 @@ private fun TopResultCard(item: BrowseItem, onOpen: () -> Unit, onPlay: (() -> U
         ) {
             Cover(
                 resizeThumbnail(item.thumbnailUrl, 240),
+                Modifier.nowPlayingGlow(if (item is ArtistItem) 36.dp else 14.dp, small = true) { it.isItem(item) },
                 size = 72.dp,
                 shape = if (item is ArtistItem) CircleShape else FrequencyShapes.Small,
             )

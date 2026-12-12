@@ -271,6 +271,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                     ).joinToString(" • ")
                     CollectionHeader(
                         title = title,
+                        source = source,
                         details = details,
                         coverUrls = page.coverUrls,
                         coverStyle = if (kind == PlaylistKind.YouTube) CoverStyle.Square else CoverStyle.Mosaic,

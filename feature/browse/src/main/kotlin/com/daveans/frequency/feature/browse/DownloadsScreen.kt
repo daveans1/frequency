@@ -107,6 +107,7 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
         item(key = "header") {
             CollectionHeader(
                 title = title,
+                source = source,
                 details = stringResource(
                     R.string.downloads_details,
                     allDone.size,

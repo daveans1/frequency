@@ -57,6 +57,7 @@ import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.PlaylistItem
+import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
@@ -112,7 +113,11 @@ fun SongListRow(
         cover = {
             when {
                 showCover -> Box {
-                    Cover(resizeThumbnail(song.thumbnailUrl, 120), size = 52.dp)
+                    Cover(
+                        resizeThumbnail(song.thumbnailUrl, 120),
+                        Modifier.nowPlayingGlow(SmallCorner, small = true) { it.isSong(song.id) },
+                        size = 52.dp,
+                    )
                     if (LocalDownloads.current.isDownloaded(song.id)) DownloadedBadge(Modifier.align(Alignment.BottomEnd))
                 }
                 number != null -> Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
@@ -170,6 +175,7 @@ fun BrowseItemRow(
     ) {
         Cover(
             resizeThumbnail(item.thumbnailUrl, 120),
+            Modifier.nowPlayingGlow(if (item is ArtistItem) 26.dp else SmallCorner, small = true) { it.isItem(item) },
             size = 52.dp,
             shape = if (item is ArtistItem) CircleShape else FrequencyShapes.Small,
         )
@@ -208,6 +214,7 @@ fun ItemTile(
     ) {
         Cover(
             resizeThumbnail(item.thumbnailUrl, 400),
+            Modifier.nowPlayingGlow(if (round) width / 2 else CardCorner) { it.isItem(item) },
             size = width,
             shape = if (round) CircleShape else FrequencyShapes.Card,
         )
@@ -309,6 +316,10 @@ fun SongRowsPlaceholder(count: Int = 6, modifier: Modifier = Modifier) {
     }
 }
 
+/** The corner radii of [FrequencyShapes.Small] and [FrequencyShapes.Card], for the glow's outline. */
+private val SmallCorner = 14.dp
+private val CardCorner = 20.dp
+
 /** How a collection page draws its cover. */
 enum class CoverStyle { Square, Round, Mosaic }
 
@@ -326,11 +337,17 @@ fun CollectionHeader(
     onShuffle: (() -> Unit)?,
     modifier: Modifier = Modifier,
     emptyIcon: ImageVector? = null,
+    /** What this page plays; its cover glows while music started from it plays. */
+    source: QueueSource? = null,
     secondaryActions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = FrequencyTheme.colors
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        val coverModifier = Modifier.fillMaxWidth(0.62f).widthIn(max = 280.dp).aspectRatio(1f)
+        val coverModifier = Modifier
+            .fillMaxWidth(0.62f)
+            .widthIn(max = 280.dp)
+            .aspectRatio(1f)
+            .nowPlayingGlow(if (coverStyle == CoverStyle.Round) 140.dp else CardCorner) { source != null && it.isSource(source) }
         // An empty collection (Liked songs, Downloads) shows its own icon instead of a blank tile.
         if (emptyIcon != null && coverUrls.all { it == null }) {
             Box(coverModifier.clip(FrequencyShapes.Card).background(colors.surface), contentAlignment = Alignment.Center) {
