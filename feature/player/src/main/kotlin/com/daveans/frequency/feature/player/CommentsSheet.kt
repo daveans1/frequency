@@ -113,7 +113,9 @@ fun CommentsSheet(
     val signedIn = posting is CommentPosting.SignedIn
     var draft by rememberSaveable { mutableStateOf("") }
     var replyingTo by remember { mutableStateOf<ReplyTarget?>(null) }
-    var atMoment by rememberSaveable { mutableStateOf(true) }
+    // Off by default: most comments are about the whole song, so the time is added only when
+    // the person turns on the "At 0:12" chip (David's request, 12 December 2026).
+    var atMoment by rememberSaveable { mutableStateOf(false) }
     // The moment follows the song until the person starts writing, then stays where they began,
     // so the comment is stamped with the part they're writing about.
     var pinnedMs by rememberSaveable { mutableStateOf<Long?>(null) }
