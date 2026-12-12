@@ -1,5 +1,7 @@
 package com.daveans.frequency.feature.player
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -21,9 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
@@ -36,10 +40,14 @@ import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import kotlinx.coroutines.launch
 
 /**
  * The mini player inside the dock. Tap or drag up to open the player; drag down past a short
- * distance to stop playback and clear it.
+ * distance and let go to stop playback and clear it. Sliding back up before letting go undoes
+ * the pull, so letting go above the line cancels; only movement beyond that opens the player.
+ * While pulled down the song slides and fades inside its own slot (it used to slide over the
+ * tabs), and stays faint once past the line so it's clear that letting go will clear it.
  */
 @Composable
 fun MiniPlayer(
@@ -52,27 +60,48 @@ fun MiniPlayer(
     val position by viewModel.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
     val colors = FrequencyTheme.colors
     var downDrag by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
     val openLabel = stringResource(R.string.player_open)
 
     Column(
         modifier
             .fillMaxWidth()
+            .clipToBounds()
             .graphicsLayer {
-                alpha = (1f - sheet.fraction * 2f).coerceIn(0f, 1f)
-                translationY = downDrag.coerceAtLeast(0f)
+                val pulled = downDrag.coerceAtLeast(0f)
+                val swipeFade = if (pulled > SWIPE_AWAY_PX) 0.35f else 1f - 0.5f * (pulled / SWIPE_AWAY_PX)
+                alpha = (1f - sheet.fraction * 2f).coerceIn(0f, 1f) * swipeFade
+                translationY = pulled * 0.5f
             }
             .draggable(
                 orientation = Orientation.Vertical,
                 state = rememberDraggableState { delta ->
-                    if (delta < 0 || downDrag < 0) sheet.dragBy(delta) else downDrag += delta
+                    when {
+                        // The player is partly open: the drag moves it, either way.
+                        sheet.fraction > 0f -> sheet.dragBy(delta)
+                        // Pulling down, or sliding back up after pulling down: undo the pull first.
+                        delta > 0f || downDrag > 0f -> {
+                            val next = downDrag + delta
+                            downDrag = next.coerceAtLeast(0f)
+                            // Whatever goes past the starting point starts opening the player.
+                            if (next < 0f) sheet.dragBy(next)
+                        }
+                        else -> sheet.dragBy(delta)
+                    }
                 },
                 onDragStopped = { velocity ->
-                    if (downDrag > SWIPE_AWAY_PX) {
-                        viewModel.connection.stopAndClear()
-                    } else {
-                        sheet.settle(velocity)
+                    val pulled = downDrag
+                    when {
+                        pulled > SWIPE_AWAY_PX -> {
+                            viewModel.connection.stopAndClear()
+                            downDrag = 0f
+                        }
+                        pulled > 0f -> scope.launch {
+                            // Cancelled: ease back into place rather than jumping.
+                            animate(pulled, 0f, animationSpec = spring(stiffness = 700f)) { value, _ -> downDrag = value }
+                        }
+                        else -> sheet.settle(velocity)
                     }
-                    downDrag = 0f
                 },
             )
             .clickable { sheet.expand() }

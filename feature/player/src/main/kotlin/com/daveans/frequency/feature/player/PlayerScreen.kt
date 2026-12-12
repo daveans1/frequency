@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.FilledRoundButton
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.SecondaryButton
@@ -550,17 +551,15 @@ internal fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: 
 @Composable
 internal fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
     val colors = FrequencyTheme.colors
-    IconButton(
+    FilledRoundButton(
+        icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+        contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
         onClick = onClick,
-        modifier = Modifier.size(72.dp).clip(CircleShape).background(colors.text),
-    ) {
-        Icon(
-            if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
-            tint = colors.background,
-            modifier = Modifier.size(36.dp),
-        )
-    }
+        size = 72.dp,
+        iconSize = 36.dp,
+        container = colors.text,
+        contentColor = colors.background,
+    )
 }
 
 @Composable
