@@ -131,6 +131,7 @@
     <string name="details_loudness">Loudness</string>
     <string name="details_loudness_value">%1$+.1f dB</string>
     <string name="details_id">Song ID</string>
+    <string name="details_plays">Plays</string>
     <string name="details_saved">Saved on this phone. Its details show once it starts playing.</string>
     <string name="details_loading">Still loading this song.</string>
     <string name="details_not_playing">This song isn\'t playing, so there are no stream details yet.</string>

@@ -202,13 +202,11 @@ class AppMusicActions(
 
     /**
      * Pages that belong to the library (liked songs, playlists made here, downloads, history) open
-     * on the Library tab, so the dock shows Library wherever they were opened from.
+     * on top of the tab they were opened from, like every other page, so Back returns there.
+     * They used to jump to the Library tab first, and Back then landed on Library instead of
+     * where the person came from (David's report, 12 December 2026).
      */
-    private fun inLibrary(route: Any) {
-        onBeforeNavigate()
-        openTab(Tab.Library)
-        navController.navigate(route)
-    }
+    private fun inLibrary(route: Any) = navigate(route)
 
     override fun openSource(source: QueueSource) {
         val id = source.id

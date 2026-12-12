@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,14 +22,22 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import java.text.NumberFormat
 
 /** Song details: the stream's format and quality, the method that played it, and its loudness. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SongDetailsSheet(viewModel: PlayerViewModel, downloaded: Boolean, onDismiss: () -> Unit) {
+fun SongDetailsSheet(
+    viewModel: PlayerViewModel,
+    downloaded: Boolean,
+    onDismiss: () -> Unit,
+    /** The song's play count on YouTube, or null when it can't be had (offline, say). */
+    playCount: suspend (String) -> Long? = { null },
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = FrequencyTheme.colors
     val song = state.current
+    val plays by produceState<Long?>(null, song?.id) { value = song?.id?.let { runCatching { playCount(it) }.getOrNull() } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -78,10 +87,14 @@ fun SongDetailsSheet(viewModel: PlayerViewModel, downloaded: Boolean, onDismiss:
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
+            plays?.let { DetailRow(stringResource(R.string.details_plays), formatPlays(it)) }
             if (song != null) DetailRow(stringResource(R.string.details_id), song.id)
         }
     }
 }
+
+/** A play count in full, grouped the way the phone's language writes numbers: "1,234,567". */
+fun formatPlays(count: Long): String = NumberFormat.getIntegerInstance().format(count)
 
 @Composable
 private fun DetailRow(label: String, value: String) {

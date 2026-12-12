@@ -479,6 +479,7 @@ fun FrequencyApp(
                 viewModel = playerViewModel,
                 downloaded = downloadStates[playback.current?.id] == DownloadState.Done,
                 onDismiss = { showSongDetails = false },
+                playCount = container.youTubeMusic::playCount,
             )
         }
 
@@ -573,7 +574,12 @@ fun FrequencyApp(
         actions.songInfo?.let { song ->
             val downloads by container.downloadRepository.all().collectAsStateWithLifecycle(initialValue = emptyList())
             val bytes = downloads.firstOrNull { it.song.id == song.id && it.state == DownloadState.Done }?.bytes
-            SongInfoSheet(song = song, savedBytes = bytes, onDismiss = { actions.songInfo = null })
+            SongInfoSheet(
+                song = song,
+                savedBytes = bytes,
+                onDismiss = { actions.songInfo = null },
+                playCount = container.youTubeMusic::playCount,
+            )
         }
 
         actions.addingToPlaylist?.let { songs ->

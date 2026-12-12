@@ -31,6 +31,7 @@
     <string name="song_info_saved_size">Downloaded, %1$s</string>
     <string name="song_info_not_saved">Not downloaded</string>
     <string name="song_info_id">Song ID</string>
+    <string name="song_info_plays">Plays</string>
     <string name="not_interested_done">Got it. This song won\'t come up in autoplay or radio.</string>
     <string name="options_playing_next">Playing next</string>
     <string name="options_added_to_queue">Added to queue</string>
