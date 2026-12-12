@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +57,7 @@ import com.daveans.frequency.core.design.component.PageHeader
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.RadioGroup
+import com.daveans.frequency.core.design.component.SecondaryButton
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SwitchRow
 import com.daveans.frequency.core.design.theme.FrequencyDimens
@@ -428,6 +430,29 @@ private fun UpdateSection(updates: UpdateActions) {
             is UpdateState.Available -> s.update
             is UpdateState.Ready -> s.update
             else -> null
+        }
+        // While the update downloads: how far along, and a way to stop it.
+        (state as? UpdateState.Downloading)?.let { s ->
+            val progress = s.progress
+            if (progress != null) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    color = colors.text,
+                    trackColor = colors.placeholder,
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    color = colors.text,
+                    trackColor = colors.placeholder,
+                )
+            }
+            SecondaryButton(
+                stringResource(R.string.about_update_cancel),
+                updates::cancelDownload,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            )
         }
         if (update != null) {
             update.notes?.let { notes ->

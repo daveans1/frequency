@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -52,6 +53,10 @@ class UpdateManager(
     override val autoCheck: StateFlow<Boolean> = _autoCheck.asStateFlow()
 
     private var job: Job? = null
+
+    /** The APK request in flight, so Cancel can stop it at once instead of after the next chunk. */
+    @Volatile
+    private var call: Call? = null
 
     /** Updates the daily check found, for a banner; a check from About answers there instead. */
     private val _announcements = MutableSharedFlow<AppUpdate>(replay = 1, extraBufferCapacity = 1)
@@ -131,7 +136,8 @@ class UpdateManager(
             val ok = runCatching { fetch(update, file) }.isSuccess
             if (!ok) {
                 file.delete()
-                _state.value = UpdateState.Failed
+                // Cancelled: cancelDownload() has already put the offer back.
+                if (isActive) _state.value = UpdateState.Failed
                 return@launch
             }
             _state.value = UpdateState.Ready(update)
@@ -139,11 +145,21 @@ class UpdateManager(
         }
     }
 
+    override fun cancelDownload() {
+        val downloading = _state.value as? UpdateState.Downloading ?: return
+        job?.cancel()
+        call?.cancel()
+        // The half-downloaded file is in the updates folder, which the next download clears too.
+        File(app.cacheDir, "updates").deleteRecursively()
+        _state.value = UpdateState.Available(downloading.update)
+    }
+
     private suspend fun fetch(update: AppUpdate, file: File) = withContext(Dispatchers.IO) {
         file.parentFile?.apply { deleteRecursively(); mkdirs() }
         val partial = File(file.path + ".part")
         val request = Request.Builder().url(update.apkUrl).header("User-Agent", "Frequency-Android").build()
-        http().newCall(request).execute().use { response ->
+        val apkCall = http().newCall(request).also { call = it }
+        apkCall.execute().use { response ->
             check(response.isSuccessful) { "HTTP ${response.code}" }
             val body = response.body ?: error("empty")
             val total = body.contentLength().takeIf { it > 0 } ?: update.sizeBytes
@@ -154,7 +170,8 @@ class UpdateManager(
                     var lastShown = -1
                     while (isActive) {
                         val n = input.read(buffer)
-                        if (n < 0) break
+                        // Also stop if Cancel came in while this read waited.
+                        if (n < 0 || !isActive) break
                         out.write(buffer, 0, n)
                         done += n
                         val percent = total?.let { ((done * 100) / it).toInt() }
