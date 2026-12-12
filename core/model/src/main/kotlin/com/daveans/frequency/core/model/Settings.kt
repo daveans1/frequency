@@ -10,6 +10,8 @@ enum class StreamQuality { Auto, Normal, High }
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val tintPlayerFromCover: Boolean = true,
+    /** The soft glow around the mini player (and the Now playing widget) while music plays. */
+    val glowWhilePlaying: Boolean = true,
     val commentDotsOnSeekBar: Boolean = true,
     val hasFinishedWelcome: Boolean = false,
     /** A streaming client the person pinned, or null for Automatic. "PIPED" pins the proxy. */

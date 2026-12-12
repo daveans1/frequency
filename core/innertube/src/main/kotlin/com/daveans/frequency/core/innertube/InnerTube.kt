@@ -127,8 +127,15 @@ class InnerTube(
             .header("User-Agent", client.userAgent)
             .header("Origin", client.host)
             .header("Referer", "${client.host}/")
+            .header("X-Origin", client.host)
+            .header("X-Goog-AuthUser", "0")
+            .header("X-YouTube-Client-Name", client.clientId.toString())
+            .header("X-YouTube-Client-Version", client.clientVersion)
             .header("Cookie", signedIn.raw)
-            .apply { signedIn.authorization(client.host)?.let { header("Authorization", it) } }
+            .apply {
+                signedIn.authorization(client.host)?.let { header("Authorization", it) }
+                visitorData?.let { header("X-Goog-Visitor-Id", it) }
+            }
             .build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw InnerTubeException("stats ping: HTTP ${response.code}", response.code)

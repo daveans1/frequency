@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -131,13 +132,14 @@ fun DownloadedBadge(modifier: Modifier = Modifier) {
             .padding(2.dp)
             .size(18.dp)
             .clip(CircleShape)
-            .background(FrequencyTheme.colors.dock),
+            // Always dark, so it reads on any cover, whatever the theme.
+            .background(Color(0xE60A0A0A)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             Icons.Rounded.DownloadDone,
             contentDescription = stringResource(R.string.design_downloaded),
-            tint = FrequencyTheme.colors.onDock,
+            tint = Color.White,
             modifier = Modifier.size(12.dp),
         )
     }

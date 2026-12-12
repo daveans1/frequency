@@ -1,5 +1,6 @@
 package com.daveans.frequency
 
+import android.util.Log
 import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.database.LocalOnly
 import com.daveans.frequency.core.database.SyncKind
@@ -75,10 +76,22 @@ class SyncManager(
         }
     }
 
-    /** A song played for a while: counts it in the account's YouTube Music history. */
-    fun reportListen(song: Song) {
+    /**
+     * A song played for a while: counts it in the account's YouTube Music history. A failure is
+     * logged, where it used to vanish without a trace. It doesn't mark the sign-in expired: the
+     * stats endpoints can refuse for other reasons, and the next sync checks the sign-in anyway.
+     */
+    fun reportListen(song: Song, playedSeconds: Int) {
         if (accounts.account.value == null) return
-        scope.launch { runCatching { youTube().reportPlay(song.id) } }
+        scope.launch {
+            val lengthSeconds = song.durationMs?.let { (it / 1000).toInt() }
+            val result = runCatching { youTube().reportPlay(song.id, playedSeconds, lengthSeconds) }
+            val error = result.exceptionOrNull()
+            when {
+                error != null -> Log.w(TAG, "Listen report failed: ${error.message}")
+                result.getOrNull() == false -> Log.w(TAG, "YouTube Music gave no playback stats URL; listen not counted")
+            }
+        }
     }
 
     fun markExpired(expired: Boolean) {
@@ -179,6 +192,7 @@ class SyncManager(
     }
 
     private companion object {
+        const val TAG = "SyncManager"
         const val FLUSH_DELAY_MS = 3_000L
         const val MAX_ATTEMPTS = 5
 

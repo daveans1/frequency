@@ -1,5 +1,6 @@
 package com.daveans.frequency.feature.player
 
+import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -11,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.ColorUtils
 import androidx.palette.graphics.Palette
@@ -20,6 +20,8 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.daveans.frequency.core.design.component.AuraColors
+import com.daveans.frequency.core.design.theme.BrandColors
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.rememberReduceMotion
 import kotlinx.coroutines.Dispatchers
@@ -64,3 +66,52 @@ internal fun clampTint(rgb: Int, dark: Boolean): Color {
     return Color(ColorUtils.HSLToColor(hsl))
 }
 
+
+/**
+ * The colours for the dock's aura, picked from the cover once per song on a background thread:
+ * up to three of its liveliest swatches, each brought to a saturation and lightness that glows
+ * on the theme (deeper on white, brighter on black). Covers with no colour to speak of, and a
+ * cover that can't be read, fall back to the brand's cyan and green.
+ */
+@Composable
+fun rememberAuraColors(coverUrl: String?): AuraColors? {
+    val colors = FrequencyTheme.colors
+    val context = LocalContext.current
+    var aura by remember { mutableStateOf<AuraColors?>(null) }
+    LaunchedEffect(coverUrl, colors.isDark) {
+        if (coverUrl == null) {
+            aura = null
+            return@LaunchedEffect
+        }
+        val swatches = withContext(Dispatchers.Default) {
+            runCatching {
+                val request = ImageRequest.Builder(context).data(coverUrl).size(64).allowHardware(false).build()
+                val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult
+                result?.image?.toBitmap()?.let(::coverSwatches)
+            }.getOrNull().orEmpty()
+        }
+        aura = AuraColors(auraPalette(swatches, colors.isDark))
+    }
+    return aura
+}
+
+/** A cover's liveliest swatches, as ARGB ints, best first. Call off the main thread. */
+fun coverSwatches(bitmap: Bitmap): List<Int> {
+    val p = Palette.from(bitmap).maximumColorCount(12).generate()
+    return listOfNotNull(p.vibrantSwatch, p.lightVibrantSwatch, p.darkVibrantSwatch, p.mutedSwatch, p.dominantSwatch)
+        .map { it.rgb }
+}
+
+/** Lively, theme-ready aura colours from a cover's swatches (as ARGB ints). Also used by the widget. */
+fun auraPalette(swatches: List<Int>, dark: Boolean): List<Color> {
+    val lively = swatches.mapNotNull { rgb ->
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(rgb, hsl)
+        // Greys make a dull ring; leave them out.
+        if (hsl[1] < 0.18f) return@mapNotNull null
+        hsl[1] = hsl[1].coerceIn(0.55f, 0.9f)
+        hsl[2] = if (dark) 0.64f else 0.52f
+        Color(ColorUtils.HSLToColor(hsl))
+    }.distinctBy { (it.red * 8).toInt() * 100 + (it.green * 8).toInt() * 10 + (it.blue * 8).toInt() }
+    return lively.take(3).ifEmpty { listOf(BrandColors.Cyan, BrandColors.Green) }
+}

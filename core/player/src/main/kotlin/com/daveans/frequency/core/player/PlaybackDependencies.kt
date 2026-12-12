@@ -34,8 +34,11 @@ interface PlaybackDependencies {
     /** Likes or unlikes a song from the notification. */
     fun setLiked(song: Song, liked: Boolean) {}
 
-    /** A song has played for a while; when signed in, the app tells YouTube about the listen. */
-    fun onSongListened(song: Song) {}
+    /**
+     * A song has played for a while ([playedMs] so far); when signed in, the app tells YouTube
+     * about the listen.
+     */
+    fun onSongListened(song: Song, playedMs: Long) {}
 
     /** The song, play state or like changed; the app redraws its home screen widgets. */
     fun onNowPlayingChanged(nowPlaying: NowPlaying) {}

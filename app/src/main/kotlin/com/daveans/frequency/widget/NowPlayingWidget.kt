@@ -72,17 +72,38 @@ class NowPlayingWidget : GlanceAppWidget() {
             coverKey = prefs[COVER_KEY],
         )
         val size = LocalSize.current
-        Box(
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .cornerRadius(20.dp)
-                .background(WidgetColors.background)
-                .padding(8.dp),
-        ) {
-            when {
-                size.width < WIDE.width -> Small(context, state)
-                size.height < LARGE.height -> Wide(context, state)
-                else -> Large(context, state)
+        val glowPath = prefs[GLOW_PATH]
+        val glow = remember(glowPath) {
+            glowPath?.takeIf { it.isNotEmpty() && File(it).exists() }?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }
+        }
+        // While a song plays, a 2 dp edge of the cover-coloured glow shows around the card.
+        Box(modifier = GlanceModifier.fillMaxSize().cornerRadius(20.dp)) {
+            if (glow != null) {
+                Image(
+                    provider = ImageProvider(glow),
+                    contentDescription = null,
+                    modifier = GlanceModifier.fillMaxSize(),
+                    contentScale = ContentScale.FillBounds,
+                )
+            }
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding(if (glow != null) GLOW_EDGE else 0.dp),
+            ) {
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .cornerRadius(if (glow != null) 18.dp else 20.dp)
+                        .background(WidgetColors.background)
+                        .padding(8.dp),
+                ) {
+                    when {
+                        size.width < WIDE.width -> Small(context, state)
+                        size.height < LARGE.height -> Wide(context, state)
+                        else -> Large(context, state)
+                    }
+                }
             }
         }
     }
@@ -202,6 +223,7 @@ class NowPlayingWidget : GlanceAppWidget() {
         val SMALL = DpSize(100.dp, 100.dp)
         val WIDE = DpSize(220.dp, 48.dp)
         val LARGE = DpSize(220.dp, 110.dp)
+        val GLOW_EDGE = 2.dp
 
         val TITLE = stringPreferencesKey("title")
         val ARTIST = stringPreferencesKey("artist")
@@ -209,6 +231,7 @@ class NowPlayingWidget : GlanceAppWidget() {
         val LIKED = booleanPreferencesKey("liked")
         val COVER_PATH = stringPreferencesKey("coverPath")
         val COVER_KEY = stringPreferencesKey("coverKey")
+        val GLOW_PATH = stringPreferencesKey("glowPath")
     }
 }
 

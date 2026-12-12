@@ -274,9 +274,22 @@ internal object Parsers {
     }
 
     /** The playback stats URL a signed-in player response carries, used to count a listen. */
-    fun playbackStatsUrl(root: JsonObject): String? =
-        root.at("playbackTracking", "videostatsPlaybackUrl", "baseUrl").str?.takeIf { it.startsWith("https://") }
+    fun playbackStatsUrl(root: JsonObject): String? = statsUrl(root, "videostatsPlaybackUrl")
+
+    /** The watch-time stats URL from the same response, which reports how long the song played. */
+    fun watchtimeStatsUrl(root: JsonObject): String? = statsUrl(root, "videostatsWatchtimeUrl")
+
+    private fun statsUrl(root: JsonObject, key: String): String? =
+        root.at("playbackTracking", key, "baseUrl").str?.takeIf { it.startsWith("https://") }
             ?.let { if ('?' in it) it else "$it?" }
+
+    /**
+     * YouTube hands the stats URLs out on s.youtube.com, but the music web app sends them to
+     * music.youtube.com, where its sign-in cookie and SAPISIDHASH (made for that origin) belong.
+     * Open-source YouTube Music apps whose plays do show up in history make the same swap.
+     */
+    fun toMusicStatsUrl(url: String): String =
+        if (url.startsWith("https://s.youtube.com/")) "https://music.youtube.com/" + url.removePrefix("https://s.youtube.com/") else url
 
     // ---- next (queue, song versions) ----
 
