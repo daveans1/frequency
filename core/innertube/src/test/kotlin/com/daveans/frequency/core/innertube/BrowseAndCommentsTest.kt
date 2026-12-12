@@ -1,12 +1,16 @@
 package com.daveans.frequency.core.innertube
 
 import com.daveans.frequency.core.model.AlbumItem
+import com.daveans.frequency.core.model.Playlist
 import com.daveans.frequency.core.model.PlaylistItem
+import com.daveans.frequency.core.model.Shelf
+import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +38,18 @@ class BrowseAndCommentsTest {
         val playlist = home.shelves[1].items[1] as PlaylistItem
         assertEquals("PLafro", playlist.playlist.id)
         assertEquals("homeMoreToken", home.continuation)
+    }
+
+    @Test
+    fun `a shelf of song mixes becomes Start a mix, other shelves stay as they are`() {
+        val songs = listOf(SongItem(Song("a", "A", emptyList())), SongItem(Song("b", "B", emptyList())))
+        val mixes = BrowseParsers.asMixStarter(Shelf("Song mixes", songs))
+        assertEquals("Start a mix", mixes.title)
+        assertTrue(mixes.startsMixes)
+        assertFalse(BrowseParsers.asMixStarter(Shelf("Quick picks", songs)).startsMixes)
+        assertFalse(BrowseParsers.asMixStarter(Shelf("Remixed", songs)).startsMixes)
+        val playlists = listOf(PlaylistItem(Playlist("RDmix", "New Release Mix", null, null)))
+        assertEquals("Mixed for you", BrowseParsers.asMixStarter(Shelf("Mixed for you", playlists)).title)
     }
 
     @Test

@@ -138,7 +138,9 @@ internal class ShelfViewModel(private val route: ShelfRoute, private val deps: B
         val shelf = known ?: return full
         val knownIds = shelf.items.mapTo(HashSet()) { it.id }
         val overlaps = full.items.any { it.id in knownIds }
+        // A "Start a mix" shelf stays one on its fuller page, whatever that page is called.
         return full.takeIf { overlaps && it.items.size >= shelf.items.size }
+            ?.let { if (shelf.startsMixes) it.copy(title = shelf.title, startsMixes = true) else it }
     }
 }
 
@@ -163,7 +165,8 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
                 ErrorState(stringResource(R.string.browse_load_failed), stringResource(R.string.browse_try_again), viewModel::load)
             }
             is Load.Ready -> {
-                shelfItems(state.value.items, QueueSource(title, QueueSource.Kind.Mood, null))
+                val mixes = state.value.startsMixes
+                shelfItems(state.value.items, QueueSource(title, QueueSource.Kind.Mood, null), mixes)
                 if (related.isNotEmpty()) {
                     item(key = "related-header") { SectionHeader(title = relatedTitle, modifier = Modifier.padding(top = 16.dp)) }
                     val source = QueueSource(relatedTitle, QueueSource.Kind.Mood, null)
@@ -171,7 +174,7 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
                         val actions = LocalMusicActions.current
                         SongListRow(
                             song = song,
-                            onClick = { actions.play(related, i, source) },
+                            onClick = { if (mixes) actions.startRadio(song) else actions.play(related, i, source) },
                             onMore = { actions.showSongOptions(song) },
                         )
                     }
@@ -182,7 +185,8 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
 }
 
 /** Songs as a list; albums, playlists and artists as a two-column grid. */
-private fun LazyListScope.shelfItems(all: List<BrowseItem>, source: QueueSource) {
+/** [startsMixes]: a tapped song starts its own mix instead of playing the list from there. */
+private fun LazyListScope.shelfItems(all: List<BrowseItem>, source: QueueSource, startsMixes: Boolean = false) {
     val songs = all.filterIsInstance<SongItem>()
     if (songs.size == all.size) {
         val list = songs.map { it.song }
@@ -190,7 +194,7 @@ private fun LazyListScope.shelfItems(all: List<BrowseItem>, source: QueueSource)
             val actions = LocalMusicActions.current
             SongListRow(
                 song = song,
-                onClick = { actions.play(list, i, source) },
+                onClick = { if (startsMixes) actions.startRadio(song) else actions.play(list, i, source) },
                 onMore = { actions.showSongOptions(song) },
             )
         }

@@ -67,6 +67,7 @@ import com.daveans.frequency.core.design.music.itemSubtitle
 import com.daveans.frequency.core.design.music.longPress
 import com.daveans.frequency.core.design.music.nowPlayingGlow
 import com.daveans.frequency.core.design.music.open
+import com.daveans.frequency.core.design.music.openFromShelf
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -507,7 +508,7 @@ fun HomeScreen(
                 itemsIndexed(shelves, key = { i, shelf -> "shelf-$i-${shelf.title}" }) { _, shelf ->
                     ShelfRow(
                         shelf = shelf,
-                        onItemClick = { actions.open(it, shelf.items, source.copy(title = shelf.title)) },
+                        onItemClick = { actions.openFromShelf(it, shelf, source.copy(title = shelf.title)) },
                         onItemLongClick = actions::longPress,
                         modifier = Modifier.padding(bottom = 12.dp),
                     )

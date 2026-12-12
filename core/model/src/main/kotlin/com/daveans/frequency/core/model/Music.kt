@@ -122,6 +122,11 @@ data class Shelf(
     /** Where YouTube Music's "More" for this shelf leads, when it has one. */
     val moreBrowseId: String? = null,
     val moreParams: String? = null,
+    /**
+     * Each song is the start of its own mix (YouTube Music's "Song mixes"): tapping one plays it
+     * followed by songs like it, instead of playing the shelf as a list.
+     */
+    val startsMixes: Boolean = false,
 )
 
 /** A play of a song, for Listening history. */
