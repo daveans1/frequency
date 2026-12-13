@@ -12,7 +12,7 @@
     <string name="browse_add_songs">Add songs</string>
     <string name="browse_delete_playlist">Delete playlist</string>
     <string name="browse_delete_title">Delete \"%1$s\"?</string>
-    <string name="browse_delete_body">This playlist is removed from this phone. Its songs stay in your library.</string>
+    <string name="browse_delete_body">Its songs stay in your library.</string>
     <string name="browse_delete">Delete</string>
     <string name="browse_cancel">Cancel</string>
     <string name="browse_rename_title">Rename playlist</string>
@@ -49,11 +49,11 @@
     <string name="history_title">Listening history</string>
     <string name="history_clear_all">Clear all history</string>
     <string name="history_clear_title">Clear all listening history?</string>
-    <string name="history_clear_body">This can\'t be undone. Liked songs and playlists are not affected.</string>
+    <string name="history_clear_body">This can\'t be undone. Likes and playlists stay.</string>
     <string name="history_clear">Clear</string>
     <string name="history_pause">Pause history</string>
     <string name="history_resume">Resume history</string>
-    <string name="history_paused_banner">History is paused. New plays aren\'t saved.</string>
+    <string name="history_paused_banner">History is paused</string>
     <string name="history_empty">Songs you play show up here</string>
     <string name="history_today">Today</string>
     <string name="history_yesterday">Yesterday</string>
@@ -88,8 +88,8 @@
     <string name="downloads_progress">Saving %1$d%%</string>
     <string name="downloads_failed">Failed, tap to try again</string>
     <string name="downloads_empty_title">No downloads yet</string>
-    <string name="downloads_empty_body">Download songs, albums or playlists to listen without a connection.</string>
-    <string name="downloads_note">Downloads stay inside Frequency and are deleted if you uninstall the app.</string>
+    <string name="downloads_empty_body">Download music to listen offline.</string>
+    <string name="downloads_note">Downloads are deleted if you uninstall.</string>
     <string name="artist_about">About</string>
     <string name="artist_about_more">Read more</string>
     <string name="artist_about_less">Show less</string>
