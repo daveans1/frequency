@@ -356,13 +356,16 @@ class AppMusicActions(
 
     override fun openDownloads() = inLibrary(DownloadsRoute)
 
-    /** Messages stay 5 seconds (the design's Undo window), and a new one replaces the last. */
+    /**
+     * A plain message goes after 2 seconds; one with Undo stays 5 (the design's Undo window).
+     * A new message replaces the last.
+     */
     override fun showMessage(message: String, onUndo: (() -> Unit)?) {
         messageJob?.cancel()
         snackbar.currentSnackbarData?.dismiss()
         messageJob = scope.launch {
             val dismiss = launch {
-                delay(UNDO_WINDOW_MS)
+                delay(if (onUndo != null) UNDO_WINDOW_MS else PLAIN_MS)
                 snackbar.currentSnackbarData?.dismiss()
             }
             val result = snackbar.showSnackbar(
@@ -377,6 +380,7 @@ class AppMusicActions(
 
     private companion object {
         const val UNDO_WINDOW_MS = 5_000L
+        const val PLAIN_MS = 2_000L
 
         /** Messages with a link to Settings stay a little longer than Undo, to read and reach. */
         const val ACTION_MS = 6_000L

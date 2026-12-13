@@ -67,6 +67,8 @@ import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.Dock
 import com.daveans.frequency.core.design.component.DockTab
 import com.daveans.frequency.core.design.component.FrequencySnackbarHost
+import com.daveans.frequency.core.design.component.dismissMessageOnTapElsewhere
+import com.daveans.frequency.core.design.component.rememberMessageArea
 import com.daveans.frequency.core.design.component.LocalAccountPhoto
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.DownloadsView
@@ -191,6 +193,7 @@ fun FrequencyApp(
     val playerSheet = rememberPlayerSheetState()
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val messageArea = rememberMessageArea()
     val context = LocalContext.current
     val appInfo = remember(appInfoVersionName, appInfoVersionCode) {
         AppInfo(versionName = appInfoVersionName, versionCode = appInfoVersionCode)
@@ -315,6 +318,7 @@ fun FrequencyApp(
         Box(
             Modifier
                 .fillMaxSize()
+                .dismissMessageOnTapElsewhere(snackbar, messageArea)
                 .background(FrequencyTheme.colors.background),
         ) {
             val clearance = FrequencyDimens.DockClearance +
@@ -450,6 +454,7 @@ fun FrequencyApp(
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(bottom = clearanceAboveDock(playback.current != null && !playerSheet.isExpanded), start = 16.dp, end = 16.dp),
+                area = messageArea,
             )
         }
 
