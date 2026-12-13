@@ -90,7 +90,7 @@ fun DownloadSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = FrequencyShapes.Sheet,
-        containerColor = colors.background,
+        containerColor = colors.sheet,
     ) {
         Column(
             Modifier
@@ -322,7 +322,7 @@ private fun ManySongs(
             LinearProgressIndicator(
                 progress = { checked.toFloat() / total.coerceAtLeast(1) },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                color = colors.text,
+                color = colors.accentStrong,
                 trackColor = colors.surface,
             )
         } else {

@@ -87,7 +87,7 @@ internal fun DownloadAllButton(songs: List<Song>) {
                 CircularProgressIndicator(
                     progress = { (done.toFloat() / songs.size).coerceAtLeast(0.04f) },
                     modifier = Modifier.size(24.dp),
-                    color = FrequencyTheme.colors.text,
+                    color = FrequencyTheme.colors.accentStrong,
                     trackColor = FrequencyTheme.colors.textSecondary.copy(alpha = 0.35f),
                     strokeWidth = 3.dp,
                 )
@@ -325,7 +325,7 @@ private fun SavingVideos(unfinished: List<DownloadedVideo>) {
         LinearProgressIndicator(
             progress = { progress },
             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-            color = colors.text,
+            color = colors.accentStrong,
             trackColor = colors.textSecondary.copy(alpha = 0.25f),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

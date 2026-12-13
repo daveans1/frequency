@@ -117,7 +117,7 @@ fun SongOptionsSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = FrequencyShapes.Sheet,
-        containerColor = colors.background,
+        containerColor = colors.sheet,
     ) {
         Column(
             Modifier
@@ -222,7 +222,7 @@ fun AddToPlaylistSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = FrequencyShapes.Sheet,
-        containerColor = colors.background,
+        containerColor = colors.sheet,
     ) {
         Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(stringResource(R.string.playlist_sheet_title), style = FrequencyTheme.type.title, color = colors.text)
@@ -303,7 +303,7 @@ fun ItemOptionsSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = FrequencyShapes.Sheet,
-        containerColor = colors.background,
+        containerColor = colors.sheet,
     ) {
         Column(
             Modifier
@@ -391,7 +391,7 @@ fun SongInfoSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = FrequencyShapes.Sheet,
-        containerColor = colors.background,
+        containerColor = colors.sheet,
     ) {
         Column(
             Modifier

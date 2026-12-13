@@ -52,6 +52,7 @@ import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SongRow
 import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.design.theme.BrandColors
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.AlbumItem
@@ -139,7 +140,7 @@ fun DownloadedBadge(modifier: Modifier = Modifier) {
             .size(18.dp)
             .clip(CircleShape)
             // Always dark, so it reads on any cover, whatever the theme.
-            .background(Color(0xE60A0A0A)),
+            .background(BrandColors.Navy.copy(alpha = 0.9f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

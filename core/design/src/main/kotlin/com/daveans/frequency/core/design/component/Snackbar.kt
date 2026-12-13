@@ -192,7 +192,7 @@ fun FrequencySnackbar(data: SnackbarData, modifier: Modifier = Modifier) {
             Text(
                 label,
                 style = type.label.copy(fontWeight = FontWeight.Bold),
-                color = colors.brandAccent,
+                color = colors.accentStrong,
                 modifier = Modifier
                     .clip(FrequencyShapes.Pill)
                     .clickable(role = Role.Button, onClick = data::performAction)

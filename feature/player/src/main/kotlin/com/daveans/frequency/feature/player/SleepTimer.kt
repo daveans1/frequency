@@ -55,7 +55,7 @@ fun SleepTimerSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = FrequencyShapes.Sheet,
-        containerColor = colors.background,
+        containerColor = colors.sheet,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(stringResource(R.string.sleep_title), style = FrequencyTheme.type.title, color = colors.text)

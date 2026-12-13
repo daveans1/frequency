@@ -193,7 +193,7 @@ internal fun HistoryScreen(deps: BrowseDependencies, onBack: () -> Unit, onFindM
                 PrimaryButton(stringResource(R.string.history_clear), { confirmClear = false; viewModel.clear() })
             },
             dismissButton = { QuietButton(stringResource(R.string.browse_cancel), { confirmClear = false }) },
-            containerColor = FrequencyTheme.colors.background,
+            containerColor = FrequencyTheme.colors.sheet,
         )
     }
 }

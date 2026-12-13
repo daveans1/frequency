@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
             onDispose {}
         }
 
-        FrequencyTheme(darkTheme = dark) {
+        FrequencyTheme(darkTheme = dark, colorStyle = userSettings.colorStyle) {
             FrequencyApp(
                 container = container,
                 settings = userSettings,

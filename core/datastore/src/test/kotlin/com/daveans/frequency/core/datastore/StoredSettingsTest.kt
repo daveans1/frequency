@@ -1,5 +1,6 @@
 package com.daveans.frequency.core.datastore
 
+import com.daveans.frequency.core.model.ColorStyle
 import com.daveans.frequency.core.model.ThemeMode
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -40,5 +41,15 @@ class StoredSettingsTest {
     @Test
     fun `an unknown theme falls back to system`() {
         assertEquals(ThemeMode.System, StoredSettings(themeMode = "Sepia").toUserSettings().themeMode)
+    }
+
+    @Test
+    fun `the colour style starts as Tide and survives a write and read`() = runTest {
+        assertEquals(ColorStyle.Tide, StoredSettings().toUserSettings().colorStyle)
+        assertEquals(ColorStyle.Tide, StoredSettings(colorStyle = "Neon").toUserSettings().colorStyle)
+        val out = ByteArrayOutputStream()
+        StoredSettingsSerializer.writeTo(StoredSettings.from(StoredSettings().toUserSettings().copy(colorStyle = ColorStyle.SoftMono)), out)
+        val read = StoredSettingsSerializer.readFrom(ByteArrayInputStream(out.toByteArray()))
+        assertEquals(ColorStyle.SoftMono, read.toUserSettings().colorStyle)
     }
 }

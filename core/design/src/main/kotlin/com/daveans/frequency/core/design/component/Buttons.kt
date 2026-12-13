@@ -17,7 +17,7 @@ import com.daveans.frequency.core.design.theme.FrequencyTheme
 
 private val ButtonPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp)
 
-/** The main action on a screen: a black pill in light mode, white in dark. */
+/** The main action on a screen: an accent pill. */
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val colors = FrequencyTheme.colors
@@ -27,8 +27,8 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         shape = FrequencyShapes.Pill,
         contentPadding = ButtonPadding,
         colors = ButtonDefaults.buttonColors(
-            containerColor = colors.text,
-            contentColor = colors.background,
+            containerColor = colors.accent,
+            contentColor = colors.onAccent,
             disabledContainerColor = colors.surface,
             disabledContentColor = colors.textSecondary,
         ),

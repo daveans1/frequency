@@ -16,7 +16,7 @@ import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 
-/** A filter or mood chip. Selected chips swap to solid text colour. Touch area is 48 dp tall. */
+/** A filter or mood chip. The selected chip fills with the accent. Touch area is 48 dp tall. */
 @Composable
 fun FrequencyChip(
     label: String,
@@ -37,12 +37,12 @@ fun FrequencyChip(
             style = FrequencyTheme.type.label,
             color = when {
                 !enabled -> colors.textSecondary
-                selected -> colors.background
+                selected -> colors.onAccent
                 else -> colors.text
             },
             modifier = Modifier
                 .clip(FrequencyShapes.Pill)
-                .background(if (selected && enabled) colors.text else colors.surface)
+                .background(if (selected && enabled) colors.accent else colors.surface)
                 .padding(horizontal = 16.dp, vertical = 9.dp),
         )
     }

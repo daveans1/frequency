@@ -34,8 +34,8 @@ fun RefreshBox(
                 state = state,
                 isRefreshing = refreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
-                containerColor = colors.text,
-                color = colors.background,
+                containerColor = colors.accent,
+                color = colors.onAccent,
             )
         },
         content = content,

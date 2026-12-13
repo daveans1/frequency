@@ -91,6 +91,7 @@ internal val SettingsIndex: List<SettingEntry> =
         // Appearance
         SettingEntry(SettingsArea.Appearance, null, R.string.settings_appearance, R.string.settings_appearance_summary),
         SettingEntry(SettingsArea.Appearance, Keys.THEME, R.string.appearance_theme, keywords = R.string.search_kw_theme),
+        SettingEntry(SettingsArea.Appearance, Keys.COLOR_STYLE, R.string.appearance_color_style, keywords = R.string.search_kw_color_style),
         SettingEntry(SettingsArea.Appearance, Keys.TINT_PLAYER, R.string.appearance_tint_player, R.string.appearance_tint_player_summary, R.string.appearance_player),
         SettingEntry(SettingsArea.Appearance, Keys.GLOW, R.string.appearance_glow, R.string.appearance_glow_summary, R.string.appearance_player),
         // Home and search
@@ -143,6 +144,7 @@ internal object Keys {
     const val DOWNLOAD_VIDEO_QUALITY = "download_video_quality"
     const val DOWNLOAD_LIKED = "download_liked"
     const val THEME = "theme"
+    const val COLOR_STYLE = "color_style"
     const val TINT_PLAYER = "tint_player"
     const val GLOW = "glow"
     const val CONTENT_LANGUAGE = "content_language"

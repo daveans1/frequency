@@ -44,14 +44,14 @@ fun <T> SegmentedChoice(
                     .weight(1f)
                     .heightIn(min = FrequencyDimens.MinTouchTarget - 8.dp)
                     .clip(FrequencyShapes.Pill)
-                    .background(if (isSelected) colors.text else colors.surface)
+                    .background(if (isSelected) colors.accent else colors.surface)
                     .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(value) }),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
                     style = FrequencyTheme.type.label,
-                    color = if (isSelected) colors.background else colors.text,
+                    color = if (isSelected) colors.onAccent else colors.text,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                 )

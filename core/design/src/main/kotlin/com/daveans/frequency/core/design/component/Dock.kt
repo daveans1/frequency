@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.daveans.frequency.core.design.theme.BrandColors
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -62,7 +61,7 @@ data class DockTab(
  * Above 150% text size the tabs also show their labels.
  *
  * The dock follows the theme: in light mode it's a white card lifted off the page by a hairline
- * edge and a soft shadow, in dark mode a raised grey. While music plays, [aura] draws a slow glow
+ * edge and a soft shadow, in dark mode a raised navy. While music plays, [aura] draws a slow glow
  * in the cover's colours around its edge (see [Modifier.aura]).
  */
 @Composable
@@ -138,7 +137,7 @@ private fun SelectionPill(count: Int, selectedIndex: Int, tabWidth: Dp, height: 
                 layout(w, h) { placeable.place(0, 0) }
             }
             .clip(CircleShape)
-            .background(BrandColors.Cyan.copy(alpha = 0.18f)),
+            .background(FrequencyTheme.colors.tabPill),
     )
 }
 

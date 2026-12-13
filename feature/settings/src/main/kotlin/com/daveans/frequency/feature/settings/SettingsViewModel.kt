@@ -3,6 +3,7 @@ package com.daveans.frequency.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.daveans.frequency.core.datastore.SettingsRepository
+import com.daveans.frequency.core.model.ColorStyle
 import com.daveans.frequency.core.model.ThemeMode
 import com.daveans.frequency.core.model.UserSettings
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,6 +18,10 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { repository.setThemeMode(mode) }
+    }
+
+    fun setColorStyle(style: ColorStyle) {
+        viewModelScope.launch { repository.setColorStyle(style) }
     }
 
     fun setTintPlayerFromCover(enabled: Boolean) {

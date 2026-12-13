@@ -2,6 +2,7 @@ package com.daveans.frequency.core.datastore
 
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.Serializer
+import com.daveans.frequency.core.model.ColorStyle
 import com.daveans.frequency.core.model.StreamQuality
 import com.daveans.frequency.core.model.ThemeMode
 import com.daveans.frequency.core.model.UserSettings
@@ -21,6 +22,7 @@ import java.io.OutputStream
 @Serializable
 internal data class StoredSettings(
     val themeMode: String = ThemeMode.System.name,
+    val colorStyle: String = ColorStyle.Tide.name,
     val tintPlayerFromCover: Boolean = true,
     val glowWhilePlaying: Boolean = true,
     val commentDotsOnSeekBar: Boolean = true,
@@ -55,6 +57,7 @@ internal data class StoredSettings(
 ) {
     fun toUserSettings() = UserSettings(
         themeMode = ThemeMode.entries.firstOrNull { it.name == themeMode } ?: ThemeMode.System,
+        colorStyle = ColorStyle.entries.firstOrNull { it.name == colorStyle } ?: ColorStyle.Tide,
         tintPlayerFromCover = tintPlayerFromCover,
         glowWhilePlaying = glowWhilePlaying,
         commentDotsOnSeekBar = commentDotsOnSeekBar,
@@ -91,6 +94,7 @@ internal data class StoredSettings(
     companion object {
         fun from(s: UserSettings) = StoredSettings(
             themeMode = s.themeMode.name,
+            colorStyle = s.colorStyle.name,
             tintPlayerFromCover = s.tintPlayerFromCover,
             glowWhilePlaying = s.glowWhilePlaying,
             commentDotsOnSeekBar = s.commentDotsOnSeekBar,

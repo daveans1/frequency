@@ -208,7 +208,7 @@ fun CommentsSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = FrequencyShapes.Sheet,
-        containerColor = colors.background,
+        containerColor = colors.sheet,
     ) {
         Column(Modifier.fillMaxHeight(0.9f).navigationBarsPadding()) {
             Column(Modifier.padding(horizontal = 16.dp)) {
@@ -580,7 +580,7 @@ private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCal
                     Icon(
                         if (comment.isLiked) Icons.Rounded.ThumbUp else Icons.Rounded.ThumbUpOffAlt,
                         contentDescription = null,
-                        tint = if (comment.isLiked) colors.text else colors.textSecondary,
+                        tint = if (comment.isLiked) colors.accentStrong else colors.textSecondary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(

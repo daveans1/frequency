@@ -55,7 +55,7 @@ fun EqualizerSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = FrequencyShapes.Sheet,
-        containerColor = colors.background,
+        containerColor = colors.sheet,
     ) {
         Column(
             Modifier
@@ -120,8 +120,8 @@ fun EqualizerSheet(
                             valueRange = eq.minLevel.toFloat()..eq.maxLevel.toFloat(),
                             enabled = enabled,
                             colors = SliderDefaults.colors(
-                                thumbColor = colors.text,
-                                activeTrackColor = colors.text,
+                                thumbColor = colors.accentStrong,
+                                activeTrackColor = colors.accentStrong,
                                 inactiveTrackColor = colors.surface,
                             ),
                             modifier = Modifier.weight(1f),
