@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,6 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +77,8 @@ import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.BrowseItemRow
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.MusicActions
+import com.daveans.frequency.core.design.music.SeeAllButton
+import com.daveans.frequency.core.design.music.ShelfPlaceholder
 import com.daveans.frequency.core.design.music.SongListRow
 import com.daveans.frequency.core.design.music.SongRowsPlaceholder
 import com.daveans.frequency.core.design.music.itemSubtitle
@@ -82,10 +89,12 @@ import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.LocalDockClearance
+import com.daveans.frequency.core.innertube.Chart
 import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.QueueSource
+import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
 import kotlinx.serialization.Serializable
 
@@ -139,10 +148,10 @@ fun SearchScreen(
         R.string.genre_rock, R.string.genre_gospel, R.string.genre_chill, R.string.genre_party,
     ).map { stringResource(it) }
 
-    // Pull to refresh runs the search again; it does nothing while browsing or typing.
+    // Pull to refresh runs the search again, or loads Trending again while browsing.
     RefreshBox(
         refreshing = state.refreshing,
-        onRefresh = { if (state.submittedQuery != null) onRefresh() },
+        onRefresh = onRefresh,
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
@@ -182,9 +191,27 @@ fun SearchScreen(
             }
             return@LazyColumn
         }
+        when (val trending = state.trending) {
+            Trending.Loading -> item(key = "trending-loading") { ShelfPlaceholder(horizontalPadding = 0.dp) }
+            is Trending.Loaded -> item(key = "trending") {
+                TrendingRow(
+                    chart = trending.chart,
+                    onPlay = { index ->
+                        actions.play(
+                            trending.chart.songs,
+                            index,
+                            QueueSource(trending.chart.title, QueueSource.Kind.Playlist, trending.chart.playlistId),
+                        )
+                    },
+                    onSeeAll = { actions.openPlaylist(trending.chart.playlistId) },
+                    onMore = { actions.showSongOptions(it) },
+                )
+            }
+            Trending.Unavailable -> Unit
+        }
         if (state.recentSearches.isNotEmpty()) {
             item {
-                SectionHeader(title = stringResource(R.string.search_recent)) {
+                SectionHeader(title = stringResource(R.string.search_recent), modifier = Modifier.padding(top = 8.dp)) {
                     QuietButton(stringResource(R.string.search_clear_all), onClearRecent)
                 }
             }
@@ -354,6 +381,66 @@ private fun TopResultCard(item: BrowseItem, onOpen: () -> Unit, onPlay: (() -> U
         }
     }
 }
+
+/**
+ * Trending: the chart's songs in a row of covers, numbered by chart position. Tapping one plays
+ * the chart from there, a long press shows the song's options, and See all opens the chart.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TrendingRow(
+    chart: Chart,
+    onPlay: (Int) -> Unit,
+    onSeeAll: () -> Unit,
+    onMore: (Song) -> Unit,
+) {
+    val colors = FrequencyTheme.colors
+    val title = stringResource(R.string.search_trending)
+    Column(Modifier.padding(bottom = 8.dp)) {
+        SectionHeader(title = title) { SeeAllButton(title, onSeeAll) }
+        Text(
+            chart.title,
+            style = FrequencyTheme.type.caption,
+            color = colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(bottom = 10.dp),
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            itemsIndexed(chart.songs, key = { i, song -> "$i-${song.id}" }) { index, song ->
+                val rank = stringResource(R.string.search_trending_rank, index + 1)
+                Column(
+                    Modifier
+                        .width(TrendingTileWidth)
+                        .combinedClickable(onClick = { onPlay(index) }, onLongClick = { onMore(song) })
+                        .semantics(mergeDescendants = true) { stateDescription = rank },
+                ) {
+                    Cover(
+                        resizeThumbnail(song.thumbnailUrl, 400),
+                        Modifier.nowPlayingGlow(TrendingCorner) { it.isSong(song.id) },
+                        size = TrendingTileWidth,
+                        shape = FrequencyShapes.Card,
+                    )
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "${index + 1}",
+                            style = FrequencyTheme.type.section,
+                            color = colors.text,
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(song.artistsText, style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val TrendingTileWidth = 140.dp
+private val TrendingCorner = 20.dp
 
 /** A suggestion: the typed part dimmed, the completion bold, and an arrow to fill the field. */
 @Composable

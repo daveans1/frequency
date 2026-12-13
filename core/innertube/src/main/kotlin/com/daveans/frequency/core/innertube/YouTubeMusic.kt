@@ -168,6 +168,24 @@ class YouTubeMusic(val innerTube: InnerTube) {
         return first.copy(items = items.distinctBy { it.id })
     }
 
+    /**
+     * What's trending in the content country: YouTube Music's "Trending 20" chart where the
+     * country has one, otherwise its daily top music videos (Global for countries YouTube has no
+     * charts for). Null when the Charts page has no chart at all.
+     */
+    suspend fun trending(): Chart? {
+        val country = innerTube.locale.gl
+        val root = runCatching {
+            innerTube.post(YouTubeClient.WEB_REMIX, "browse") {
+                put("browseId", "FEmusic_charts")
+                putJsonObject("formData") { putJsonArray("selectedValues") { add(country) } }
+            }
+        }.getOrElse { browse("FEmusic_charts") }
+        val chart = BrowseParsers.trendingChart(BrowseParsers.chartShelves(root)) ?: return null
+        val page = playlist(chart.id, maxPages = 1)
+        return Chart(playlistId = chart.id, title = chart.title, songs = page.songs)
+    }
+
     suspend fun moods(): List<MoodSection> = BrowseParsers.moods(browse("FEmusic_moods_and_genres"))
 
     suspend fun moodPage(category: MoodCategory): MoodPage =
