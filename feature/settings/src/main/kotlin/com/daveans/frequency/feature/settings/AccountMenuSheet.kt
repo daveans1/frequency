@@ -1,5 +1,6 @@
 package com.daveans.frequency.feature.settings
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,6 +121,14 @@ fun AccountMenuSheet(
                     )
                 }
             }
+            account?.lastListen?.takeIf { !account.expired }?.let { note ->
+                Text(
+                    listenNoteText(note),
+                    style = FrequencyTheme.type.caption,
+                    color = FrequencyTheme.colors.textSecondary,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
             if (account?.expired == true) {
                 Text(
                     stringResource(R.string.account_expired),
@@ -173,6 +182,18 @@ fun AccountMenuSheet(
                 )
             }
         }
+    }
+}
+
+/** One line on the last play sent to YouTube Music history: counted, or why not. */
+@Composable
+private fun listenNoteText(note: ListenNote): String {
+    val ago = DateUtils.getRelativeTimeSpanString(note.atMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+    return when (note.outcome) {
+        ListenNote.Outcome.Counted -> stringResource(R.string.account_listen_counted, note.title, ago)
+        ListenNote.Outcome.SignedOut -> stringResource(R.string.account_listen_signed_out, note.title)
+        ListenNote.Outcome.NotOffered -> stringResource(R.string.account_listen_not_offered, note.title, note.detail ?: "?")
+        ListenNote.Outcome.Failed -> stringResource(R.string.account_listen_failed, note.title, note.detail ?: "?")
     }
 }
 

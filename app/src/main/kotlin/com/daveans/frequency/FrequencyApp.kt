@@ -290,7 +290,8 @@ fun FrequencyApp(
 
     val storedAccount by container.accountStore.account.collectAsStateWithLifecycle()
     val accountExpired by container.syncManager.expired.collectAsStateWithLifecycle()
-    val account = storedAccount?.let { AccountSummary(it.name, it.handle, it.photoUrl, expired = accountExpired) }
+    val lastListen by container.syncManager.lastListen.collectAsStateWithLifecycle()
+    val account = storedAccount?.let { AccountSummary(it.name, it.handle, it.photoUrl, expired = accountExpired, lastListen = lastListen) }
     // Signing in or out changes what comments offer (like, reply, delete), so they reload.
     val signedInCookie = storedAccount?.cookie
     var commentsAccount by remember { mutableStateOf(signedInCookie) }
