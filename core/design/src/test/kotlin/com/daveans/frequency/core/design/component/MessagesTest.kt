@@ -49,16 +49,19 @@ class MessagesTest {
     @Test
     fun `clear in a sheet shows Undo, and Undo runs`() {
         var undone = false
+        var clicked = false
+        var host: FrequencyMessages? = null
         rule.setContent {
             FrequencyTheme(darkTheme = false) {
                 val messages = rememberFrequencyMessages()
+                host = messages
                 ModalBottomSheet(
                     onDismissRequest = {},
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 ) {
                     Box(Modifier.fillMaxHeight(0.85f).dismissMessageOnTapElsewhere(messages.hostState, messages.area)) {
                         Column(Modifier.padding(16.dp)) {
-                            QuietButton("Clear", onClick = { messages.show("Cleared the queue", "Undo") { undone = true } })
+                            QuietButton("Clear", onClick = { clicked = true; messages.show("Cleared the queue", "Undo") { undone = true } })
                         }
                         FrequencySnackbarHost(messages.hostState, Modifier.align(Alignment.BottomCenter).padding(16.dp), area = messages.area)
                     }
@@ -70,6 +73,7 @@ class MessagesTest {
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("Clear").performClick()
         rule.mainClock.advanceTimeBy(1_000)
+        println("clicked=$clicked current=${host?.hostState?.currentSnackbarData?.visuals?.message}")
         dumpTrees("after Clear")
         rule.onNodeWithText("Cleared the queue").assertIsDisplayed()
         rule.onNodeWithText("Undo").assertIsDisplayed().performClick()
