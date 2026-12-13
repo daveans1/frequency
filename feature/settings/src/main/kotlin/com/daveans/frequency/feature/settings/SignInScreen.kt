@@ -37,7 +37,19 @@ import kotlinx.serialization.Serializable
 @Serializable data object SignInRoute
 
 /** Who is signed in to YouTube Music, for the account menu and Settings. */
-data class AccountSummary(val name: String?, val handle: String?, val photoUrl: String?, val expired: Boolean = false)
+data class AccountSummary(
+    val name: String?,
+    val handle: String?,
+    val photoUrl: String?,
+    val expired: Boolean = false,
+    /** The last play sent to YouTube Music history since the app started, if any. */
+    val lastListen: ListenNote? = null,
+)
+
+/** What happened to the last play sent to YouTube Music history ([detail] says why it failed). */
+data class ListenNote(val title: String, val atMs: Long, val outcome: Outcome, val detail: String? = null) {
+    enum class Outcome { Counted, SignedOut, NotOffered, Failed }
+}
 
 /** The YouTube Music sign-in, implemented by the app (it owns the encrypted store and InnerTube). */
 interface AccountActions {

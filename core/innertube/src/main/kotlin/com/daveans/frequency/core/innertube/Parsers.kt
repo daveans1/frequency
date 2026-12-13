@@ -14,6 +14,7 @@ import com.daveans.frequency.core.model.SongItem
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Turns InnerTube JSON into Frequency's models. Pure functions, tested against saved responses
@@ -302,12 +303,22 @@ internal object Parsers {
             ?.let { if ('?' in it) it else "$it?" }
 
     /**
-     * YouTube hands the stats URLs out on s.youtube.com, but the music web app sends them to
-     * music.youtube.com, where its sign-in cookie and SAPISIDHASH (made for that origin) belong.
-     * Open-source YouTube Music apps whose plays do show up in history make the same swap.
+     * A stats URL with [params] set, replacing any the URL already carries (YouTube sometimes
+     * puts its own cpn in), as the music web app sends it.
      */
-    fun toMusicStatsUrl(url: String): String =
-        if (url.startsWith("https://s.youtube.com/")) "https://music.youtube.com/" + url.removePrefix("https://s.youtube.com/") else url
+    fun statsUrlWith(url: String, params: Map<String, String>): String {
+        val parsed = url.toHttpUrlOrNull() ?: return url
+        val builder = parsed.newBuilder()
+        for ((key, value) in params) builder.setQueryParameter(key, value)
+        return builder.build().toString()
+    }
+
+    /** True when YouTube answered a signed-in request as if no one were signed in. */
+    fun answeredSignedOut(root: JsonObject): Boolean =
+        root.at("responseContext", "mainAppWebResponseContext", "loggedOut").bool == true
+
+    /** The player's verdict on a song ("OK", "LOGIN_REQUIRED", "UNPLAYABLE", ...), if it gave one. */
+    fun playabilityStatus(root: JsonObject): String? = root.at("playabilityStatus", "status").str
 
     // ---- next (queue, song versions) ----
 

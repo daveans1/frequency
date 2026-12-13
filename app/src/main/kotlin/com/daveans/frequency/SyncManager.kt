@@ -7,12 +7,14 @@ import com.daveans.frequency.core.database.SyncKind
 import com.daveans.frequency.core.datastore.AccountStore
 import com.daveans.frequency.core.innertube.InnerTubeException
 import com.daveans.frequency.core.innertube.LibraryList
+import com.daveans.frequency.core.innertube.ListenReport
 import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.feature.library.LibrarySync
+import com.daveans.frequency.feature.settings.ListenNote
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -76,20 +78,38 @@ class SyncManager(
         }
     }
 
+    private val _lastListen = MutableStateFlow<ListenNote?>(null)
+
+    /** What happened to the last play sent to YouTube Music history, shown in the account menu. */
+    val lastListen: StateFlow<ListenNote?> = _lastListen.asStateFlow()
+
     /**
-     * A song played for a while: counts it in the account's YouTube Music history. A failure is
-     * logged, where it used to vanish without a trace. It doesn't mark the sign-in expired: the
-     * stats endpoints can refuse for other reasons, and the next sync checks the sign-in anyway.
+     * A song played for a while: counts it in the account's YouTube Music history. The outcome is
+     * kept for the account menu and logged. A failure doesn't mark the sign-in expired: the stats
+     * endpoints can refuse for other reasons, and the next sync checks the sign-in anyway.
      */
     fun reportListen(song: Song, playedSeconds: Int) {
         if (accounts.account.value == null) return
         scope.launch {
             val lengthSeconds = song.durationMs?.let { (it / 1000).toInt() }
             val result = runCatching { youTube().reportPlay(song.id, playedSeconds, lengthSeconds) }
-            val error = result.exceptionOrNull()
-            when {
-                error != null -> Log.w(TAG, "Listen report failed: ${error.message}")
-                result.getOrNull() == false -> Log.w(TAG, "YouTube Music gave no playback stats URL; listen not counted")
+            val note = result.fold(
+                onSuccess = { report ->
+                    when (report) {
+                        ListenReport.Counted -> ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.Counted)
+                        ListenReport.SignedOut -> ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.SignedOut)
+                        is ListenReport.NotOffered ->
+                            ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.NotOffered, report.status)
+                    }
+                },
+                onFailure = { error ->
+                    val detail = (error as? InnerTubeException)?.httpCode?.let { "HTTP $it" } ?: error.javaClass.simpleName
+                    ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.Failed, detail)
+                },
+            )
+            _lastListen.value = note
+            if (note.outcome != ListenNote.Outcome.Counted) {
+                Log.w(TAG, "Listen not counted: ${note.outcome} ${note.detail.orEmpty()} ${result.exceptionOrNull()?.message.orEmpty()}")
             }
         }
     }

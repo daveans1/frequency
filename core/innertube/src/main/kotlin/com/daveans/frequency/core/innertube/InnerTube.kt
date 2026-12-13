@@ -28,6 +28,27 @@ data class ContentLocale(val hl: String, val gl: String) {
 }
 
 /** An InnerTube call that YouTube answered with an error, or that could not be read. */
+/**
+ * The signed-in account as YouTube Music names it. [dataSyncId] is "<id>||" for a personal
+ * account and "<page>||<user>" for a brand account (a channel the Google account manages).
+ */
+data class AccountIdentity(val dataSyncId: String?, val visitorData: String?) {
+    /** Sent as context.user.onBehalfOfUser, as the web app and other YouTube Music apps do. */
+    val onBehalfOfUser: String?
+        get() = dataSyncId?.trim()?.let { id ->
+            id.substringBefore("||").trim().ifEmpty { id.substringAfter("||", "").trim() }
+        }?.ifEmpty { null }
+
+    /** The brand-account page, sent as X-Goog-PageId; null for a personal account. */
+    val pageId: String?
+        get() {
+            val id = dataSyncId?.trim() ?: return null
+            if ("||" !in id) return null
+            val page = id.substringBefore("||").trim()
+            return page.takeIf { it.isNotEmpty() && id.substringAfter("||").isNotBlank() }
+        }
+}
+
 class InnerTubeException(message: String, val httpCode: Int? = null, cause: Throwable? = null) :
     IOException(message, cause)
 
@@ -46,15 +67,36 @@ class InnerTube(
     /** The YouTube Music sign-in, or null when signed out. Sent only to the music web client. */
     @Volatile
     var cookie: YouTubeCookie? = null
+        set(value) {
+            if (value?.raw != field?.raw) identity = null
+            field = value
+        }
+
+    /**
+     * Who YouTube Music says the sign-in is, learned from the first signed-in answer: the account's
+     * data sync id and the visitor id YouTube ties to the signed-in session. The music web app sends
+     * both with every play it reports; without them a report can land on no account's history.
+     */
+    @Volatile
+    var identity: AccountIdentity? = null
+        private set
 
     internal val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    /**
+     * One InnerTube call. With [asAccount] the request also names the signed-in account the way the
+     * music web app does (its visitor id, and the brand-account page when there is one); playback
+     * reports use it, so a listen is filed under the account that played it.
+     */
     suspend fun post(
         client: YouTubeClient,
         endpoint: String,
         query: Map<String, String> = emptyMap(),
+        asAccount: Boolean = false,
         body: JsonObjectBuilder.() -> Unit,
     ): JsonObject = withContext(Dispatchers.IO) {
+        val account = identity?.takeIf { asAccount && client.sendsCookie && cookie != null }
+        val visitor = account?.visitorData ?: visitorData
         val payload = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
@@ -67,8 +109,9 @@ class InnerTube(
                     client.deviceMake?.let { put("deviceMake", it) }
                     client.deviceModel?.let { put("deviceModel", it) }
                     client.androidSdkVersion?.let { put("androidSdkVersion", it) }
-                    visitorData?.let { put("visitorData", it) }
+                    visitor?.let { put("visitorData", it) }
                 }
+                account?.onBehalfOfUser?.let { putJsonObject("user") { put("onBehalfOfUser", it) } }
             }
             body()
         }
@@ -94,12 +137,15 @@ class InnerTube(
                         header("Authorization", auth)
                         header("X-Goog-AuthUser", "0")
                         header("X-Origin", client.host)
+                        account?.pageId?.let { header("X-Goog-PageId", it) }
                     }
                 }
-                visitorData?.let { header("X-Goog-Visitor-Id", it) }
+                visitor?.let { header("X-Goog-Visitor-Id", it) }
             }
             .build()
 
+        // Only YouTube Music's own answers say who the music account is.
+        val sentCookie = cookie.takeIf { request.header("Authorization") != null && client.host.startsWith("https://music.") }
         http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
@@ -111,34 +157,52 @@ class InnerTube(
                 throw InnerTubeException("$endpoint via ${client.name}: unreadable response", cause = e)
             } ?: throw InnerTubeException("$endpoint via ${client.name}: empty response")
             result.at("responseContext", "visitorData").str?.let { if (visitorData == null) visitorData = it }
+            if (sentCookie != null && sentCookie === cookie) learnIdentity(result)
             result
         }
     }
 
+    /** Keeps who a signed-in answer says the account is, the first time it says so. */
+    private fun learnIdentity(result: JsonObject) {
+        val context = result.at("responseContext") ?: return
+        if (context.at("mainAppWebResponseContext", "loggedOut").bool == true) return
+        val dataSyncId = context.at("mainAppWebResponseContext", "datasyncId").str
+        val visitor = context.at("visitorData").str
+        val known = identity
+        if (known != null && (known.dataSyncId != null || dataSyncId == null)) return
+        identity = AccountIdentity(dataSyncId = dataSyncId ?: known?.dataSyncId, visitorData = known?.visitorData ?: visitor)
+    }
+
     /**
-     * A signed-in GET to one of YouTube's stats URLs (a playback report), as the music web app
-     * sends it. Nothing is read back.
+     * A signed-in GET to one of YouTube's stats URLs (a playback or watch-time report), with the
+     * headers the music web app sends: the sign-in, the account it is for, and the visitor id of
+     * the signed-in session. Returns the HTTP status; nothing else is read back.
      */
-    suspend fun ping(url: String) = withContext(Dispatchers.IO) {
-        val client = YouTubeClient.WEB_REMIX
-        val signedIn = cookie ?: return@withContext
+    suspend fun ping(url: String, client: YouTubeClient = YouTubeClient.WEB_REMIX): Int = withContext(Dispatchers.IO) {
+        val signedIn = cookie ?: throw InnerTubeException("stats ping: not signed in")
+        val account = identity
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", client.userAgent)
-            .header("Origin", client.host)
-            .header("Referer", "${client.host}/")
-            .header("X-Origin", client.host)
-            .header("X-Goog-AuthUser", "0")
+            .header("X-Goog-Api-Format-Version", "1")
             .header("X-YouTube-Client-Name", client.clientId.toString())
             .header("X-YouTube-Client-Version", client.clientVersion)
+            .header("Origin", client.host)
+            .header("X-Origin", client.host)
+            .header("Referer", "${client.host}/")
+            .header("Accept-Language", locale.hl)
+            .header("Cache-Control", "no-cache")
+            .header("X-Goog-AuthUser", "0")
             .header("Cookie", signedIn.raw)
             .apply {
                 signedIn.authorization(client.host)?.let { header("Authorization", it) }
-                visitorData?.let { header("X-Goog-Visitor-Id", it) }
+                account?.pageId?.let { header("X-Goog-PageId", it) }
+                (account?.visitorData ?: visitorData)?.let { header("X-Goog-Visitor-Id", it) }
             }
             .build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw InnerTubeException("stats ping: HTTP ${response.code}", response.code)
+            response.code
         }
     }
 
