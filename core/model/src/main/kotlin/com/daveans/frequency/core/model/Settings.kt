@@ -1,5 +1,8 @@
 package com.daveans.frequency.core.model
 
+/** The video picture heights offered in Settings. */
+val VIDEO_QUALITIES = listOf(360, 480, 720, 1080)
+
 /** How the app picks light or dark. */
 enum class ThemeMode { System, Light, Dark }
 
@@ -28,6 +31,12 @@ data class UserSettings(
     val skipSilence: Boolean = false,
     /** Seconds of fade between songs; 0 is off. */
     val crossfadeSeconds: Int = 0,
+    /** Music videos play as videos (on Now playing) rather than songs. Set by the Song/Video switch. */
+    val playVideos: Boolean = false,
+    /** The tallest video picture to stream, in lines: 360, 480, 720 or 1080. */
+    val videoQuality: Int = 720,
+    /** On mobile data, music videos play as songs. */
+    val videoWifiOnly: Boolean = false,
     val downloadWifiOnly: Boolean = true,
     /** The most downloads may take, in megabytes. */
     val downloadLimitMb: Long = 5L * 1024,

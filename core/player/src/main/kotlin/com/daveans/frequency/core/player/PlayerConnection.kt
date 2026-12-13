@@ -42,6 +42,8 @@ data class PlaybackState(
     val equalizer: EqualizerInfo? = null,
     /** How the current song is streamed, for Song details; null until known (or when cached). */
     val stream: StreamDetails? = null,
+    /** The current song's music video, and whether it is playing as one. */
+    val video: VideoState = VideoState(),
 ) {
     val hasNext get() = currentIndex in 0 until queue.lastIndex || repeatMode != Player.REPEAT_MODE_OFF
 }
@@ -54,6 +56,24 @@ data class ClearedQueue(
     val source: QueueSource?,
     val wasPlaying: Boolean,
 )
+
+/** Where the current song stands with its music video, for the Song/Video switch. */
+data class VideoState(
+    /** The music video the song can show, or null when it has none (or it isn't known yet). */
+    val videoId: String? = null,
+    /** The switch is on Video. */
+    val wanted: Boolean = false,
+    /** The song is playing as its video right now. */
+    val playing: Boolean = false,
+    /** The video wouldn't play, so the song plays instead. */
+    val failed: Boolean = false,
+    /** Videos on Wi-Fi only holds the video back on mobile data. */
+    val waitingForWifi: Boolean = false,
+    /** The picture's width over its height, once the first frame is known. */
+    val aspectRatio: Float? = null,
+) {
+    val available: Boolean get() = videoId != null
+}
 
 /** The current song's stream: its format, bitrate in bits per second, the method that worked and loudness. */
 data class StreamDetails(
@@ -68,7 +88,20 @@ data class StreamDetails(
     val fileBytes: Long = 0,
     val sampleRateHz: Int = 0,
     val channels: Int = 0,
+    /** For a music video: the picture's height in lines, its format and bits per second. */
+    val videoHeight: Int = 0,
+    val videoMimeType: String? = null,
+    val videoBitrate: Int = 0,
 ) {
+    val videoCodec: String? get() = videoMimeType?.let { mime ->
+        when {
+            "avc1" in mime -> "H.264"
+            "vp9" in mime || "vp09" in mime -> "VP9"
+            "av01" in mime -> "AV1"
+            else -> mime.substringAfter('/').substringBefore(';')
+        }
+    }
+
     val codec: String get() = when {
         "opus" in mimeType -> "Opus"
         "mp4a" in mimeType -> "AAC"
@@ -292,6 +325,49 @@ class PlayerConnection(private val context: Context) {
         )
     }
 
+    /** The Song/Video switch: [on] plays music videos as videos. Remembered for next time. */
+    fun setPlayVideos(on: Boolean) = withController { c ->
+        c.sendCustomCommand(
+            SessionCommand(PlaybackService.COMMAND_VIDEO_MODE, android.os.Bundle.EMPTY),
+            android.os.Bundle().apply { putBoolean(PlaybackService.ARG_ON, on) },
+        )
+    }
+
+    // ---- the video picture ----
+
+    /** Video views on screen now. The picture loads only while there is at least one. */
+    private val videoViews = mutableSetOf<android.view.TextureView>()
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * Hiding waits a moment, so moving the picture between views (into fullscreen and back) doesn't
+     * switch it off and on again, which would make the music pause while it reloads.
+     */
+    private val hideVideo = Runnable { sendVideoShown(false) }
+
+    /** Shows the playing video in [view]. Call [detachVideo] when the view leaves the screen. */
+    fun attachVideo(view: android.view.TextureView) {
+        if (!videoViews.add(view)) return
+        mainHandler.removeCallbacks(hideVideo)
+        if (videoViews.size == 1) sendVideoShown(true)
+        withController { c -> if (view in videoViews) c.setVideoTextureView(view) }
+    }
+
+    fun detachVideo(view: android.view.TextureView) {
+        if (!videoViews.remove(view)) return
+        controller?.clearVideoTextureView(view)
+        // Another view still on screen takes the picture back.
+        videoViews.lastOrNull()?.let { other -> controller?.setVideoTextureView(other) }
+        if (videoViews.isEmpty()) mainHandler.postDelayed(hideVideo, VIDEO_HIDE_DELAY_MS)
+    }
+
+    private fun sendVideoShown(shown: Boolean) = withController { c ->
+        c.sendCustomCommand(
+            SessionCommand(PlaybackService.COMMAND_VIDEO_SHOWN, android.os.Bundle.EMPTY),
+            android.os.Bundle().apply { putBoolean(PlaybackService.ARG_ON, shown) },
+        )
+    }
+
     /** Try again after an error, optionally skipping the song. */
     fun retry() = withController { c -> c.prepare(); c.play() }
 
@@ -329,8 +405,20 @@ class PlayerConnection(private val context: Context) {
                         fileBytes = c.sessionExtras.getLong(PlaybackService.EXTRA_FILE_BYTES),
                         sampleRateHz = c.sessionExtras.getInt(PlaybackService.EXTRA_SAMPLE_RATE),
                         channels = c.sessionExtras.getInt(PlaybackService.EXTRA_CHANNELS),
+                        videoHeight = c.sessionExtras.getInt(PlaybackService.EXTRA_VIDEO_HEIGHT),
+                        videoMimeType = c.sessionExtras.getString(PlaybackService.EXTRA_VIDEO_MIME),
+                        videoBitrate = c.sessionExtras.getInt(PlaybackService.EXTRA_VIDEO_BITRATE),
                     )
                 },
+                video = VideoState(
+                    videoId = c.sessionExtras.getString(PlaybackService.EXTRA_VIDEO_ID),
+                    wanted = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_WANTED),
+                    playing = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_PLAYING),
+                    failed = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_FAILED),
+                    waitingForWifi = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_WAITING_FOR_WIFI),
+                    aspectRatio = c.videoSize.takeIf { it.width > 0 && it.height > 0 }
+                        ?.let { it.width * it.pixelWidthHeightRatio / it.height },
+                ),
                 equalizer = c.sessionExtras.getIntArray(PlaybackService.EXTRA_EQ_BANDS)?.let { bands ->
                     EqualizerInfo(
                         bandsHz = bands.toList(),
@@ -352,6 +440,7 @@ class PlayerConnection(private val context: Context) {
 
     companion object {
         const val SLEEP_END_OF_SONG = PlaybackService.SLEEP_END_OF_SONG
+        private const val VIDEO_HIDE_DELAY_MS = 1_500L
     }
 
     private fun describe(c: MediaController): PlaybackError? {

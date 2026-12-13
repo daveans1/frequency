@@ -16,6 +16,14 @@ data class ResolvedStream(
     val source: String,
 )
 
+/** A music video's picture link, with the sound from the same video, so the two stay in step. */
+data class ResolvedVideo(
+    val videoId: String,
+    val audio: ResolvedStream,
+    val videoUrl: String,
+    val video: VideoFormat,
+)
+
 /** Why a song could not be played, in terms the player can act on. */
 class StreamUnavailableException(val kind: Kind, message: String, cause: Throwable? = null) :
     IOException(message, cause) {
@@ -167,6 +175,56 @@ class StreamResolver(
         }
     }
 
+    /**
+     * The picture and sound of the music video [videoId] from one client's answer, the picture at
+     * most [maxHeight] lines tall. Only the InnerTube clients are tried: the fallbacks give audio
+     * only, and a song whose video can't be found simply plays as a song.
+     */
+    suspend fun resolveVideo(
+        videoId: String,
+        quality: AudioQuality,
+        maxHeight: Int,
+        avoid: Set<String> = emptySet(),
+    ): ResolvedVideo {
+        var lastError: Throwable? = null
+        var answered = false
+        for (client in plannedClients(avoid)) {
+            val response = try {
+                player(client, videoId)
+            } catch (e: InnerTubeException) {
+                answered = true
+                markFailed(client.name)
+                lastError = e
+                continue
+            } catch (e: IOException) {
+                lastError = e
+                continue
+            }
+            answered = true
+            when (response) {
+                is PlayerResponse.Playable -> {
+                    val audio = pickFormat(response.formats.filter { it.url != null }, quality) ?: continue
+                    val video = pickVideoFormat(response.videoFormats.filter { it.url != null }, maxHeight) ?: continue
+                    markGood(client.name)
+                    val expires = response.expiresInSeconds?.let { now() + it * 1000 }
+                    return ResolvedVideo(
+                        videoId = videoId,
+                        audio = ResolvedStream(videoId, audio.url!!, audio, response.loudnessDb, expires, client.name),
+                        videoUrl = video.url!!,
+                        video = video,
+                    )
+                }
+                is PlayerResponse.Blocked -> if (response.isRemoved) {
+                    throw StreamUnavailableException(StreamUnavailableException.Kind.Removed, response.reason ?: "This video isn't available")
+                }
+            }
+        }
+        if (!answered && lastError is IOException) {
+            throw StreamUnavailableException(StreamUnavailableException.Kind.Network, "Couldn't reach YouTube", lastError)
+        }
+        throw StreamUnavailableException(StreamUnavailableException.Kind.Blocked, "No method could play the video $videoId", lastError)
+    }
+
     /** Called when a link from [source] failed during playback (for example HTTP 403). */
     fun reportPlaybackFailure(source: String) {
         if (source == FALLBACK_NAME || source == PIPED_NAME) return
@@ -193,6 +251,19 @@ class StreamResolver(
 
         /** Connection failures in a row, before any answer, that mean the phone can't reach YouTube. */
         const val NETWORK_FAILURES_TO_GIVE_UP = 2
+
+        /**
+         * The tallest picture no taller than [maxHeight]: H.264 first (decoded in hardware on every
+         * phone), then VP9. AV1 is left out, since many phones can only decode it slowly in software.
+         * When every format is taller, the smallest one is used.
+         */
+        fun pickVideoFormat(formats: List<VideoFormat>, maxHeight: Int): VideoFormat? {
+            val playable = formats.filter { it.isAvc || it.isVp9 }
+            val fitting = playable.filter { it.height in 1..maxHeight }
+            return fitting.filter { it.isAvc }.maxWithOrNull(compareBy<VideoFormat> { it.height }.thenBy { it.bitrate })
+                ?: fitting.maxWithOrNull(compareBy<VideoFormat> { it.height }.thenBy { it.bitrate })
+                ?: playable.minByOrNull { it.height }
+        }
 
         /** High: the best Opus (about 160 kbps). Normal: AAC 128 kbps, else the closest below it. */
         fun pickFormat(formats: List<AudioFormat>, quality: AudioQuality): AudioFormat? = when (quality) {
