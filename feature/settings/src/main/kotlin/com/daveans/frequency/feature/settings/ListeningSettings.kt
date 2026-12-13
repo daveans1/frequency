@@ -149,6 +149,14 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewMo
             onCheckedChange = { on -> viewModel.update { it.copy(videoCaptions = on) } },
         )
     }
+    item {
+        SwitchRow(
+            title = stringResource(R.string.video_pip),
+            summary = stringResource(R.string.video_pip_summary),
+            checked = settings.videoPictureInPicture,
+            onCheckedChange = { on -> viewModel.update { it.copy(videoPictureInPicture = on) } },
+        )
+    }
     item { SectionHeader(stringResource(R.string.video_quality), Modifier.padding(top = 12.dp)) }
     item {
         val options = com.daveans.frequency.core.model.VIDEO_QUALITIES.map { lines -> lines to stringResource(R.string.video_quality_lines, lines) }

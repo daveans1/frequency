@@ -46,6 +46,8 @@ data class UserSettings(
     val videoGesturesLocked: Boolean = false,
     /** How fast a music video plays while it is held down. */
     val videoHoldSpeed: Float = 2f,
+    /** Leaving the app while a video plays keeps it going in a small floating window. */
+    val videoPictureInPicture: Boolean = true,
     val downloadWifiOnly: Boolean = true,
     /** The most downloads may take, in megabytes. */
     val downloadLimitMb: Long = 5L * 1024,

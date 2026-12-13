@@ -1,6 +1,20 @@
 package com.daveans.frequency.feature.player
 
 import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Rational
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.util.Consumer
+import kotlin.math.roundToInt
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
@@ -113,7 +127,64 @@ class VideoOptions(
     /** The speed while the video is held down. */
     val holdSpeed: Float = 2f,
     val onHoldSpeedChange: (Float) -> Unit = {},
+    /** Leaving the app while a video plays shows it in a small floating window. */
+    val pictureInPicture: Boolean = true,
 )
+
+// ---- picture-in-picture ----
+
+private fun Context.supportsPictureInPicture(): Boolean =
+    packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+/**
+ * While [enabled], going home (or to another app) puts the activity in picture-in-picture: by
+ * itself on Android 12 and later, or from the "user is leaving" hint before that.
+ */
+@Composable
+internal fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float) {
+    val context = LocalContext.current
+    val activity = context.findActivity() as? ComponentActivity ?: return
+    if (!context.supportsPictureInPicture()) return
+    DisposableEffect(activity, enabled, aspect) {
+        val ratio = aspect.coerceIn(PIP_MIN_ASPECT, PIP_MAX_ASPECT)
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational((ratio * 1000).roundToInt(), 1000))
+            .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAutoEnterEnabled(enabled) }
+            .build()
+        runCatching { activity.setPictureInPictureParams(params) }
+        val onLeave = Runnable {
+            if (enabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) runCatching { activity.enterPictureInPictureMode(params) }
+        }
+        activity.addOnUserLeaveHintListener(onLeave)
+        onDispose {
+            activity.removeOnUserLeaveHintListener(onLeave)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching { activity.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }
+            }
+        }
+    }
+}
+
+/** Whether the app is showing in a picture-in-picture window right now. */
+@Composable
+internal fun rememberIsInPictureInPicture(): Boolean {
+    val activity = LocalContext.current.findActivity() as? ComponentActivity ?: return false
+    var inPip by remember { mutableStateOf(activity.isInPictureInPictureMode) }
+    DisposableEffect(activity) {
+        val listener = Consumer<PictureInPictureModeChangedInfo> { info -> inPip = info.isInPictureInPictureMode }
+        activity.addOnPictureInPictureModeChangedListener(listener)
+        onDispose { activity.removeOnPictureInPictureModeChangedListener(listener) }
+    }
+    return inPip
+}
+
+/** The video alone, filling the picture-in-picture window. */
+@Composable
+internal fun PictureInPictureVideo(connection: PlayerConnection, state: PlaybackState) {
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        VideoSurface(connection, state.isPlaying, Modifier.fillMaxSize().aspectRatio(state.videoAspect()))
+    }
+}
 
 /**
  * Hold anywhere on the video to play faster (at [VideoOptions.holdSpeed]) until the finger lifts.
@@ -438,6 +509,8 @@ internal fun FullscreenVideo(
     val toggleLabel = stringResource(if (controlsShown) R.string.video_hide_controls else R.string.video_show_controls)
     val hold = rememberHoldToSpeedUp(connection, options)
     var seekFlash by remember { mutableStateOf<SeekFlash?>(null) }
+    // Pinch out to fill the screen (cropping the edges), pinch in to see the whole picture.
+    var fill by rememberSaveable { mutableStateOf(false) }
     var seekFlashCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(seekFlashCount) {
         delay(SEEK_FLASH_MS)
@@ -462,6 +535,10 @@ internal fun FullscreenVideo(
                         controlsShown = !controlsShown
                         true
                     }
+                }
+                .clipToBounds()
+                .pointerInput(options.gesturesLocked) {
+                    if (!options.gesturesLocked) detectPinch { zoomedIn -> fill = zoomedIn }
                 }
                 .pointerInput(options.gesturesLocked, options.holdSpeed) {
                     detectTapGestures(
@@ -491,10 +568,12 @@ internal fun FullscreenVideo(
         ) {
             val aspect = state.videoAspect()
             val screenAspect = constraints.maxWidth.toFloat() / constraints.maxHeight.coerceAtLeast(1)
-            val fit = if (screenAspect > aspect) {
-                Modifier.fillMaxHeight().aspectRatio(aspect, matchHeightConstraintsFirst = true)
-            } else {
-                Modifier.fillMaxWidth().aspectRatio(aspect)
+            val fit = when {
+                // Filling: the picture keeps its shape and runs past the screen on two sides.
+                fill && screenAspect > aspect -> Modifier.requiredSize(maxWidth, maxWidth / aspect)
+                fill -> Modifier.requiredSize(maxHeight * aspect, maxHeight)
+                screenAspect > aspect -> Modifier.fillMaxHeight().aspectRatio(aspect, matchHeightConstraintsFirst = true)
+                else -> Modifier.fillMaxWidth().aspectRatio(aspect)
             }
             if (state.video.playing) {
                 VideoSurface(connection, state.isPlaying, fit)
@@ -608,6 +687,27 @@ private fun FullscreenControls(
 
 private enum class SeekFlash { Back, Forward }
 
+/**
+ * Watches two-finger pinches without taking the touches from the other gestures. When the
+ * fingers lift, a pinch that spread past 15% reports true (fill), one that closed past 15% false.
+ */
+private suspend fun PointerInputScope.detectPinch(onPinch: (zoomedIn: Boolean) -> Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        var zoom = 1f
+        var pinched = false
+        do {
+            val event = awaitPointerEvent()
+            if (event.changes.count { it.pressed } >= 2) {
+                zoom *= event.calculateZoom()
+                pinched = true
+            }
+        } while (event.changes.any { it.pressed })
+        if (pinched && zoom > 1.15f) onPinch(true)
+        if (pinched && zoom < 0.87f) onPinch(false)
+    }
+}
+
 /** "−10 s" or "+10 s" on the side that was double-tapped. */
 @Composable
 private fun SeekFlashLabel(forward: Boolean, modifier: Modifier = Modifier) {
@@ -639,5 +739,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 private const val CONTROLS_HIDE_MS = 3_000L
+private const val PIP_MIN_ASPECT = 0.42f
+private const val PIP_MAX_ASPECT = 2.39f
 private const val SEEK_STEP_MS = 10_000L
 private const val SEEK_FLASH_MS = 700L

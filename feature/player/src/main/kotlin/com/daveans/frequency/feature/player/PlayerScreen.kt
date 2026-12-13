@@ -151,6 +151,15 @@ fun PlayerOverlay(
     val lyricsSong = lyricsSongFor(song, state)
     LaunchedEffect(lyricsSong.id, state.video.playing) { if (state.video.playing) lyrics.load(lyricsSong) }
 
+    // Leaving the app while a video is on screen and playing keeps it going in a small window.
+    PictureInPictureOnLeave(enabled = videoOptions.pictureInPicture && state.video.playing && state.isPlaying, aspect = state.videoAspect())
+    if (rememberIsInPictureInPicture()) {
+        // The small window shows the video alone. Its ✕ stops the activity, which drops the
+        // picture, and the song plays on.
+        PictureInPictureVideo(viewModel.connection, state)
+        return
+    }
+
     val tint by rememberPlayerTint(song.thumbnailUrl, tintFromCover)
     val scope = rememberCoroutineScope()
     val reduceMotion = rememberReduceMotion()

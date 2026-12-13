@@ -423,6 +423,7 @@ fun FrequencyApp(
                     gesturesLocked = settings.videoGesturesLocked,
                     onGesturesLockedChange = { on -> container.appScope.launch { container.settingsRepository.update { it.copy(videoGesturesLocked = on) } } },
                     holdSpeed = settings.videoHoldSpeed,
+                    pictureInPicture = settings.videoPictureInPicture,
                     onHoldSpeedChange = { speed -> container.appScope.launch { container.settingsRepository.update { it.copy(videoHoldSpeed = speed) } } },
                 ),
             )

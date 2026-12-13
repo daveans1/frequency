@@ -166,6 +166,8 @@
     <string name="video_wifi_only_summary">On mobile data, music videos play as songs to save data.</string>
     <string name="video_captions">Captions</string>
     <string name="video_captions_summary">Show the lyrics line by line over a music video, when they are timed.</string>
+    <string name="video_pip">Picture-in-picture</string>
+    <string name="video_pip_summary">When you leave the app while a video plays, it keeps playing in a small window. Its ✕ closes the window and the song plays on.</string>
     <string name="video_quality">Video quality</string>
     <string name="video_quality_lines">%1$dp</string>
 </resources>
