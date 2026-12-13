@@ -23,7 +23,9 @@ import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
@@ -71,12 +73,13 @@ class MessagesTest {
         rule.waitForIdle()
         // Time moves only when the test says so, so the 5-second Undo window can't run out unseen.
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithText("Clear").performClick()
+        // Robolectric doesn't route injected touches into dialog windows, so press through semantics.
+        rule.onNodeWithText("Clear", useUnmergedTree = false).performSemanticsAction(SemanticsActions.OnClick)
         rule.mainClock.advanceTimeBy(1_000)
         println("clicked=$clicked current=${host?.hostState?.currentSnackbarData?.visuals?.message}")
         dumpTrees("after Clear")
         rule.onNodeWithText("Cleared the queue").assertIsDisplayed()
-        rule.onNodeWithText("Undo").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Undo").assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
         rule.mainClock.advanceTimeBy(500)
         assertTrue(undone)
     }
