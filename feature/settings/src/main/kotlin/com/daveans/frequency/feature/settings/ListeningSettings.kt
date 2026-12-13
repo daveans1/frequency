@@ -1,6 +1,13 @@
 package com.daveans.frequency.feature.settings
 
+import android.app.AppOpsManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Process
+import android.provider.Settings
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,7 +35,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -172,12 +182,7 @@ internal fun LazyListScope.videoSettings(
             )
         }
         row(Keys.PIP) {
-            SwitchRow(
-                title = stringResource(R.string.video_pip),
-                summary = stringResource(R.string.video_pip_summary),
-                checked = settings.videoPictureInPicture,
-                onCheckedChange = { on -> viewModel.update { it.copy(videoPictureInPicture = on) } },
-            )
+            PictureInPictureRow(settings.videoPictureInPicture) { on -> viewModel.update { it.copy(videoPictureInPicture = on) } }
         }
     }
     settingsGroup(R.string.account_downloads) {
@@ -189,6 +194,82 @@ internal fun LazyListScope.videoSettings(
             )
         }
     }
+}
+
+/**
+ * The picture-in-picture switch, or why there is none: the phone doesn't offer it, or it is
+ * turned off for Frequency in the phone's settings (with the way there).
+ */
+@Composable
+private fun PictureInPictureRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val support = rememberPictureInPictureSupport()
+    if (support == PictureInPictureSupport.NotOnPhone) {
+        NavigationRow(
+            title = stringResource(R.string.video_pip),
+            summary = stringResource(R.string.video_pip_unsupported),
+            onClick = {},
+            showChevron = false,
+        )
+        return
+    }
+    Column {
+        SwitchRow(
+            title = stringResource(R.string.video_pip),
+            summary = stringResource(R.string.video_pip_summary),
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+        if (support == PictureInPictureSupport.TurnedOff && checked) {
+            val context = LocalContext.current
+            NavigationRow(
+                title = stringResource(R.string.video_pip_blocked),
+                summary = stringResource(R.string.video_pip_blocked_summary),
+                onClick = { context.openPictureInPictureSettings() },
+            )
+        }
+    }
+}
+
+/** Whether this phone can show the small video window for Frequency. */
+private enum class PictureInPictureSupport { Yes, NotOnPhone, TurnedOff }
+
+/**
+ * Checked again each time the screen comes back, so allowing it in the phone's settings shows
+ * here straight away.
+ */
+@Composable
+private fun rememberPictureInPictureSupport(): PictureInPictureSupport {
+    val context = LocalContext.current
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    return remember(lifecycle.isAtLeast(Lifecycle.State.RESUMED)) {
+        when {
+            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) -> PictureInPictureSupport.NotOnPhone
+            !context.pictureInPictureAllowed() -> PictureInPictureSupport.TurnedOff
+            else -> PictureInPictureSupport.Yes
+        }
+    }
+}
+
+/** The per-app switch under Special app access › Picture-in-picture (some phones turn it off). */
+private fun Context.pictureInPictureAllowed(): Boolean {
+    val appOps = getSystemService(AppOpsManager::class.java) ?: return true
+    val mode = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_PICTURE_IN_PICTURE, Process.myUid(), packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(AppOpsManager.OPSTR_PICTURE_IN_PICTURE, Process.myUid(), packageName)
+        }
+    }.getOrDefault(AppOpsManager.MODE_ALLOWED)
+    return mode == AppOpsManager.MODE_ALLOWED || mode == AppOpsManager.MODE_DEFAULT
+}
+
+/** The phone's picture-in-picture page for this app, or its app info page where there is none. */
+private fun Context.openPictureInPictureSettings() {
+    val pkg = Uri.fromParts("package", packageName, null)
+    val pip = Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS", pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { startActivity(pip) }.recoverCatching { startActivity(details) }
 }
 
 /** "10 GB" for a limit in megabytes. */

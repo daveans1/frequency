@@ -38,7 +38,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Lock
@@ -141,7 +143,9 @@ private fun Context.supportsPictureInPicture(): Boolean =
 
 /**
  * While [enabled], going home (or to another app) puts the activity in picture-in-picture: by
- * itself on Android 12 and later, or from the "user is leaving" hint before that.
+ * itself on Android 12 and later, and from the "user is leaving" hint on every version. Some
+ * phones' home screens never start the automatic switch, so the hint asks for it too; when the
+ * system has already moved the app into the small window, that second ask changes nothing.
  */
 @Composable
 internal fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float) {
@@ -156,7 +160,7 @@ internal fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float) {
             .build()
         runCatching { activity.setPictureInPictureParams(params) }
         val onLeave = Runnable {
-            if (enabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) runCatching { activity.enterPictureInPictureMode(params) }
+            if (enabled && !activity.isInPictureInPictureMode) runCatching { activity.enterPictureInPictureMode(params) }
         }
         activity.addOnUserLeaveHintListener(onLeave)
         onDispose {
@@ -409,24 +413,7 @@ private fun VideoOptionsMenu(expanded: Boolean, onDismiss: () -> Unit, options: 
             trailingIcon = { Switch(checked = options.gesturesLocked, onCheckedChange = null) },
             onClick = { options.onGesturesLockedChange(!options.gesturesLocked) },
         )
-        HorizontalDivider()
-        Text(
-            stringResource(R.string.video_hold_speed),
-            style = FrequencyTheme.type.caption,
-            color = colors.textSecondary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-        VIDEO_HOLD_SPEEDS.forEach { speed ->
-            DropdownMenuItem(
-                text = { Text(formatSpeed(speed)) },
-                enabled = !options.gesturesLocked,
-                trailingIcon = { if (speed == options.holdSpeed) Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.video_quality_chosen)) },
-                onClick = {
-                    onDismiss()
-                    if (speed != options.holdSpeed) options.onHoldSpeedChange(speed)
-                },
-            )
-        }
+        HoldSpeedItem(options, onDismiss)
         HorizontalDivider()
         Text(
             stringResource(R.string.video_quality_title),
@@ -445,6 +432,43 @@ private fun VideoOptionsMenu(expanded: Boolean, onDismiss: () -> Unit, options: 
             )
         }
     }
+}
+
+/**
+ * "Speed while held" on one line, with the chosen speed at its side. It is rarely changed, so the
+ * other speeds wait in a small menu of their own that a tap on the line opens.
+ */
+@Composable
+private fun HoldSpeedItem(options: VideoOptions, onDismiss: () -> Unit) {
+    val colors = FrequencyTheme.colors
+    var picking by remember { mutableStateOf(false) }
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.video_hold_speed)) },
+        leadingIcon = { Icon(Icons.Rounded.Speed, contentDescription = null) },
+        trailingIcon = {
+            Box {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(formatSpeed(options.holdSpeed), style = FrequencyTheme.type.bodyStrong)
+                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = colors.textSecondary)
+                }
+                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                    VIDEO_HOLD_SPEEDS.forEach { speed ->
+                        DropdownMenuItem(
+                            text = { Text(formatSpeed(speed)) },
+                            trailingIcon = { if (speed == options.holdSpeed) Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.video_quality_chosen)) },
+                            onClick = {
+                                picking = false
+                                onDismiss()
+                                if (speed != options.holdSpeed) options.onHoldSpeedChange(speed)
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        enabled = !options.gesturesLocked,
+        onClick = { picking = true },
+    )
 }
 
 /**

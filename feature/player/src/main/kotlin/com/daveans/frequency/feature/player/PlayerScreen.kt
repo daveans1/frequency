@@ -104,6 +104,7 @@ import com.daveans.frequency.core.design.component.SecondaryButton
 import com.daveans.frequency.core.design.component.largeThumbnail
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.SongOptionExtra
+import com.daveans.frequency.core.design.music.nowPlayingGlow
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.rememberReduceMotion
@@ -528,19 +529,24 @@ private fun CoverStack(
                     }
                 },
             )
+        // The same glow the playing song's cover has elsewhere in the app (when on in Settings).
+        val glowing = front.nowPlayingGlow(COVER_CORNER) { glow -> state.current?.let { glow.isSong(it.id) } == true }
         if (showVideo) {
-            InlineVideo(player, lyrics, videoOptions, state, state.current, onFullscreen, front.clip(FrequencyShapes.Card))
+            InlineVideo(player, lyrics, videoOptions, state, state.current, onFullscreen, glowing.clip(FrequencyShapes.Card))
         } else {
             Cover(
                 url = largeThumbnail(state.current?.thumbnailUrl),
                 fallbackUrl = state.current?.thumbnailUrl,
                 size = null,
                 shape = FrequencyShapes.Card,
-                modifier = front,
+                modifier = glowing,
             )
         }
     }
 }
+
+/** The corner of [FrequencyShapes.Card], for the glow to follow. */
+private val COVER_CORNER = 20.dp
 
 /** The comments icon with its count; dimmed with no number when comments are off. */
 @Composable
