@@ -199,7 +199,10 @@
     <string name="video_captions_summary">Show the lyrics line by line over a music video, when they are timed.</string>
     <string name="video_pip">Picture-in-picture</string>
     <string name="video_pip_summary">When you leave the app while a video plays, it keeps playing in a small window. Its ✕ closes the window and the song plays on.</string>
-    <string name="video_pip_unsupported">This phone doesn\'t offer picture-in-picture, so the video stops showing when you leave the app. The song plays on.</string>
+    <string name="video_floating">Floating video</string>
+    <string name="video_floating_summary">This phone has no picture-in-picture, so when you leave the app while a video plays, Frequency shows it in its own small window over other apps. Drag it anywhere, tap it to come back, and its ✕ closes it while the song plays on.</string>
+    <string name="video_floating_allow">Allow display over other apps</string>
+    <string name="video_floating_allow_summary">The floating video needs this permission. Turn it on for Frequency on the next screen</string>
     <string name="video_pip_blocked">Allow it in your phone\'s settings</string>
     <string name="video_pip_blocked_summary">Picture-in-picture is turned off for Frequency there, so the small window can\'t open</string>
     <string name="video_stream_quality">Quality when streaming</string>

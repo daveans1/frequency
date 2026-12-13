@@ -148,10 +148,13 @@ private fun Context.supportsPictureInPicture(): Boolean =
  * system has already moved the app into the small window, that second ask changes nothing.
  */
 @Composable
-internal fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float) {
+internal fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float, connection: PlayerConnection) {
     val context = LocalContext.current
     val activity = context.findActivity() as? ComponentActivity ?: return
-    if (!context.supportsPictureInPicture()) return
+    if (!context.supportsPictureInPicture()) {
+        FloatingVideoOnLeave(activity, enabled, aspect, connection)
+        return
+    }
     DisposableEffect(activity, enabled, aspect) {
         val ratio = aspect.coerceIn(PIP_MIN_ASPECT, PIP_MAX_ASPECT)
         val params = PictureInPictureParams.Builder()
@@ -169,6 +172,19 @@ internal fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float) {
                 runCatching { activity.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }
             }
         }
+    }
+}
+
+/**
+ * On phones without picture-in-picture: while [enabled], going home (or to another app) opens
+ * Frequency's own floating window instead, if "Display over other apps" is allowed.
+ */
+@Composable
+private fun FloatingVideoOnLeave(activity: ComponentActivity, enabled: Boolean, aspect: Float, connection: PlayerConnection) {
+    DisposableEffect(activity, enabled, aspect) {
+        val onLeave = Runnable { if (enabled) FloatingVideo.show(activity, connection, aspect) }
+        activity.addOnUserLeaveHintListener(onLeave)
+        onDispose { activity.removeOnUserLeaveHintListener(onLeave) }
     }
 }
 
