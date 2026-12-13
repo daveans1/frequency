@@ -21,11 +21,11 @@
     <string name="player_seek">Song position</string>
     <string name="player_open">Open player</string>
     <string name="player_blocked_title">Playback is down right now</string>
-    <string name="player_blocked_detail">YouTube is refusing every streaming method at the moment. Downloads still play.</string>
+    <string name="player_blocked_detail">YouTube is blocking playback. Downloads still play.</string>
     <string name="player_try_another">Try another method</string>
     <string name="player_unavailable">This song isn\'t available</string>
     <string name="player_network_title">Connection problem</string>
-    <string name="player_network_detail">Your connection is too weak or offline, so YouTube can\'t be reached. It plays again by itself once the connection is back. Downloads still play.</string>
+    <string name="player_network_detail">Can\'t reach YouTube. Resumes when you\'re back online. Downloads still play.</string>
     <string name="player_error_other">Something went wrong (%1$s)</string>
     <string name="player_try_again">Try again</string>
     <string name="up_next_title">Up next</string>
@@ -49,7 +49,7 @@
     <string name="comments_sort_top">Top</string>
     <string name="comments_sort_newest">Newest</string>
     <string name="comments_sort_by_time">Song moments</string>
-    <string name="comments_no_moments">No one has mentioned a moment in this song yet</string>
+    <string name="comments_no_moments">No one has mentioned a moment yet</string>
     <string name="comments_from">Comments from:</string>
     <string name="comments_from_song">Song</string>
     <string name="comments_from_video">Music video</string>
@@ -64,7 +64,7 @@
     <string name="comments_hide_person">Hide this person</string>
     <string name="comments_copy">Copy text</string>
     <string name="comments_copied">Copied</string>
-    <string name="comments_hidden">Comments from %1$s are hidden on this phone</string>
+    <string name="comments_hidden">Hid comments from %1$s</string>
     <string name="comments_off">Comments are off for this song</string>
     <string name="comments_show_video">Show music video comments</string>
     <string name="comments_failed">Comments couldn\'t load.</string>
@@ -72,7 +72,7 @@
     <string name="comments_empty">Be the first to comment at %1$s</string>
     <string name="comments_add">Add a comment…</string>
     <string name="comments_sign_in">Sign in</string>
-    <string name="comments_reading_free">Reading is free. Sign in to YouTube Music to post, reply and like.</string>
+    <string name="comments_reading_free">Sign in to post, reply and like.</string>
     <string name="comments_add_reply">Add a reply…</string>
     <string name="comments_send">Post</string>
     <string name="comments_at_toggle">At %1$s</string>
@@ -88,11 +88,11 @@
     <string name="comments_delete_detail">It\'s removed from YouTube for everyone.</string>
     <string name="comments_cancel">Cancel</string>
     <string name="comments_posted">Posted to YouTube</string>
-    <string name="comments_held">YouTube is holding your comment for review. It shows once they approve it.</string>
+    <string name="comments_held">YouTube is reviewing your comment</string>
     <string name="comments_deleted">Comment deleted</string>
-    <string name="comments_action_failed">YouTube didn\'t take that. Try again in a moment.</string>
+    <string name="comments_action_failed">YouTube didn\'t take that. Try again.</string>
     <string name="comments_too_soon">You can post again in %1$d seconds</string>
-    <string name="comments_posting_paused">Posting comments is paused for now. Reading still works.</string>
+    <string name="comments_posting_paused">Posting is paused for now</string>
     <string name="comments_posting_unavailable">YouTube isn\'t taking new comments here.</string>
     <string name="comments_likes">%1$s likes</string>
     <string name="comments_pinned">Pinned</string>
@@ -103,8 +103,8 @@
     <string name="eq_hz">%1$d Hz</string>
     <string name="eq_khz">%1$.1f kHz</string>
     <string name="eq_db">%1$+.1f dB</string>
-    <string name="eq_play_first">Play a song first, then open the equalizer.</string>
-    <string name="eq_unavailable">This phone doesn\'t offer an equalizer to apps.</string>
+    <string name="eq_play_first">Play a song to use the equalizer</string>
+    <string name="eq_unavailable">This phone has no equalizer for apps</string>
     <string name="eq_open_phone">Open the phone\'s equalizer</string>
     <string name="lyrics_close">Back to the player</string>
     <string name="lyrics_none">No lyrics for this song</string>
@@ -130,8 +130,8 @@
     <string name="video_exit_fullscreen">Exit fullscreen</string>
     <string name="video_show_controls">Show controls</string>
     <string name="video_hide_controls">Hide controls</string>
-    <string name="video_waiting_for_wifi">Videos play on Wi-Fi only. Change this in Settings.</string>
-    <string name="video_failed">This video couldn\'t load, so the song is playing.</string>
+    <string name="video_waiting_for_wifi">Videos are set to Wi-Fi only</string>
+    <string name="video_failed">Video couldn\'t load. Playing the song.</string>
     <string name="video_options">Video options</string>
     <string name="video_captions">Captions</string>
     <string name="video_captions_none">No timed lyrics for this video</string>
@@ -149,5 +149,5 @@
     <string name="video_seek_back">−10 s</string>
     <string name="video_slow_connection">Slow network</string>
     <string name="video_no_connection">No connection</string>
-    <string name="video_offline_song">No connection for the video, so the song is playing. The video comes back when you\'re online.</string>
+    <string name="video_offline_song">Offline. Playing the song until you\'re back.</string>
 </resources>
