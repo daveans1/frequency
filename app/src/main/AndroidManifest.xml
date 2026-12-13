@@ -4,6 +4,9 @@
     <!-- To hand a downloaded update to Android's installer, which asks the person to confirm. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- To tell "offline" from "slow", and to carry on an update download when the network is back. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- For the floating video on phones without picture-in-picture. Asked for only from
          Settings › Music videos, and only on those phones. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />

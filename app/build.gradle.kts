@@ -27,8 +27,8 @@ android {
 
     defaultConfig {
         applicationId = "com.daveans.frequency"
-        versionCode = 36
-        versionName = "0.1.35"
+        versionCode = 37
+        versionName = "0.1.36"
     }
 
     signingConfigs {
@@ -121,4 +121,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.datastore.preferences.core)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
 }

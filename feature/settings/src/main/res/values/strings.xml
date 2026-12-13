@@ -185,15 +185,22 @@
     <string name="about_update_idle">Tap to look for a newer version</string>
     <string name="about_update_checking">Checking…</string>
     <string name="about_update_latest">You have the latest version</string>
-    <string name="about_update_failed">Couldn\'t check. Try again online.</string>
+    <string name="about_update_failed_offline">You\'re offline</string>
+    <string name="about_update_failed_slow">Network too slow. Tap to retry.</string>
+    <string name="about_update_failed_unreachable">Couldn\'t reach GitHub. Tap to retry.</string>
     <string name="about_update_available">Version %1$s is available</string>
     <string name="about_update_downloading">Downloading…</string>
     <string name="about_update_downloading_pct">Downloading… %1$d%%</string>
+    <string name="about_update_waiting">Waiting for network… %1$d%%</string>
+    <string name="about_update_retrying">Reconnecting… %1$d%%</string>
+    <string name="about_update_paused">Paused at %1$d%%. Couldn\'t reach GitHub.</string>
+    <string name="about_update_paused_slow">Paused at %1$d%%. Network too slow.</string>
     <string name="about_update_ready">Version %1$s is downloaded</string>
     <string name="about_update_whats_new">What\'s new</string>
     <string name="about_update_download">Update to %1$s</string>
     <string name="about_update_cancel">Cancel download</string>
     <string name="about_update_install">Install %1$s</string>
+    <string name="about_update_resume">Resume download</string>
     <string name="about_auto_update">Check every day</string>
     <string name="about_auto_update_summary">Show a banner when a new version is out</string>
     <!-- Music videos -->
