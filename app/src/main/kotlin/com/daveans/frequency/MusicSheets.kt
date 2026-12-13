@@ -1,6 +1,5 @@
 package com.daveans.frequency
 
-import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,8 +72,11 @@ import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.core.innertube.SongFacts
+import java.text.NumberFormat
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import com.daveans.frequency.feature.library.NameDialog
-import com.daveans.frequency.feature.player.formatPlays
 
 /** What each row of the options sheet does. The app fills these in. */
 class SongOptionHandlers(
@@ -370,41 +371,97 @@ fun ItemOptionsSheet(
     }
 }
 
-/** A song's details from any options sheet: who, which album, how long, and whether it's on the phone. */
+/**
+ * A song's details, from any options sheet: album, release date, length, plays, the audio quality
+ * when it is the song playing, and its credits (who performed, wrote and produced it).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SongInfoSheet(song: Song, savedBytes: Long?, onDismiss: () -> Unit, playCount: suspend (String) -> Long? = { null }) {
+fun SongInfoSheet(
+    song: Song,
+    /** "Opus · 160 kbps" when this is the song playing, else null. */
+    audio: String?,
+    onDismiss: () -> Unit,
+    facts: suspend (Song) -> SongFacts? = { null },
+) {
     val colors = FrequencyTheme.colors
-    val context = LocalContext.current
-    val plays by produceState<Long?>(null, song.id) { value = runCatching { playCount(song.id) }.getOrNull() }
+    // Null while loading; an empty SongFacts once YouTube Music had nothing to say (or was unreachable).
+    val loaded by produceState<SongFacts?>(null, song.id) { value = runCatching { facts(song) }.getOrNull() ?: SongFacts() }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = FrequencyShapes.Sheet,
         containerColor = colors.background,
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Cover(resizeThumbnail(song.thumbnailUrl, 160), size = 56.dp)
-                Text(song.title, style = FrequencyTheme.type.title, color = colors.text, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(song.title, style = FrequencyTheme.type.title, color = colors.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    if (song.artistsText.isNotBlank()) {
+                        Text(song.artistsText, style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
-            InfoRow(stringResource(R.string.song_info_artists), song.artistsText.ifBlank { "—" })
             song.album?.title?.let { InfoRow(stringResource(R.string.song_info_album), it) }
+            val facts = loaded
+            val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            val released = facts?.releaseDate?.format(dateFormat) ?: facts?.releaseYear?.toString()
+            val published = facts?.publishedDate?.format(dateFormat)
+            when {
+                released != null -> InfoRow(stringResource(R.string.song_info_released), released)
+                published != null -> InfoRow(stringResource(R.string.song_info_published), published)
+            }
             song.durationMs?.takeIf { it > 0 }?.let { InfoRow(stringResource(R.string.song_info_length), formatDuration(it)) }
-            InfoRow(
-                stringResource(R.string.song_info_saved),
-                if (savedBytes != null && savedBytes > 0) {
-                    stringResource(R.string.song_info_saved_size, Formatter.formatShortFileSize(context, savedBytes))
-                } else {
-                    stringResource(R.string.song_info_not_saved)
-                },
+            facts?.plays?.let { InfoRow(stringResource(R.string.song_info_plays), formatPlays(it)) }
+            audio?.let { InfoRow(stringResource(R.string.song_info_audio), it) }
+
+            Text(
+                stringResource(R.string.song_info_credits),
+                style = FrequencyTheme.type.bodyStrong,
+                color = colors.text,
+                modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
             )
-            plays?.let { InfoRow(stringResource(R.string.song_info_plays), formatPlays(it)) }
-            InfoRow(stringResource(R.string.song_info_id), song.id)
+            val credits = facts?.credits
+            when {
+                facts == null -> CreditsNote(stringResource(R.string.song_info_credits_loading))
+                credits == null || credits.isEmpty -> CreditsNote(stringResource(R.string.song_info_no_credits))
+                else -> {
+                    CreditRow(stringResource(R.string.song_info_performed_by), credits.performedBy)
+                    CreditRow(stringResource(R.string.song_info_written_by), credits.writtenBy)
+                    CreditRow(stringResource(R.string.song_info_produced_by), credits.producedBy)
+                    CreditRow(stringResource(R.string.song_info_label), listOfNotNull(credits.label))
+                }
+            }
         }
     }
 }
+
+/** A credit: its role, then each name on its own line. Nothing when no one is named. */
+@Composable
+private fun CreditRow(role: String, names: List<String>) {
+    if (names.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(role, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
+        Text(names.joinToString("\n"), style = FrequencyTheme.type.body, color = FrequencyTheme.colors.text)
+    }
+}
+
+@Composable
+private fun CreditsNote(text: String) {
+    Text(text, style = FrequencyTheme.type.body, color = FrequencyTheme.colors.textSecondary, modifier = Modifier.padding(vertical = 8.dp))
+}
+
+/** A play count in full, grouped the way the phone's language writes numbers: "1,234,567". */
+private fun formatPlays(count: Long): String = NumberFormat.getIntegerInstance().format(count)
 
 @Composable
 private fun InfoRow(label: String, value: String) {
