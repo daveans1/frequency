@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -68,10 +70,20 @@ class MessagesTest {
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("Clear").performClick()
         rule.mainClock.advanceTimeBy(1_000)
+        dumpTrees("after Clear")
         rule.onNodeWithText("Cleared the queue").assertIsDisplayed()
         rule.onNodeWithText("Undo").assertIsDisplayed().performClick()
         rule.mainClock.advanceTimeBy(500)
         assertTrue(undone)
+    }
+
+    /** Prints every window's semantics tree with bounds, to see where a message ended up. */
+    private fun dumpTrees(label: String) {
+        val roots = rule.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes(atLeastOneRootRequired = false)
+        println("== $label: ${roots.size} roots")
+        for (i in roots.indices) {
+            println(rule.onAllNodes(isRoot(), useUnmergedTree = true)[i].printToString(maxDepth = Int.MAX_VALUE))
+        }
     }
 
     @Test
