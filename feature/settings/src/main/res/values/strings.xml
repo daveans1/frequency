@@ -29,7 +29,7 @@
     <string name="settings_appearance">Appearance</string>
     <string name="settings_appearance_summary">Theme, player colour, content language and country</string>
     <string name="settings_playback">Playback and audio</string>
-    <string name="settings_playback_summary">Quality, normalize volume, crossfade, streaming method</string>
+    <string name="settings_playback_summary">Autoplay, quality, normalize volume, crossfade</string>
     <string name="playback_method">Streaming method</string>
     <string name="playback_method_note">Automatic tries several ways to reach YouTube and remembers the one that works. It is best for most people. Pick one only to test, or if one works best on your network.</string>
     <string name="playback_method_automatic">Automatic (recommended)</string>
@@ -82,7 +82,17 @@
     <string name="hidden_people_show">Show again</string>
     <string name="account_downloads">Downloads</string>
     <string name="settings_downloads">Downloads and storage</string>
-    <string name="settings_downloads_summary">Storage limit, Wi-Fi only, auto-download likes</string>
+    <string name="settings_downloads_summary">Storage limit, Wi-Fi only, video download quality</string>
+    <string name="settings_quick">Quick settings</string>
+    <string name="settings_all">All settings</string>
+    <string name="settings_videos_summary">Play videos, quality, captions, picture-in-picture</string>
+    <string name="video_play_short">Show a song\'s music video in place of the cover</string>
+    <string name="video_watching">While watching</string>
+    <string name="playback_advanced">Advanced</string>
+    <string name="downloads_video_quality">Video download quality</string>
+    <string name="downloads_video_quality_note">Used when you download a music video. A 4-minute video is about 30 MB at 480p and 60 MB at 720p. You can pick another quality for each download.</string>
+    <!-- %1$s used of %2$s limit; %3$s songs, %4$s videos. -->
+    <string name="downloads_used_breakdown">%1$s used of %2$s · Songs %3$s · Videos %4$s</string>
     <string name="settings_backup">Backup</string>
     <string name="settings_backup_summary">Back up to a file or restore one</string>
     <string name="audio_quality_wifi">Quality on Wi-Fi</string>
@@ -116,7 +126,7 @@
     <string name="downloads_open">Open downloads</string>
     <string name="downloads_used">%1$s used of %2$s</string>
     <string name="downloads_wifi_only">Download on Wi-Fi only</string>
-    <string name="downloads_wifi_only_summary">Waits for Wi-Fi before saving songs</string>
+    <string name="downloads_wifi_only_summary">Songs and videos wait for Wi-Fi before saving</string>
     <string name="downloads_auto_liked">Download liked songs</string>
     <string name="downloads_auto_liked_summary">Songs you like are saved for offline listening</string>
     <string name="downloads_limit">Storage limit</string>
@@ -168,6 +178,6 @@
     <string name="video_captions_summary">Show the lyrics line by line over a music video, when they are timed.</string>
     <string name="video_pip">Picture-in-picture</string>
     <string name="video_pip_summary">When you leave the app while a video plays, it keeps playing in a small window. Its ✕ closes the window and the song plays on.</string>
-    <string name="video_quality">Video quality</string>
+    <string name="video_stream_quality">Quality when streaming</string>
     <string name="video_quality_lines">%1$dp</string>
 </resources>

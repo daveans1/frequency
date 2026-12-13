@@ -49,6 +49,8 @@ import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -104,6 +106,7 @@ import com.daveans.frequency.core.innertube.Lrc
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.VIDEO_HOLD_SPEEDS
 import com.daveans.frequency.core.model.VIDEO_QUALITIES
+import com.daveans.frequency.core.player.PlaybackError
 import com.daveans.frequency.core.player.PlaybackState
 import com.daveans.frequency.core.player.PlayerConnection
 import kotlinx.coroutines.delay
@@ -183,6 +186,7 @@ internal fun rememberIsInPictureInPicture(): Boolean {
 internal fun PictureInPictureVideo(connection: PlayerConnection, state: PlaybackState) {
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         VideoSurface(connection, state.isPlaying, Modifier.fillMaxSize().aspectRatio(state.videoAspect()))
+        VideoLoading(state, size = LoadingSize.Tiny)
     }
 }
 
@@ -311,6 +315,7 @@ internal fun InlineVideo(
             modifier = Modifier.fillMaxSize(),
         )
         VideoSurface(connection, state.isPlaying, Modifier.fillMaxSize())
+        VideoLoading(state, size = LoadingSize.Small, modifier = Modifier.align(Alignment.Center))
         if (hold.held) SpeedBadge(options.holdSpeed, Modifier.align(Alignment.TopCenter).padding(top = 10.dp))
         if (options.captions) {
             VideoCaptions(
@@ -461,6 +466,7 @@ internal fun SongVideoSwitch(state: PlaybackState, onChange: (Boolean) -> Unit, 
         val note = when {
             !video.wanted || video.playing -> null
             video.waitingForWifi -> stringResource(R.string.video_waiting_for_wifi)
+            video.offline -> stringResource(R.string.video_offline_song)
             video.failed -> stringResource(R.string.video_failed)
             else -> null
         }
@@ -601,6 +607,12 @@ internal fun FullscreenVideo(
                 )
             }
             if (hold.held) SpeedBadge(options.holdSpeed, Modifier.align(Alignment.TopCenter).padding(top = 24.dp))
+            // Under the controls, so the play button stays reachable while it loads.
+            VideoLoading(
+                state,
+                size = if (controlsShown) LoadingSize.Small else LoadingSize.Large,
+                modifier = Modifier.align(Alignment.Center).then(if (controlsShown) Modifier.padding(top = 150.dp) else Modifier),
+            )
             AnimatedVisibility(controlsShown, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
                 FullscreenControls(viewModel, lyrics, options, state, song, onExit = onExit, onTouch = { touches++ })
             }
@@ -685,6 +697,73 @@ private fun FullscreenControls(
     }
 }
 
+internal enum class LoadingSize { Tiny, Small, Large }
+
+/**
+ * Says why the picture isn't moving: a spinner while it loads, then, if loading drags on, that it
+ * is waiting for the network; and plainly when there is no connection at all.
+ */
+@Composable
+internal fun VideoLoading(state: PlaybackState, size: LoadingSize, modifier: Modifier = Modifier) {
+    val offline = state.error == PlaybackError.Offline
+    val buffering = state.isBuffering && state.error == null
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(buffering) {
+        slow = false
+        if (buffering) {
+            delay(SLOW_LOADING_MS)
+            slow = true
+        }
+    }
+    if (!offline && !buffering) return
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (offline) {
+            Icon(
+                Icons.Rounded.WifiOff,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(10.dp)
+                    .size(if (size == LoadingSize.Large) 32.dp else 22.dp),
+            )
+        } else {
+            CircularProgressIndicator(
+                color = Color.White,
+                trackColor = Color.Black.copy(alpha = 0.35f),
+                strokeWidth = if (size == LoadingSize.Large) 4.dp else 3.dp,
+                modifier = Modifier.size(
+                    when (size) {
+                        LoadingSize.Tiny -> 24.dp
+                        LoadingSize.Small -> 36.dp
+                        LoadingSize.Large -> 48.dp
+                    },
+                ),
+            )
+        }
+        val words = when {
+            size == LoadingSize.Tiny -> null
+            offline -> stringResource(R.string.video_no_connection)
+            slow -> stringResource(R.string.video_slow_connection)
+            else -> null
+        }
+        if (words != null) {
+            Text(
+                words,
+                style = if (size == LoadingSize.Large) FrequencyTheme.type.bodyStrong else FrequencyTheme.type.caption,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(top = 8.dp, start = 16.dp, end = 16.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
 private enum class SeekFlash { Back, Forward }
 
 /**
@@ -739,6 +818,9 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 private const val CONTROLS_HIDE_MS = 3_000L
+
+/** Loading longer than this is worth explaining. */
+private const val SLOW_LOADING_MS = 4_000L
 private const val PIP_MIN_ASPECT = 0.42f
 private const val PIP_MAX_ASPECT = 2.39f
 private const val SEEK_STEP_MS = 10_000L

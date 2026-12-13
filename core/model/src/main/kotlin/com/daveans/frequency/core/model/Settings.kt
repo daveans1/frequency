@@ -48,9 +48,11 @@ data class UserSettings(
     val videoHoldSpeed: Float = 2f,
     /** Leaving the app while a video plays keeps it going in a small floating window. */
     val videoPictureInPicture: Boolean = true,
+    /** The picture height music videos are downloaded at, in lines (see [VIDEO_QUALITIES]). */
+    val videoDownloadQuality: Int = 480,
     val downloadWifiOnly: Boolean = true,
-    /** The most downloads may take, in megabytes. */
-    val downloadLimitMb: Long = 5L * 1024,
+    /** The most downloads (songs and videos together) may take, in megabytes. */
+    val downloadLimitMb: Long = 10L * 1024,
     val autoDownloadLiked: Boolean = false,
     /** A language tag for YouTube content, or null to follow the phone. */
     val contentLanguage: String? = null,

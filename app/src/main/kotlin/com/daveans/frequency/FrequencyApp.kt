@@ -86,6 +86,7 @@ import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadState
+import com.daveans.frequency.core.model.DownloadedVideo
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
@@ -119,14 +120,19 @@ import com.daveans.frequency.feature.search.searchScreen
 import com.daveans.frequency.feature.settings.AccountMenuSheet
 import com.daveans.frequency.feature.settings.AccountSummary
 import com.daveans.frequency.feature.settings.AppInfo
-import com.daveans.frequency.feature.settings.PlaybackRoute
+import com.daveans.frequency.feature.settings.StreamingMethodRoute
 import com.daveans.frequency.feature.settings.SettingsExtras
 import com.daveans.frequency.feature.settings.SettingsRoute
 import com.daveans.frequency.feature.settings.SignInRoute
 import com.daveans.frequency.feature.settings.settingsGraph
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -172,7 +178,15 @@ fun FrequencyApp(
         if (downloadsActive) container.downloads.progress else MutableStateFlow<Map<String, Float>>(emptyMap())
     }
     val downloadProgress by progressFlow.collectAsStateWithLifecycle()
-    val downloadsView = remember(downloadStates, downloadProgress) { DownloadsView(downloadStates, downloadProgress) }
+    // Saved music videos live in the download manager's own list, read a moment after start so
+    // opening the app stays quick.
+    var videosFlow by remember { mutableStateOf<StateFlow<Map<String, DownloadedVideo>>?>(null) }
+    LaunchedEffect(Unit) {
+        delay(VIDEO_DOWNLOADS_DELAY_MS)
+        videosFlow = container.downloads.videos
+    }
+    val savedVideos by (videosFlow ?: NO_VIDEOS).collectAsStateWithLifecycle()
+    val downloadsView = remember(downloadStates, downloadProgress, savedVideos) { DownloadsView(downloadStates, downloadProgress, savedVideos) }
     // Download progress shows in a notification; Android 13+ asks once, the first time.
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val playback by playerViewModel.state.collectAsStateWithLifecycle()
@@ -219,6 +233,8 @@ fun FrequencyApp(
     val settingsExtras = remember {
         SettingsExtras(
             downloadBytes = container.downloadRepository.bytesUsed(),
+            // Read when Settings asks, so the download manager doesn't start just for this.
+            videoBytes = flow { emitAll(container.downloads.videos.map { videos -> videos.values.sumOf { it.bytes } }) },
             openDownloads = { actions.openDownloads() },
             backup = container.backupManager,
             account = container.accountActions,
@@ -367,7 +383,7 @@ fun FrequencyApp(
             }
 
             AnimatedVisibility(
-                visible = currentTab != null || destination.isBrowsePage(),
+                visible = currentTab != null || destination.isBrowsePage() || destination.isSettingsPage(),
                 enter = fadeIn(FrequencyMotion.enter()) + slideInVertically(FrequencyMotion.enter()) { it / 2 },
                 exit = fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT)) +
                     slideOutVertically(FrequencyMotion.exit(FrequencyMotion.SHORT)) { it / 2 },
@@ -417,7 +433,7 @@ fun FrequencyApp(
                 onOpenSongDetails = { showSongDetails = true },
                 onTryAnotherMethod = {
                     playerSheet.collapse()
-                    navController.navigate(PlaybackRoute)
+                    navController.navigate(StreamingMethodRoute)
                 },
                 videoOptions = VideoOptions(
                     captions = settings.videoCaptions,
@@ -554,13 +570,8 @@ fun FrequencyApp(
                 extras = request.extras,
                 handlers = SongOptionHandlers(
                     addToPlaylist = { actions.addToPlaylist(listOf(song)) },
-                    download = {
-                        when (downloadState) {
-                            DownloadState.Done -> actions.removeDownload(song)
-                            DownloadState.Queued, DownloadState.Downloading -> Unit
-                            else -> actions.download(listOf(song))
-                        }
-                    },
+                    // The sheet offers the song or its music video, and removing either.
+                    download = { actions.chooseDownload(listOf(song)) },
                     share = { actions.share(song.title, ShareLinks.song(song.id)) },
                     playNext = { actions.playNext(song) },
                     addToQueue = { actions.addToQueue(song) },
@@ -580,6 +591,7 @@ fun FrequencyApp(
                     details = { actions.showSongDetails(song) },
                 ),
                 fromPlayer = request.fromPlayer,
+                videoSaved = downloadsView.videoFor(song.id)?.state == DownloadState.Done,
                 onDismiss = { actions.options = null },
             )
         }
@@ -596,6 +608,16 @@ fun FrequencyApp(
                 savedBytes = bytes,
                 onDismiss = { actions.songInfo = null },
                 playCount = container.youTubeMusic::playCount,
+            )
+        }
+
+        actions.downloadChoice?.let { songs ->
+            DownloadSheet(
+                songs = songs,
+                container = container,
+                actions = actions,
+                downloads = downloadsView,
+                onDismiss = { actions.downloadChoice = null },
             )
         }
 
@@ -640,6 +662,15 @@ private fun NavDestination?.isBrowsePage(): Boolean {
     return route.startsWith("com.daveans.frequency.feature.browse.")
 }
 
+/**
+ * Settings pages keep the dock and mini player too, so music stays in reach while changing a
+ * setting (David's report, 13 December 2026). Sign-in is left out: it is a full-screen web page.
+ */
+private fun NavDestination?.isSettingsPage(): Boolean {
+    val route = this?.route ?: return false
+    return route.startsWith("com.daveans.frequency.feature.settings.") && !route.contains("SignInRoute")
+}
+
 private fun NavHostController.navigateToTab(tab: TopLevel) {
     navigate(tab.route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -650,6 +681,10 @@ private fun NavHostController.navigateToTab(tab: TopLevel) {
 
 /** How many "Not interested" songs are remembered; the oldest drop off. */
 private const val NOT_INTERESTED_MAX = 500
+
+private const val VIDEO_DOWNLOADS_DELAY_MS = 1_500L
+
+private val NO_VIDEOS: StateFlow<Map<String, DownloadedVideo>> = MutableStateFlow(emptyMap())
 
 /** The options sheet for a long-pressed album, playlist or artist, wired to the app's actions. */
 @Composable
@@ -690,7 +725,7 @@ private fun ItemOptionsHost(item: BrowseItem, actions: AppMusicActions, containe
             playNext = withSongs(actions::playNextAll),
             addToQueue = withSongs(actions::addAllToQueue),
             addToPlaylist = withSongs { actions.addToPlaylist(it) },
-            download = withSongs { actions.download(it) },
+            download = withSongs { actions.chooseDownload(it) },
             share = when {
                 own -> null
                 item is AlbumItem -> { { actions.share(item.title, ShareLinks.album(item.id)) } }

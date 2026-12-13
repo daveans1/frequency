@@ -339,6 +339,7 @@ class PlaybackService : MediaLibraryService() {
                     // and videos that failed while offline get another go.
                     videoOffline.clear()
                     lookupFailed.clear()
+                    publishExtras()
                     applyPlayMode()
                     lookUpVideos()
                     if (errorKind == ERROR_NETWORK && player.playerError != null) {
@@ -666,11 +667,13 @@ class PlaybackService : MediaLibraryService() {
                 val video = playingVideo?.let { streams.videoFor(it, item.localConfiguration!!.uri.videoMaxHeight()) }
                 val stream = if (playingVideo != null) video?.audio else songId?.let { streams.streamFor(it) }
                 val saved = if (stream == null && songId != null && playingVideo == null) savedAudio(songId) else null
-                item?.musicVideoId()?.let { putString(EXTRA_VIDEO_ID, it) }
+                val savedVideo = item?.let(::savedVideoOf)
+                (item?.musicVideoId() ?: savedVideo?.videoId)?.let { putString(EXTRA_VIDEO_ID, it) }
                 if (playVideos) putBoolean(EXTRA_VIDEO_WANTED, true)
                 if (playingVideo != null) putBoolean(EXTRA_VIDEO_PLAYING, true)
                 if (playVideos && songId != null && songId in videoFailed) putBoolean(EXTRA_VIDEO_FAILED, true)
-                if (playVideos && waitingForWifi()) putBoolean(EXTRA_VIDEO_WAITING_FOR_WIFI, true)
+                if (playVideos && songId != null && songId in videoOffline) putBoolean(EXTRA_VIDEO_OFFLINE, true)
+                if (playVideos && waitingForWifi() && savedVideo == null) putBoolean(EXTRA_VIDEO_WAITING_FOR_WIFI, true)
                 video?.let {
                     putInt(EXTRA_VIDEO_HEIGHT, it.video.height)
                     putString(EXTRA_VIDEO_MIME, it.video.mimeType)
@@ -725,11 +728,16 @@ class PlaybackService : MediaLibraryService() {
 
     /** The item set to play as a video or as a song, as the switch, the settings and the network say. */
     private fun playModeFor(item: MediaItem): MediaItem {
-        val video = item.musicVideoId()?.takeIf {
-            playVideos && item.mediaId !in videoFailed && item.mediaId !in videoOffline && !waitingForWifi()
+        // A saved video plays from the phone: offline, on mobile data, at the height it was saved at.
+        val saved = savedVideoOf(item)
+        val video = (saved?.videoId ?: item.musicVideoId())?.takeIf {
+            playVideos && item.mediaId !in videoFailed && (saved != null || (item.mediaId !in videoOffline && !waitingForWifi()))
         }
-        return item.playingAs(video, deps.settings.value.videoQuality)
+        return item.playingAs(video, saved?.height ?: deps.settings.value.videoQuality)
     }
+
+    private fun savedVideoOf(item: MediaItem) =
+        runCatching { Downloads.get(this).savedVideoFor(item.mediaId, item.musicVideoId()) }.getOrNull()
 
     /** The Song/Video switch: remembered in Settings, and applied to the queue at once. */
     private fun setPlayVideos(on: Boolean) {
@@ -1091,6 +1099,7 @@ class PlaybackService : MediaLibraryService() {
         const val EXTRA_VIDEO_WANTED = "frequency.videoWanted"
         const val EXTRA_VIDEO_PLAYING = "frequency.videoPlaying"
         const val EXTRA_VIDEO_FAILED = "frequency.videoFailed"
+        const val EXTRA_VIDEO_OFFLINE = "frequency.videoOffline"
         const val EXTRA_VIDEO_WAITING_FOR_WIFI = "frequency.videoWaitingForWifi"
         const val EXTRA_VIDEO_HEIGHT = "frequency.videoHeight"
         const val EXTRA_VIDEO_MIME = "frequency.videoMime"

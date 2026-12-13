@@ -26,7 +26,7 @@ The app is split into small modules with one job each, so a bug or a YouTube cha
 
 **Player service.** One Media3 ExoPlayer inside a `MediaLibraryService` (the same service later powers Android Auto). It owns the queue, audio focus, "headphones unplugged" pause, the media notification, lock screen, Bluetooth and headset buttons. The UI only sends commands to it, so music keeps playing when the screens are closed and their memory is freed.
 
-**Audio first.** Frequency plays and downloads audio by default, which saves data, memory and battery. A music video plays as a video only when the person picks Video (below); downloads are always audio.
+**Audio first.** Frequency plays and downloads audio by default, which saves data, memory and battery. A music video plays as a video only when the person picks Video (below); downloads are audio unless the person picks a music video in the download sheet.
 - **Song version first.** YouTube Music links many music videos to their studio "song" version (the Song / Video switch in its own app). Whenever a music video appears, in search results, a playlist someone made, a shared link or radio, Frequency swaps it for the linked song version, which has the clean studio audio without intros, skits or edits. The swap uses the link YouTube Music returns with the track (`counterpart` in the `next` response), costs no extra request, and is cached.
 - **Video-only tracks** (a live session, a video with no studio release) play their audio as they are.
 - **Setting:** Settings › Playback and audio › "Hide video-only results" (off by default) removes the remaining video-only items from search, albums and artist pages for people who want studio songs only.
@@ -95,7 +95,8 @@ All of this is clean to reuse: the old app's client list and NewPipe-based code 
 - The stream link is fetched fresh when each download starts.
 - Cover art is saved next to each download so offline screens still show it.
 - WorkManager rules: Wi-Fi only (setting), pause when storage or battery is low, a nightly job for "auto-download liked songs".
-- A storage limit (default 5 GB) is checked before each download; Settings shows space used.
+- A storage limit (default 10 GB, songs and videos together) is checked before each download; Settings shows space used, split into songs and videos. The download sheet shows the size, the space left against the limit and the network before anything starts, with links to the setting behind each warning.
+- **Music videos** download as two Media3 downloads, the sound and the picture (`v:{videoId}:Sound` and `v:{videoId}:Picture`, each its own key in the download cache), at the chosen height (480p by default). They are listed from Media3's download index (no Room table). Playback reads a video from the download cache only once both parts are complete, so a half-saved video never mixes with a streamed one, and a saved video plays as a video offline or on mobile data. Albums and playlists download as audio; their videos are an opt-in on the same sheet. Auto-download of liked songs stays audio only. Video downloads can be paused or cancelled as a group.
 
 ## 4. Local data and settings
 

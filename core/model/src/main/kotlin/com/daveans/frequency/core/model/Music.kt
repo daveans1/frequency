@@ -150,3 +150,48 @@ enum class DownloadState { Queued, Downloading, Done, Failed }
 
 /** A song in Downloads, with its state and size on the phone. */
 data class DownloadedSong(val song: Song, val state: DownloadState, val bytes: Long, val addedAt: Long)
+
+/**
+ * A song's music video saved for offline watching: its sound and picture at [height] lines.
+ * [bytes] is what is on the phone so far, [totalBytes] the whole video once known (else 0).
+ * [paused] while the person has paused video downloads.
+ */
+data class DownloadedVideo(
+    val song: Song,
+    val videoId: String,
+    val height: Int,
+    val state: DownloadState,
+    val bytes: Long,
+    val totalBytes: Long,
+    val progress: Float,
+    val paused: Boolean,
+    val addedAt: Long,
+)
+
+/**
+ * Rough sizes for downloads before they start, from a song's length. YouTube only says the real
+ * size once a download begins, so screens say "about". Rates are typical for YouTube's own files.
+ */
+object DownloadSizes {
+    private const val DEFAULT_MS = 4 * 60_000L
+
+    /** A song at High quality (about 160 kbps). */
+    fun song(durationMs: Long?): Long = bytes(durationMs, SONG_KBPS)
+
+    /** A music video's sound and picture together, at most [height] lines tall. */
+    fun video(durationMs: Long?, height: Int): Long = bytes(durationMs, SONG_KBPS + pictureKbps(height))
+
+    private fun pictureKbps(height: Int) = when {
+        height <= 360 -> 450
+        height <= 480 -> 900
+        height <= 720 -> 1_800
+        else -> 3_400
+    }
+
+    private fun bytes(durationMs: Long?, kbps: Int): Long {
+        val ms = durationMs?.takeIf { it > 0 } ?: DEFAULT_MS
+        return ms * kbps / 8
+    }
+
+    private const val SONG_KBPS = 160
+}
