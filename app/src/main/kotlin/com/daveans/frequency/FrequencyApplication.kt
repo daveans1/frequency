@@ -241,6 +241,10 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
             .stateIn(appScope, SharingStarted.Eagerly, emptySet())
     }
 
+    override fun setPlayVideos(on: Boolean) {
+        appScope.launch { settingsRepository.update { it.copy(playVideos = on) } }
+    }
+
     override fun setLiked(song: Song, liked: Boolean) {
         appScope.launch { libraryRepository.setLiked(song, liked) }
     }

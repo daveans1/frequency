@@ -22,6 +22,9 @@ interface PlaybackDependencies {
     /** The quality to stream at right now (depends on Wi-Fi or mobile data). */
     fun currentQuality(): AudioQuality
 
+    /** The Song/Video switch on Now playing was used; the app remembers the choice in Settings. */
+    fun setPlayVideos(on: Boolean) {}
+
     /** Add similar songs when the queue runs out. */
     val autoplayEnabled: Boolean
 

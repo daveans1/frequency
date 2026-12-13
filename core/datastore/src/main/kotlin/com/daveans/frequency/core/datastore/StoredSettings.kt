@@ -5,6 +5,7 @@ import androidx.datastore.core.Serializer
 import com.daveans.frequency.core.model.StreamQuality
 import com.daveans.frequency.core.model.ThemeMode
 import com.daveans.frequency.core.model.UserSettings
+import com.daveans.frequency.core.model.VIDEO_QUALITIES
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -32,6 +33,9 @@ internal data class StoredSettings(
     val normalizeVolume: Boolean = true,
     val skipSilence: Boolean = false,
     val crossfadeSeconds: Int = 0,
+    val playVideos: Boolean = false,
+    val videoQuality: Int = 720,
+    val videoWifiOnly: Boolean = false,
     val downloadWifiOnly: Boolean = true,
     val downloadLimitMb: Long = 5L * 1024,
     val autoDownloadLiked: Boolean = false,
@@ -58,6 +62,9 @@ internal data class StoredSettings(
         normalizeVolume = normalizeVolume,
         skipSilence = skipSilence,
         crossfadeSeconds = crossfadeSeconds.coerceIn(0, 12),
+        playVideos = playVideos,
+        videoQuality = VIDEO_QUALITIES.firstOrNull { it == videoQuality } ?: 720,
+        videoWifiOnly = videoWifiOnly,
         downloadWifiOnly = downloadWifiOnly,
         downloadLimitMb = downloadLimitMb.coerceAtLeast(256),
         autoDownloadLiked = autoDownloadLiked,
@@ -86,6 +93,9 @@ internal data class StoredSettings(
             normalizeVolume = s.normalizeVolume,
             skipSilence = s.skipSilence,
             crossfadeSeconds = s.crossfadeSeconds,
+            playVideos = s.playVideos,
+            videoQuality = s.videoQuality,
+            videoWifiOnly = s.videoWifiOnly,
             downloadWifiOnly = s.downloadWifiOnly,
             downloadLimitMb = s.downloadLimitMb,
             autoDownloadLiked = s.autoDownloadLiked,

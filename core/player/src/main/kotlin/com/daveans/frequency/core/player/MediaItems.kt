@@ -20,10 +20,70 @@ private const val EXTRA_ALBUM_ID = "albumId"
 private const val EXTRA_IS_VIDEO = "isVideo"
 private const val EXTRA_DURATION = "durationMs"
 private const val EXTRA_VIDEO_ID = "musicVideoId"
+private const val EXTRA_VIDEO_LOOKED_UP = "musicVideoLookedUp"
 
 internal fun songUri(videoId: String): Uri = "$SONG_SCHEME://song/$videoId".toUri()
 
-internal fun Uri.songId(): String? = if (scheme == SONG_SCHEME) lastPathSegment else null
+internal fun Uri.songId(): String? = if (scheme == SONG_SCHEME && host == HOST_SONG) lastPathSegment else null
+
+// ---- music videos ----
+// A queue item playing as a video has the link `frequency://video/{videoId}`. The player opens it
+// as two parts read side by side: the video's sound and its picture (see VideoMediaSource).
+
+private const val HOST_SONG = "song"
+private const val HOST_VIDEO = "video"
+private const val HOST_VIDEO_SOUND = "videosound"
+private const val HOST_VIDEO_PICTURE = "videopicture"
+
+internal fun videoUri(videoId: String): Uri = "$SONG_SCHEME://$HOST_VIDEO/$videoId".toUri()
+
+internal fun videoSoundUri(videoId: String): Uri = "$SONG_SCHEME://$HOST_VIDEO_SOUND/$videoId".toUri()
+
+internal fun videoPictureUri(videoId: String): Uri = "$SONG_SCHEME://$HOST_VIDEO_PICTURE/$videoId".toUri()
+
+/** The music video a queue item's link plays, or null when it plays as a song. */
+internal fun Uri.playingVideoId(): String? = if (scheme == SONG_SCHEME && host == HOST_VIDEO) lastPathSegment else null
+
+/** One part of a playing music video. */
+internal enum class VideoPart { Sound, Picture }
+
+internal fun Uri.videoPart(): Pair<VideoPart, String>? {
+    if (scheme != SONG_SCHEME) return null
+    val id = lastPathSegment ?: return null
+    return when (host) {
+        HOST_VIDEO_SOUND -> VideoPart.Sound to id
+        HOST_VIDEO_PICTURE -> VideoPart.Picture to id
+        else -> null
+    }
+}
+
+/** Whether this queue item is playing as a music video right now. */
+internal val MediaItem.isPlayingVideo: Boolean get() = localConfiguration?.uri?.playingVideoId() != null
+
+/** The music video this item can show: itself when it is a video, else its linked video, if known. */
+internal fun MediaItem.musicVideoId(): String? {
+    val extras = mediaMetadata.extras
+    return if (extras?.getBoolean(EXTRA_IS_VIDEO) == true) mediaId else extras?.getString(EXTRA_VIDEO_ID)
+}
+
+/** Whether YouTube Music was already asked for this song's music video. */
+internal val MediaItem.videoLookedUp: Boolean get() = mediaMetadata.extras?.getBoolean(EXTRA_VIDEO_LOOKED_UP) == true
+
+/** The item with what YouTube Music said about its music video ([videoId], or none). */
+internal fun MediaItem.withLookedUpVideo(videoId: String?): MediaItem {
+    val extras = Bundle(mediaMetadata.extras ?: Bundle()).apply {
+        putBoolean(EXTRA_VIDEO_LOOKED_UP, true)
+        if (videoId != null && !getBoolean(EXTRA_IS_VIDEO)) putString(EXTRA_VIDEO_ID, videoId)
+    }
+    return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
+}
+
+/** The item set to play as its music video ([videoId]) or, with null, as a song. */
+internal fun MediaItem.playingAs(videoId: String?): MediaItem {
+    val uri = if (videoId != null) videoUri(videoId) else songUri(mediaId)
+    if (localConfiguration?.uri == uri) return this
+    return buildUpon().setUri(uri).setCustomCacheKey(mediaId).build()
+}
 
 fun Song.toMediaItem(): MediaItem {
     val extras = Bundle().apply {

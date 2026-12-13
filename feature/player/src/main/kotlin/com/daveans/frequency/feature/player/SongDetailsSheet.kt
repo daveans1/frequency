@@ -73,6 +73,10 @@ fun SongDetailsSheet(
                     stream.source.isNotBlank() -> DetailRow(stringResource(R.string.details_source), stream.source)
                 }
                 stream.loudnessDb?.let { DetailRow(stringResource(R.string.details_loudness), stringResource(R.string.details_loudness_value, it)) }
+                val videoCodec = stream.videoCodec
+                if (stream.videoHeight > 0 && videoCodec != null) {
+                    DetailRow(stringResource(R.string.details_video), stringResource(R.string.details_video_value, stream.videoHeight, videoCodec))
+                }
             } else {
                 Text(
                     stringResource(

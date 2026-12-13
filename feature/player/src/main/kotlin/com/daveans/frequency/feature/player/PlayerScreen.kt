@@ -111,6 +111,7 @@ import com.daveans.frequency.core.design.theme.rememberReduceMotion
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.player.PlaybackError
 import com.daveans.frequency.core.player.PlaybackState
+import com.daveans.frequency.core.player.PlayerConnection
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
@@ -138,10 +139,13 @@ fun PlayerOverlay(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val song = state.current
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = sheet.isExpanded && !showLyrics) { sheet.collapse() }
     // Back on the lyrics returns to the song front, not out of the player.
     BackHandler(enabled = sheet.isExpanded && showLyrics) { showLyrics = false }
     if (!sheet.isExpanded && showLyrics && sheet.fraction <= 0f) showLyrics = false
+    // Fullscreen ends with the video: the switch went back to Song, or the next song has none.
+    if (fullscreen && (song == null || !state.video.wanted || !state.video.available || !sheet.isExpanded)) fullscreen = false
     if (song == null || sheet.fraction <= 0f) return
 
     val tint by rememberPlayerTint(song.thumbnailUrl, tintFromCover)
@@ -226,6 +230,9 @@ fun PlayerOverlay(
                 onOpenEqualizer = onOpenEqualizer,
                 onOpenSongDetails = onOpenSongDetails,
                 onTryAnotherMethod = onTryAnotherMethod,
+                // The inline video gives way to fullscreen, and isn't loaded under open lyrics.
+                showVideo = !fullscreen && lyricsOffset > 0f,
+                onFullscreen = { fullscreen = true },
             )
             if (lyricsOffset < height) {
                 Box(
@@ -245,6 +252,9 @@ fun PlayerOverlay(
                 }
             }
         }
+        if (fullscreen) {
+            FullscreenVideo(viewModel = viewModel, state = state, song = song, onExit = { fullscreen = false })
+        }
     }
 }
 
@@ -263,6 +273,8 @@ private fun PlayerContent(
     onOpenEqualizer: () -> Unit,
     onOpenSongDetails: () -> Unit,
     onTryAnotherMethod: () -> Unit,
+    showVideo: Boolean,
+    onFullscreen: () -> Unit,
 ) {
     val colors = FrequencyTheme.colors
     val connection = viewModel.connection
@@ -302,11 +314,17 @@ private fun PlayerContent(
             FrequencyIconButton(Icons.Rounded.Speaker, stringResource(R.string.player_output), { openOutputSwitcher(context) })
         }
 
+        // Song or Video, when the song has a music video.
+        SongVideoSwitch(state, onChange = connection::setPlayVideos, modifier = Modifier.padding(top = 4.dp))
+
         // The cover sits centred in whatever height is left, so the controls hug the bottom
         // instead of leaving an empty band under them on tall phones.
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
             CoverStack(
                 state = state,
+                connection = connection,
+                showVideo = state.video.playing && showVideo,
+                onFullscreen = onFullscreen,
                 onSkipNext = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     connection.next()
@@ -437,6 +455,10 @@ private fun PlayerContent(
 @Composable
 private fun CoverStack(
     state: PlaybackState,
+    connection: PlayerConnection,
+    /** Shows the playing music video in the cover's place. */
+    showVideo: Boolean,
+    onFullscreen: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     modifier: Modifier = Modifier,
@@ -446,7 +468,9 @@ private fun CoverStack(
     val reduceMotion = rememberReduceMotion()
     val nextSong = state.queue.getOrNull(state.currentIndex + 1)
 
-    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(1f)) {
+    // A playing video takes its own shape (usually 16:9) instead of the square cover.
+    val aspect = if (showVideo) state.videoAspect() else 1f
+    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(aspect)) {
         val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val dragFraction = (abs(offset.value) / widthPx).coerceIn(0f, 1f)
         if (nextSong != null && !reduceMotion) {
@@ -465,31 +489,36 @@ private fun CoverStack(
                     },
             )
         }
-        Cover(
-            url = largeThumbnail(state.current?.thumbnailUrl),
-            fallbackUrl = state.current?.thumbnailUrl,
-            size = null,
-            shape = FrequencyShapes.Card,
-            modifier = Modifier
-                .fillMaxSize()
-                .offset { IntOffset(offset.value.roundToInt(), 0) }
-                .graphicsLayer { rotationZ = if (reduceMotion) 0f else offset.value / widthPx * 6f }
-                .draggable(
-                    orientation = Orientation.Horizontal,
-                    state = rememberDraggableState { delta -> scope.launch { offset.snapTo(offset.value + delta) } },
-                    onDragStopped = { velocity ->
-                        val passed = abs(offset.value) > widthPx / 3 || abs(velocity) > 1500f
-                        if (passed) {
-                            val toNext = (offset.value + velocity * 0.05f) < 0
-                            if (!reduceMotion) offset.animateTo(if (toNext) -widthPx * 1.2f else widthPx * 1.2f)
-                            if (toNext) onSkipNext() else onSkipPrevious()
-                            offset.snapTo(0f)
-                        } else {
-                            offset.animateTo(0f, spring(dampingRatio = 0.8f))
-                        }
-                    },
-                ),
-        )
+        val front = Modifier
+            .fillMaxSize()
+            .offset { IntOffset(offset.value.roundToInt(), 0) }
+            .graphicsLayer { rotationZ = if (reduceMotion) 0f else offset.value / widthPx * 6f }
+            .draggable(
+                orientation = Orientation.Horizontal,
+                state = rememberDraggableState { delta -> scope.launch { offset.snapTo(offset.value + delta) } },
+                onDragStopped = { velocity ->
+                    val passed = abs(offset.value) > widthPx / 3 || abs(velocity) > 1500f
+                    if (passed) {
+                        val toNext = (offset.value + velocity * 0.05f) < 0
+                        if (!reduceMotion) offset.animateTo(if (toNext) -widthPx * 1.2f else widthPx * 1.2f)
+                        if (toNext) onSkipNext() else onSkipPrevious()
+                        offset.snapTo(0f)
+                    } else {
+                        offset.animateTo(0f, spring(dampingRatio = 0.8f))
+                    }
+                },
+            )
+        if (showVideo) {
+            InlineVideo(connection, state, state.current, onFullscreen, front.clip(FrequencyShapes.Card))
+        } else {
+            Cover(
+                url = largeThumbnail(state.current?.thumbnailUrl),
+                fallbackUrl = state.current?.thumbnailUrl,
+                size = null,
+                shape = FrequencyShapes.Card,
+                modifier = front,
+            )
+        }
     }
 }
 

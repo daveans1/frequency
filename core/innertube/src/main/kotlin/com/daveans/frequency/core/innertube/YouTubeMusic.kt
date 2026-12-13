@@ -17,6 +17,9 @@ class YouTubeMusic(val innerTube: InnerTube) {
     /** Music video id to its studio song version (or to itself when there is none). */
     private val songVersions = ConcurrentHashMap<String, String>()
 
+    /** Song id to its linked music video, or "" when YouTube Music links none. */
+    private val musicVideos = ConcurrentHashMap<String, String>()
+
     suspend fun search(query: String, filter: SearchFilter = SearchFilter.All): SearchPage {
         val root = innerTube.post(YouTubeClient.WEB_REMIX, "search") {
             put("query", query)
@@ -42,7 +45,7 @@ class YouTubeMusic(val innerTube: InnerTube) {
             put("tunerSettingValue", "AUTOMIX_SETTING_NORMAL")
         }
         val page = Parsers.next(root)
-        page.items.forEach { song -> song.songVersionId?.let { songVersions[song.id] = it } }
+        remember(page)
         return page
     }
 
@@ -59,6 +62,29 @@ class YouTubeMusic(val innerTube: InnerTube) {
         return swapped
     }
 
+    /**
+     * The music video to show for [videoId]: itself when it is a video, else the video YouTube
+     * Music links to the song, or null when there is none. Cached for the session.
+     */
+    suspend fun musicVideoOf(videoId: String): String? {
+        musicVideos[videoId]?.let { return it.ifEmpty { null } }
+        val item = next(videoId).items.firstOrNull { it.id == videoId }
+        val video = when {
+            item == null -> null
+            item.isVideo -> item.id
+            else -> item.musicVideoId
+        }
+        musicVideos[videoId] = video.orEmpty()
+        return video
+    }
+
+    private fun remember(page: NextPage) {
+        page.items.forEach { song ->
+            song.songVersionId?.let { songVersions[song.id] = it }
+            song.musicVideoId?.let { musicVideos[song.id] = it }
+        }
+    }
+
     /** More of a radio or queue, from [NextPage.continuation]. */
     suspend fun nextContinuation(token: String): NextPage {
         val root = innerTube.post(YouTubeClient.WEB_REMIX, "next") {
@@ -67,7 +93,7 @@ class YouTubeMusic(val innerTube: InnerTube) {
             put("enablePersistentPlaylistPanel", true)
         }
         val page = Parsers.next(root)
-        page.items.forEach { song -> song.songVersionId?.let { songVersions[song.id] = it } }
+        remember(page)
         return page
     }
 
