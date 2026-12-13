@@ -198,7 +198,7 @@ class BrowseAndCommentsTest {
             shelves[0].map { it.title },
         )
         assertTrue(shelves[0][1].id.startsWith("OLAK5uy_"))
-        assertEquals("Top 50 Country & Americana Music Videos United States", shelves[1].single().title)
+        assertEquals("Top 50 Rock Music Videos United States", shelves[1].single().title)
     }
 
     @Test
