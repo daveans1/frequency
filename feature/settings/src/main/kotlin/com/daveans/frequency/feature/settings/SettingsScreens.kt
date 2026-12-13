@@ -501,10 +501,27 @@ private fun UpdateSection(updates: UpdateActions) {
                 UpdateState.Idle -> stringResource(R.string.about_update_idle)
                 UpdateState.Checking -> stringResource(R.string.about_update_checking)
                 UpdateState.UpToDate -> stringResource(R.string.about_update_latest)
-                UpdateState.Failed -> stringResource(R.string.about_update_failed)
+                is UpdateState.Failed -> stringResource(
+                    when (s.error) {
+                        UpdateError.Offline -> R.string.about_update_failed_offline
+                        UpdateError.Slow -> R.string.about_update_failed_slow
+                        UpdateError.Unreachable -> R.string.about_update_failed_unreachable
+                    },
+                )
                 is UpdateState.Available -> stringResource(R.string.about_update_available, s.update.versionName)
-                is UpdateState.Downloading -> s.progress?.let { stringResource(R.string.about_update_downloading_pct, (it * 100).toInt()) }
-                    ?: stringResource(R.string.about_update_downloading)
+                is UpdateState.Downloading -> {
+                    val percent = s.progress?.let { (it * 100).toInt() } ?: 0
+                    when (s.status) {
+                        DownloadStatus.Active -> s.progress?.let { stringResource(R.string.about_update_downloading_pct, percent) }
+                            ?: stringResource(R.string.about_update_downloading)
+                        DownloadStatus.WaitingForNetwork -> stringResource(R.string.about_update_waiting, percent)
+                        DownloadStatus.Retrying -> stringResource(R.string.about_update_retrying, percent)
+                    }
+                }
+                is UpdateState.Paused -> stringResource(
+                    if (s.error == UpdateError.Slow) R.string.about_update_paused_slow else R.string.about_update_paused,
+                    s.progress?.let { (it * 100).toInt() } ?: 0,
+                )
                 is UpdateState.Ready -> stringResource(R.string.about_update_ready, s.update.versionName)
             },
             icon = Icons.Rounded.SystemUpdate,
@@ -521,6 +538,7 @@ private fun UpdateProgress(state: UpdateState, updates: UpdateActions) {
         // While the update downloads: how far along, and a way to stop it. Once found: what's new and the button.
         val update = when (val s = state) {
             is UpdateState.Available -> s.update
+            is UpdateState.Paused -> s.update
             is UpdateState.Ready -> s.update
             else -> null
         }
@@ -562,7 +580,11 @@ private fun UpdateProgress(state: UpdateState, updates: UpdateActions) {
                 )
             }
             PrimaryButton(
-                stringResource(if (state is UpdateState.Ready) R.string.about_update_install else R.string.about_update_download, update.versionName),
+                when (state) {
+                    is UpdateState.Ready -> stringResource(R.string.about_update_install, update.versionName)
+                    is UpdateState.Paused -> stringResource(R.string.about_update_resume)
+                    else -> stringResource(R.string.about_update_download, update.versionName)
+                },
                 updates::download,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             )

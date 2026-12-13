@@ -30,17 +30,47 @@ internal val Credits = listOf(
 /** A newer Frequency on GitHub Releases. */
 data class AppUpdate(val versionName: String, val notes: String?, val apkUrl: String, val pageUrl: String, val sizeBytes: Long?)
 
+/** Why a check or a download stopped, so the message can say what actually went wrong. */
+enum class UpdateError {
+    /** The phone has no network at all. */
+    Offline,
+
+    /** There is a network, but it timed out. */
+    Slow,
+
+    /** There is a network, but GitHub didn't answer properly (blocked, busy, or a bad reply). */
+    Unreachable,
+}
+
+/** What a running download is doing right now. */
+enum class DownloadStatus {
+    Active,
+
+    /** The network dropped; it carries on from where it stopped as soon as one is back. */
+    WaitingForNetwork,
+
+    /** The last try failed on a working network; trying again shortly, from where it stopped. */
+    Retrying,
+}
+
 /** Where the update check stands. */
 sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data object UpToDate : UpdateState
     data class Available(val update: AppUpdate) : UpdateState
-    data class Downloading(val update: AppUpdate, val progress: Float?) : UpdateState
+    data class Downloading(
+        val update: AppUpdate,
+        val progress: Float?,
+        val status: DownloadStatus = DownloadStatus.Active,
+    ) : UpdateState
+
+    /** Gave up retrying for now; what came down is kept, and Resume carries on from there. */
+    data class Paused(val update: AppUpdate, val progress: Float?, val error: UpdateError) : UpdateState
 
     /** Downloaded; Android's installer is (or can be) open to confirm. */
     data class Ready(val update: AppUpdate) : UpdateState
-    data object Failed : UpdateState
+    data class Failed(val error: UpdateError) : UpdateState
 }
 
 /** App updates from GitHub Releases, implemented by the app. */
@@ -52,7 +82,10 @@ interface UpdateActions {
     fun setAutoCheck(enabled: Boolean)
     fun check()
 
-    /** Downloads the update, then opens Android's installer, which always asks to confirm. */
+    /**
+     * Downloads the update, then opens Android's installer, which always asks to confirm. A
+     * download that stopped part way carries on from where it stopped.
+     */
     fun download()
 
     /** Stops a download in progress and throws away what came down; the update stays on offer. */
