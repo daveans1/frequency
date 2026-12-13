@@ -180,4 +180,36 @@
     <string name="video_pip_summary">When you leave the app while a video plays, it keeps playing in a small window. Its ✕ closes the window and the song plays on.</string>
     <string name="video_stream_quality">Quality when streaming</string>
     <string name="video_quality_lines">%1$dp</string>
+    <!-- Search in Settings -->
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_clear">Clear search</string>
+    <string name="settings_search_none">No settings match “%1$s”</string>
+    <!-- Extra words search in Settings also looks for. Never shown; translate as everyday words people might type. -->
+    <string name="search_kw_playback">audio sound music player</string>
+    <string name="search_kw_autoplay">radio continue endless queue mix</string>
+    <string name="search_kw_audio_quality">bitrate sound audio wifi</string>
+    <string name="search_kw_audio_quality_mobile">bitrate sound audio cellular data saver 4g 5g</string>
+    <string name="search_kw_normalize">loudness volume level replaygain</string>
+    <string name="search_kw_crossfade">crossfade gapless transition blend mix</string>
+    <string name="search_kw_streaming_method">client network troubleshoot not playing error</string>
+    <string name="search_kw_piped">proxy blocked server instance</string>
+    <string name="search_kw_data_saver">data saver mobile cellular metered</string>
+    <string name="search_kw_video_quality">resolution 1080p 720p 480p 360p hd</string>
+    <string name="search_kw_captions">subtitles lyrics cc</string>
+    <string name="search_kw_pip">pip floating window minimise background</string>
+    <string name="search_kw_downloads">offline storage space saved</string>
+    <string name="search_kw_storage_limit">space size gb maximum offline</string>
+    <string name="search_kw_download_liked">favourites favorites offline automatic</string>
+    <string name="search_kw_theme">dark light night mode colours colors</string>
+    <string name="search_kw_content_language">locale region translation</string>
+    <string name="search_kw_content_country">region location charts</string>
+    <string name="search_kw_pause_history">incognito private tracking</string>
+    <string name="search_kw_clear_history">delete erase remove recently played</string>
+    <string name="search_kw_hidden_people">blocked muted users comments</string>
+    <string name="search_kw_backup">export save copy file transfer</string>
+    <string name="search_kw_restore">import load transfer new phone</string>
+    <string name="search_kw_weekly_backup">automatic scheduled google drive</string>
+    <string name="search_kw_about">version info information</string>
+    <string name="search_kw_updates">new version upgrade latest release</string>
+    <string name="search_kw_licences">licenses open source credits gpl</string>
 </resources>

@@ -97,11 +97,11 @@ sealed interface RestoreOutcome {
 /** The audio half of Playback and audio: quality, loudness, silence and fades. */
 internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewModel: SettingsViewModel, settings: com.daveans.frequency.core.model.UserSettings) {
     item { SectionHeader(stringResource(R.string.audio_quality_wifi), Modifier.padding(top = 12.dp)) }
-    item { RadioGroup(qualityOptions(), settings.qualityWifi, onSelect = { q -> viewModel.update { it.copy(qualityWifi = q) } }) }
+    setting(Keys.QUALITY_WIFI) { RadioGroup(qualityOptions(), settings.qualityWifi, onSelect = { q -> viewModel.update { it.copy(qualityWifi = q) } }) }
     item { SectionHeader(stringResource(R.string.audio_quality_mobile), Modifier.padding(top = 12.dp)) }
-    item { RadioGroup(qualityOptions(), settings.qualityMobile, onSelect = { q -> viewModel.update { it.copy(qualityMobile = q) } }) }
+    setting(Keys.QUALITY_MOBILE) { RadioGroup(qualityOptions(), settings.qualityMobile, onSelect = { q -> viewModel.update { it.copy(qualityMobile = q) } }) }
     item { SectionHeader(stringResource(R.string.audio_section), Modifier.padding(top = 12.dp)) }
-    item {
+    setting(Keys.NORMALIZE) {
         SwitchRow(
             title = stringResource(R.string.audio_normalize),
             summary = stringResource(R.string.audio_normalize_summary),
@@ -109,7 +109,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewMo
             onCheckedChange = { on -> viewModel.update { it.copy(normalizeVolume = on) } },
         )
     }
-    item {
+    setting(Keys.SKIP_SILENCE) {
         SwitchRow(
             title = stringResource(R.string.audio_skip_silence),
             summary = stringResource(R.string.audio_skip_silence_summary),
@@ -121,7 +121,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewMo
     item {
         Text(stringResource(R.string.audio_crossfade_summary), style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
     }
-    item {
+    setting(Keys.CROSSFADE) {
         val off = stringResource(R.string.audio_crossfade_off)
         val options = listOf(0 to off) + listOf(3, 6, 9, 12).map { it to pluralStringResource(R.plurals.audio_seconds, it, it) }
         RadioGroup(options, settings.crossfadeSeconds, onSelect = { seconds -> viewModel.update { it.copy(crossfadeSeconds = seconds) } })
@@ -134,7 +134,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.videoSettings(
     settings: com.daveans.frequency.core.model.UserSettings,
     openDownloads: () -> Unit,
 ) {
-    item {
+    setting(Keys.PLAY_VIDEOS) {
         SwitchRow(
             title = stringResource(R.string.video_play),
             summary = stringResource(R.string.video_play_summary),
@@ -142,7 +142,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.videoSettings(
             onCheckedChange = { on -> viewModel.update { it.copy(playVideos = on) } },
         )
     }
-    item {
+    setting(Keys.VIDEO_WIFI_ONLY) {
         SwitchRow(
             title = stringResource(R.string.video_wifi_only),
             summary = stringResource(R.string.video_wifi_only_summary),
@@ -151,7 +151,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.videoSettings(
         )
     }
     item { SectionHeader(stringResource(R.string.video_stream_quality), Modifier.padding(top = 12.dp)) }
-    item {
+    setting(Keys.VIDEO_QUALITY) {
         val options = com.daveans.frequency.core.model.VIDEO_QUALITIES.map { lines -> lines to stringResource(R.string.video_quality_lines, lines) }
         RadioGroup(options, settings.videoQuality, onSelect = { lines -> viewModel.update { it.copy(videoQuality = lines) } })
     }
@@ -164,7 +164,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.videoSettings(
         )
     }
     item { SectionHeader(stringResource(R.string.video_watching), Modifier.padding(top = 12.dp)) }
-    item {
+    setting(Keys.CAPTIONS) {
         SwitchRow(
             title = stringResource(R.string.video_captions),
             summary = stringResource(R.string.video_captions_summary),
@@ -172,7 +172,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.videoSettings(
             onCheckedChange = { on -> viewModel.update { it.copy(videoCaptions = on) } },
         )
     }
-    item {
+    setting(Keys.PIP) {
         SwitchRow(
             title = stringResource(R.string.video_pip),
             summary = stringResource(R.string.video_pip_summary),
@@ -188,7 +188,7 @@ internal fun limitLabel(mb: Long): String = stringResource(R.string.downloads_li
 
 /** The Piped proxy, under Streaming method. */
 internal fun androidx.compose.foundation.lazy.LazyListScope.pipedSettings(viewModel: SettingsViewModel, settings: com.daveans.frequency.core.model.UserSettings) {
-    item {
+    setting(Keys.PIPED) {
         var editing by remember { mutableStateOf(false) }
         NavigationRow(
             title = stringResource(R.string.piped_title),
@@ -249,7 +249,7 @@ private fun qualityOptions(): List<Pair<StreamQuality, String>> = listOf(
 /** Content language and country for YouTube, under Appearance. */
 internal fun androidx.compose.foundation.lazy.LazyListScope.contentLocaleSettings(viewModel: SettingsViewModel, settings: com.daveans.frequency.core.model.UserSettings) {
     item { SectionHeader(stringResource(R.string.content_section), Modifier.padding(top = 12.dp)) }
-    item {
+    setting(Keys.CONTENT_LANGUAGE) {
         var picking by remember { mutableStateOf(false) }
         val phone = stringResource(R.string.content_phone)
         NavigationRow(
@@ -266,7 +266,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.contentLocaleSetting
             }
         }
     }
-    item {
+    setting(Keys.CONTENT_COUNTRY) {
         var picking by remember { mutableStateOf(false) }
         val phone = stringResource(R.string.content_phone)
         NavigationRow(
@@ -320,15 +320,16 @@ internal fun NavGraphBuilder.listeningGraph(
     extras: SettingsExtras,
     back: () -> Unit,
 ) {
-    composable<DownloadsStorageRoute> {
+    composable<DownloadsStorageRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         val songBytes by extras.downloadBytes.collectAsStateWithLifecycle(initialValue = 0L)
         val videoBytes by extras.videoBytes.collectAsStateWithLifecycle(initialValue = 0L)
         val context = LocalContext.current
         // Storage first (what most people come here to change), then the network, then the rest.
-        SettingsPage(title = stringResource(R.string.settings_downloads), onBack = back) {
-            item {
+        SettingsPage(title = stringResource(R.string.settings_downloads), onBack = back, focus = focus) {
+            setting(Keys.OPEN_DOWNLOADS) {
                 NavigationRow(
                     title = stringResource(R.string.downloads_open),
                     summary = stringResource(
@@ -343,11 +344,11 @@ internal fun NavGraphBuilder.listeningGraph(
                 )
             }
             item { SectionHeader(stringResource(R.string.downloads_limit), Modifier.padding(top = 12.dp)) }
-            item {
+            setting(Keys.STORAGE_LIMIT) {
                 val options = listOf(1L, 2L, 5L, 10L, 20L, 50L).map { gb -> gb * 1024 to stringResource(R.string.downloads_limit_gb, gb) }
                 RadioGroup(options, settings.downloadLimitMb, onSelect = { mb -> viewModel.update { it.copy(downloadLimitMb = mb) } })
             }
-            item {
+            setting(Keys.DOWNLOAD_WIFI_ONLY) {
                 SwitchRow(
                     title = stringResource(R.string.downloads_wifi_only),
                     summary = stringResource(R.string.downloads_wifi_only_summary),
@@ -364,11 +365,11 @@ internal fun NavGraphBuilder.listeningGraph(
                     color = FrequencyTheme.colors.textSecondary,
                 )
             }
-            item {
+            setting(Keys.DOWNLOAD_VIDEO_QUALITY) {
                 val options = com.daveans.frequency.core.model.VIDEO_QUALITIES.map { lines -> lines to stringResource(R.string.video_quality_lines, lines) }
                 RadioGroup(options, settings.videoDownloadQuality, onSelect = { lines -> viewModel.update { it.copy(videoDownloadQuality = lines) } })
             }
-            item {
+            setting(Keys.DOWNLOAD_LIKED) {
                 SwitchRow(
                     title = stringResource(R.string.downloads_auto_liked),
                     summary = stringResource(R.string.downloads_auto_liked_summary),
@@ -387,7 +388,8 @@ internal fun NavGraphBuilder.listeningGraph(
             }
         }
     }
-    composable<BackupRoute> {
+    composable<BackupRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val scope = rememberCoroutineScope()
         var busy by remember { mutableStateOf(false) }
         var pendingRestore by remember { mutableStateOf<Uri?>(null) }
@@ -438,8 +440,8 @@ internal fun NavGraphBuilder.listeningGraph(
                 containerColor = FrequencyTheme.colors.background,
             )
         }
-        SettingsPage(title = stringResource(R.string.settings_backup), onBack = back) {
-            item {
+        SettingsPage(title = stringResource(R.string.settings_backup), onBack = back, focus = focus) {
+            setting(Keys.BACKUP_NOW) {
                 NavigationRow(
                     title = stringResource(R.string.backup_now),
                     summary = stringResource(R.string.backup_now_summary),
@@ -447,7 +449,7 @@ internal fun NavGraphBuilder.listeningGraph(
                     onClick = { if (!busy) create.launch("frequency-backup-${LocalDate.now()}.zip") },
                 )
             }
-            item {
+            setting(Keys.RESTORE) {
                 NavigationRow(
                     title = stringResource(R.string.backup_restore),
                     summary = stringResource(R.string.backup_restore_summary),
@@ -455,7 +457,7 @@ internal fun NavGraphBuilder.listeningGraph(
                     onClick = { if (!busy) open.launch(arrayOf("*/*")) },
                 )
             }
-            item {
+            setting(Keys.WEEKLY_BACKUP) {
                 val auto by extras.backup.autoBackup.collectAsStateWithLifecycle()
                 val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
                     if (tree == null) return@rememberLauncherForActivityResult

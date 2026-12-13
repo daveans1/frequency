@@ -1,7 +1,9 @@
 package com.daveans.frequency.feature.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.ChatBubble
@@ -32,13 +35,17 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -92,7 +99,24 @@ fun NavGraphBuilder.settingsGraph(
     composable<SettingsRoute> {
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
-        SettingsPage(title = stringResource(R.string.settings_title), onBack = back) {
+        // Search finds any setting on any page and opens it (David, 13 December 2026).
+        var query by rememberSaveable { mutableStateOf("") }
+        BackHandler(enabled = query.isNotEmpty()) { query = "" }
+        val focusManager = LocalFocusManager.current
+        val index = settingResults()
+        val results = searchSettings(index, query) { it.text }
+        SettingsPage(
+            title = stringResource(R.string.settings_title),
+            onBack = back,
+            top = { SettingsSearchField(query, onQueryChange = { query = it }) },
+        ) {
+            if (query.isNotBlank()) {
+                settingsSearchResults(query, results, onOpen = { entry ->
+                    focusManager.clearFocus()
+                    navController.openSetting(entry)
+                })
+                return@SettingsPage
+            }
             // The switches people change most, without opening a page (David, 13 December 2026).
             item { SectionHeader(stringResource(R.string.settings_quick)) }
             item {
@@ -185,19 +209,20 @@ fun NavGraphBuilder.settingsGraph(
             }
         }
     }
-    composable<AppearanceRoute> {
+    composable<AppearanceRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
-        SettingsPage(title = stringResource(R.string.settings_appearance), onBack = back) {
+        SettingsPage(title = stringResource(R.string.settings_appearance), onBack = back, focus = focus) {
             item { SectionHeader(stringResource(R.string.appearance_theme)) }
-            item {
+            setting(Keys.THEME) {
                 RadioGroup(
                     options = themeOptions(),
                     selected = settings.themeMode,
                     onSelect = viewModel::setThemeMode,
                 )
             }
-            item {
+            setting(Keys.TINT_PLAYER) {
                 SwitchRow(
                     title = stringResource(R.string.appearance_tint_player),
                     summary = stringResource(R.string.appearance_tint_player_summary),
@@ -206,7 +231,7 @@ fun NavGraphBuilder.settingsGraph(
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
-            item {
+            setting(Keys.GLOW) {
                 SwitchRow(
                     title = stringResource(R.string.appearance_glow),
                     summary = stringResource(R.string.appearance_glow_summary),
@@ -217,14 +242,15 @@ fun NavGraphBuilder.settingsGraph(
             contentLocaleSettings(viewModel, settings)
         }
     }
-    composable<PlaybackRoute> {
+    composable<PlaybackRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         val automatic = stringResource(R.string.playback_method_automatic)
         val pipedLabel = stringResource(R.string.piped_only)
         // Most changed first: autoplay and quality; the streaming method, for troubleshooting, last.
-        SettingsPage(title = stringResource(R.string.settings_playback), onBack = back) {
-            item {
+        SettingsPage(title = stringResource(R.string.settings_playback), onBack = back, focus = focus) {
+            setting(Keys.AUTOPLAY) {
                 SwitchRow(
                     title = stringResource(R.string.playback_autoplay),
                     summary = stringResource(R.string.playback_autoplay_summary),
@@ -233,7 +259,7 @@ fun NavGraphBuilder.settingsGraph(
                 )
             }
             audioSettings(viewModel, settings)
-            item {
+            setting(Keys.HIDE_VIDEO_ONLY) {
                 SwitchRow(
                     title = stringResource(R.string.playback_hide_video_only),
                     summary = stringResource(R.string.playback_hide_video_only_summary),
@@ -243,7 +269,7 @@ fun NavGraphBuilder.settingsGraph(
                 )
             }
             item { SectionHeader(stringResource(R.string.playback_advanced), Modifier.padding(top = 12.dp)) }
-            item {
+            setting(Keys.STREAMING_METHOD) {
                 NavigationRow(
                     title = stringResource(R.string.playback_method),
                     value = when (settings.pinnedStreamClient) {
@@ -256,12 +282,13 @@ fun NavGraphBuilder.settingsGraph(
             }
         }
     }
-    composable<StreamingMethodRoute> {
+    composable<StreamingMethodRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         val automatic = stringResource(R.string.playback_method_automatic)
         val pipedLabel = stringResource(R.string.piped_only)
-        SettingsPage(title = stringResource(R.string.playback_method), onBack = back) {
+        SettingsPage(title = stringResource(R.string.playback_method), onBack = back, focus = focus) {
             item {
                 Text(
                     stringResource(R.string.playback_method_note),
@@ -282,14 +309,16 @@ fun NavGraphBuilder.settingsGraph(
             pipedSettings(viewModel, settings)
         }
     }
-    composable<MusicVideosRoute> {
+    composable<MusicVideosRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
-        SettingsPage(title = stringResource(R.string.video_section), onBack = back) {
+        SettingsPage(title = stringResource(R.string.video_section), onBack = back, focus = focus) {
             videoSettings(viewModel, settings, openDownloads = { navController.navigate(DownloadsStorageRoute) })
         }
     }
-    composable<CommentsPrivacyRoute> {
+    composable<CommentsPrivacyRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         val hidden by library.hiddenCommentAuthors().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -315,8 +344,8 @@ fun NavGraphBuilder.settingsGraph(
                 containerColor = FrequencyTheme.colors.background,
             )
         }
-        SettingsPage(title = stringResource(R.string.settings_comments_privacy), onBack = back) {
-            item {
+        SettingsPage(title = stringResource(R.string.settings_comments_privacy), onBack = back, focus = focus) {
+            setting(Keys.COMMENT_DOTS) {
                 SwitchRow(
                     title = stringResource(R.string.comments_dots),
                     summary = stringResource(R.string.comments_dots_summary),
@@ -324,7 +353,7 @@ fun NavGraphBuilder.settingsGraph(
                     onCheckedChange = viewModel::setCommentDots,
                 )
             }
-            item {
+            setting(Keys.PAUSE_HISTORY) {
                 SwitchRow(
                     title = stringResource(R.string.history_pause),
                     summary = stringResource(R.string.history_pause_summary),
@@ -332,14 +361,14 @@ fun NavGraphBuilder.settingsGraph(
                     onCheckedChange = viewModel::setHistoryPaused,
                 )
             }
-            item {
+            setting(Keys.CLEAR_HISTORY) {
                 NavigationRow(
                     title = stringResource(R.string.history_clear),
                     onClick = { confirmClear = true },
                     showChevron = false,
                 )
             }
-            item { SectionHeader(stringResource(R.string.hidden_people), Modifier.padding(top = 12.dp)) }
+            setting(Keys.HIDDEN_PEOPLE) { SectionHeader(stringResource(R.string.hidden_people), Modifier.padding(top = 12.dp)) }
             if (hidden.isEmpty()) {
                 item {
                     Text(
@@ -365,9 +394,10 @@ fun NavGraphBuilder.settingsGraph(
             }
         }
     }
-    composable<AboutRoute> {
+    composable<AboutRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val uriHandler = LocalUriHandler.current
-        SettingsPage(title = stringResource(R.string.about_title), onBack = back) {
+        SettingsPage(title = stringResource(R.string.about_title), onBack = back, focus = focus) {
             item {
                 Column(
                     Modifier.fillMaxWidth().padding(vertical = 16.dp),
@@ -383,8 +413,8 @@ fun NavGraphBuilder.settingsGraph(
                     Text(stringResource(R.string.about_tagline), style = FrequencyTheme.type.body, color = FrequencyTheme.colors.textSecondary)
                 }
             }
-            item { UpdateSection(extras.updates) }
-            item {
+            setting(Keys.UPDATES) { UpdateSection(extras.updates) }
+            setting(Keys.DEVELOPER) {
                 NavigationRow(
                     title = stringResource(R.string.about_developer),
                     summary = stringResource(R.string.about_developer_summary),
@@ -392,7 +422,7 @@ fun NavGraphBuilder.settingsGraph(
                     onClick = { uriHandler.openUri(DEVELOPER_URL) },
                 )
             }
-            item {
+            setting(Keys.SOURCE_CODE) {
                 NavigationRow(
                     title = stringResource(R.string.about_source_code),
                     summary = stringResource(R.string.about_source_code_summary),
@@ -400,7 +430,7 @@ fun NavGraphBuilder.settingsGraph(
                     onClick = { uriHandler.openUri(appInfo.sourceCodeUrl) },
                 )
             }
-            item {
+            setting(Keys.LICENCES) {
                 NavigationRow(
                     title = stringResource(R.string.about_licences),
                     summary = stringResource(R.string.about_licences_summary),
@@ -408,7 +438,7 @@ fun NavGraphBuilder.settingsGraph(
                     onClick = { navController.navigate(LicencesRoute) },
                 )
             }
-            item {
+            setting(Keys.PRIVACY) {
                 NavigationRow(
                     title = stringResource(R.string.about_privacy),
                     summary = stringResource(R.string.about_privacy_summary),
@@ -418,9 +448,10 @@ fun NavGraphBuilder.settingsGraph(
             }
         }
     }
-    composable<LicencesRoute> {
+    composable<LicencesRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val uriHandler = LocalUriHandler.current
-        SettingsPage(title = stringResource(R.string.licences_title), onBack = back) {
+        SettingsPage(title = stringResource(R.string.licences_title), onBack = back, focus = focus) {
             item {
                 Text(
                     stringResource(R.string.licences_intro),
@@ -449,8 +480,13 @@ fun NavGraphBuilder.settingsGraph(
 internal fun SettingsPage(
     title: String,
     onBack: () -> Unit,
+    focus: String? = null,
+    top: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    // Opened from a search result: bring that setting into view (it lights up itself).
+    if (focus != null) LaunchedEffect(focus) { listState.scrollToSetting(focus) }
     Column(
         Modifier
             .fillMaxSize()
@@ -462,16 +498,22 @@ internal fun SettingsPage(
             onBack = onBack,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
+        if (top != null) {
+            Box(Modifier.padding(start = FrequencyDimens.ScreenPadding, end = FrequencyDimens.ScreenPadding, bottom = 8.dp)) { top() }
+        }
         // The dock and mini player float over Settings too; the clearance keeps the last row above them.
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = FrequencyDimens.ScreenPadding,
-                end = FrequencyDimens.ScreenPadding,
-                bottom = LocalDockClearance.current + 24.dp,
-            ),
-            content = content,
-        )
+        CompositionLocalProvider(LocalSettingFocus provides focus) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(
+                    start = FrequencyDimens.ScreenPadding,
+                    end = FrequencyDimens.ScreenPadding,
+                    bottom = LocalDockClearance.current + 24.dp,
+                ),
+                content = content,
+            )
+        }
     }
 }
 
