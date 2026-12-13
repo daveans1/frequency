@@ -12,7 +12,7 @@ data class ResolvedStream(
     val format: AudioFormat,
     val loudnessDb: Double?,
     val expiresAtMs: Long?,
-    /** The client or fallback that worked, shown in Song details and used for "Try another method". */
+    /** The client or fallback that worked, used for "Try another method". */
     val source: String,
 )
 
