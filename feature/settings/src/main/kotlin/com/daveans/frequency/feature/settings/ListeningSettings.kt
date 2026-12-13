@@ -197,41 +197,53 @@ internal fun LazyListScope.videoSettings(
 }
 
 /**
- * The picture-in-picture switch, or why there is none: the phone doesn't offer it, or it is
- * turned off for Frequency in the phone's settings (with the way there).
+ * The small-window switch. Phones with picture-in-picture use it (with the way to the phone's
+ * settings when it is turned off for Frequency there); phones without it get Frequency's own
+ * floating window, which needs "Display over other apps".
  */
 @Composable
 private fun PictureInPictureRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val support = rememberPictureInPictureSupport()
-    if (support == PictureInPictureSupport.NotOnPhone) {
-        NavigationRow(
-            title = stringResource(R.string.video_pip),
-            summary = stringResource(R.string.video_pip_unsupported),
-            onClick = {},
-            showChevron = false,
-        )
-        return
-    }
+    val context = LocalContext.current
+    val floating = support == PictureInPictureSupport.Floating || support == PictureInPictureSupport.FloatingNeedsPermission
     Column {
         SwitchRow(
-            title = stringResource(R.string.video_pip),
-            summary = stringResource(R.string.video_pip_summary),
+            title = stringResource(if (floating) R.string.video_floating else R.string.video_pip),
+            summary = stringResource(if (floating) R.string.video_floating_summary else R.string.video_pip_summary),
             checked = checked,
             onCheckedChange = onCheckedChange,
         )
-        if (support == PictureInPictureSupport.TurnedOff && checked) {
-            val context = LocalContext.current
-            NavigationRow(
+        if (!checked) return@Column
+        when (support) {
+            PictureInPictureSupport.TurnedOff -> NavigationRow(
                 title = stringResource(R.string.video_pip_blocked),
                 summary = stringResource(R.string.video_pip_blocked_summary),
                 onClick = { context.openPictureInPictureSettings() },
             )
+            PictureInPictureSupport.FloatingNeedsPermission -> NavigationRow(
+                title = stringResource(R.string.video_floating_allow),
+                summary = stringResource(R.string.video_floating_allow_summary),
+                onClick = { context.openOverlaySettings() },
+            )
+            else -> Unit
         }
     }
 }
 
-/** Whether this phone can show the small video window for Frequency. */
-private enum class PictureInPictureSupport { Yes, NotOnPhone, TurnedOff }
+/** How this phone can keep a video on screen outside the app, for Frequency. */
+private enum class PictureInPictureSupport {
+    /** The phone's own picture-in-picture. */
+    Yes,
+
+    /** Picture-in-picture, but turned off for Frequency in the phone's settings. */
+    TurnedOff,
+
+    /** No picture-in-picture (Android Go phones, for one): Frequency's floating window, allowed. */
+    Floating,
+
+    /** The floating window, still waiting for "Display over other apps". */
+    FloatingNeedsPermission,
+}
 
 /**
  * Checked again each time the screen comes back, so allowing it in the phone's settings shows
@@ -243,7 +255,8 @@ private fun rememberPictureInPictureSupport(): PictureInPictureSupport {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     return remember(lifecycle.isAtLeast(Lifecycle.State.RESUMED)) {
         when {
-            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) -> PictureInPictureSupport.NotOnPhone
+            !context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) ->
+                if (Settings.canDrawOverlays(context)) PictureInPictureSupport.Floating else PictureInPictureSupport.FloatingNeedsPermission
             !context.pictureInPictureAllowed() -> PictureInPictureSupport.TurnedOff
             else -> PictureInPictureSupport.Yes
         }
@@ -270,6 +283,14 @@ private fun Context.openPictureInPictureSettings() {
     val pip = Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS", pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { startActivity(pip) }.recoverCatching { startActivity(details) }
+}
+
+/** The phone's "Display over other apps" page for Frequency, or its app info page where there is none. */
+private fun Context.openOverlaySettings() {
+    val pkg = Uri.fromParts("package", packageName, null)
+    val overlay = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { startActivity(overlay) }.recoverCatching { startActivity(details) }
 }
 
 /** "10 GB" for a limit in megabytes. */
