@@ -35,11 +35,22 @@ private const val HOST_VIDEO = "video"
 private const val HOST_VIDEO_SOUND = "videosound"
 private const val HOST_VIDEO_PICTURE = "videopicture"
 
-internal fun videoUri(videoId: String): Uri = "$SONG_SCHEME://$HOST_VIDEO/$videoId".toUri()
+// The picture height is part of each link, so choosing another quality makes a new link and the
+// player loads the video again at the new size, from the same moment.
+private const val QUERY_HEIGHT = "h"
 
-internal fun videoSoundUri(videoId: String): Uri = "$SONG_SCHEME://$HOST_VIDEO_SOUND/$videoId".toUri()
+internal fun videoUri(videoId: String, maxHeight: Int): Uri = "$SONG_SCHEME://$HOST_VIDEO/$videoId?$QUERY_HEIGHT=$maxHeight".toUri()
 
-internal fun videoPictureUri(videoId: String): Uri = "$SONG_SCHEME://$HOST_VIDEO_PICTURE/$videoId".toUri()
+internal fun videoSoundUri(videoId: String, maxHeight: Int): Uri =
+    "$SONG_SCHEME://$HOST_VIDEO_SOUND/$videoId?$QUERY_HEIGHT=$maxHeight".toUri()
+
+internal fun videoPictureUri(videoId: String, maxHeight: Int): Uri =
+    "$SONG_SCHEME://$HOST_VIDEO_PICTURE/$videoId?$QUERY_HEIGHT=$maxHeight".toUri()
+
+/** The tallest picture a video link asks for. */
+internal fun Uri.videoMaxHeight(): Int = getQueryParameter(QUERY_HEIGHT)?.toIntOrNull() ?: DEFAULT_VIDEO_HEIGHT
+
+private const val DEFAULT_VIDEO_HEIGHT = 720
 
 /** The music video a queue item's link plays, or null when it plays as a song. */
 internal fun Uri.playingVideoId(): String? = if (scheme == SONG_SCHEME && host == HOST_VIDEO) lastPathSegment else null
@@ -78,9 +89,9 @@ internal fun MediaItem.withLookedUpVideo(videoId: String?): MediaItem {
     return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
 }
 
-/** The item set to play as its music video ([videoId]) or, with null, as a song. */
-internal fun MediaItem.playingAs(videoId: String?): MediaItem {
-    val uri = if (videoId != null) videoUri(videoId) else songUri(mediaId)
+/** The item set to play as its music video ([videoId], at most [maxHeight] lines tall) or, with null, as a song. */
+internal fun MediaItem.playingAs(videoId: String?, maxHeight: Int): MediaItem {
+    val uri = if (videoId != null) videoUri(videoId, maxHeight) else songUri(mediaId)
     if (localConfiguration?.uri == uri) return this
     return buildUpon().setUri(uri).setCustomCacheKey(mediaId).build()
 }

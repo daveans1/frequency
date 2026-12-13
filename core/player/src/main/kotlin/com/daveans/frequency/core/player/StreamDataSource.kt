@@ -79,13 +79,15 @@ internal class StreamDataSourceFactory(
 
     // ---- music videos ----
 
-    /** Each playing music video's sound and picture links, from one answer so they match. */
+    /** Each playing music video's sound and picture links, from one answer so they match, by [videoKey]. */
     private val videoLinks = ConcurrentHashMap<String, ResolvedVideo>()
     private val videoLocks = ConcurrentHashMap<String, Any>()
     private val videoAvoid = ConcurrentHashMap<String, MutableSet<String>>()
 
-    /** The links the player is using for the music video [videoId], if fetched this session. */
-    fun videoFor(videoId: String): ResolvedVideo? = videoLinks[videoId]
+    /** The links the player is using for the music video [videoId] at [maxHeight], if fetched this session. */
+    fun videoFor(videoId: String, maxHeight: Int): ResolvedVideo? = videoLinks[videoKey(videoId, maxHeight)]
+
+    private fun videoKey(videoId: String, maxHeight: Int) = "$videoId@$maxHeight"
 
     /**
      * What a music video's two parts read: YouTube directly, without the song caches, so a video
@@ -96,27 +98,29 @@ internal class StreamDataSourceFactory(
         ResolvingDataSource.Factory(OkHttpDataSource.Factory(deps.okHttpClient)) { spec -> resolveVideoPart(spec) }
 
     /** Called by the service when a video link stopped working; the next read fetches new ones. */
-    fun invalidateVideo(videoId: String) {
-        val stale = videoLinks.remove(videoId) ?: return
+    fun invalidateVideo(videoId: String, maxHeight: Int) {
+        val stale = videoLinks.remove(videoKey(videoId, maxHeight)) ?: return
         deps.streamResolver.reportPlaybackFailure(stale.audio.source)
         videoAvoid.getOrPut(videoId) { ConcurrentHashMap.newKeySet() } += stale.audio.source
     }
 
     private fun resolveVideoPart(spec: DataSpec): DataSpec {
         val (part, videoId) = spec.uri.videoPart() ?: return spec
-        val links = synchronized(videoLocks.getOrPut(videoId) { Any() }) {
-            videoLinks[videoId]
+        val maxHeight = spec.uri.videoMaxHeight()
+        val key = videoKey(videoId, maxHeight)
+        val links = synchronized(videoLocks.getOrPut(key) { Any() }) {
+            videoLinks[key]
                 ?.takeIf { it.audio.expiresAtMs == null || it.audio.expiresAtMs!! - System.currentTimeMillis() > MARGIN_MS }
                 ?: try {
                     runBlocking {
                         deps.streamResolver.resolveVideo(
                             videoId,
                             deps.currentQuality(),
-                            deps.settings.value.videoQuality,
+                            maxHeight,
                             videoAvoid[videoId].orEmpty(),
                         )
                     }.also { links ->
-                        videoLinks[videoId] = links
+                        videoLinks[key] = links
                         links.audio.loudnessDb?.let { db -> loudness[videoId] = db }
                         onResolved?.invoke(videoId)
                     }

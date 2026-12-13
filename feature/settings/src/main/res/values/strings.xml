@@ -164,6 +164,8 @@
     <string name="video_play_summary">When a song has a music video, show it in place of the cover. The Song/Video switch on Now playing changes this too. The video loads only while Now playing is on screen.</string>
     <string name="video_wifi_only">Videos on Wi-Fi only</string>
     <string name="video_wifi_only_summary">On mobile data, music videos play as songs to save data.</string>
+    <string name="video_captions">Captions</string>
+    <string name="video_captions_summary">Show the lyrics line by line over a music video, when they are timed.</string>
     <string name="video_quality">Video quality</string>
     <string name="video_quality_lines">%1$dp</string>
 </resources>

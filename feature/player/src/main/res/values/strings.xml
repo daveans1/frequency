@@ -151,6 +151,14 @@
     <string name="video_hide_controls">Hide controls</string>
     <string name="video_waiting_for_wifi">Videos play on Wi-Fi only. Change this in Settings.</string>
     <string name="video_failed">This video couldn\'t load, so the song is playing.</string>
+    <string name="video_options">Video options</string>
+    <string name="video_captions">Captions</string>
+    <string name="video_captions_none">No timed lyrics for this video</string>
+    <string name="video_captions_turn_on">Turn captions on</string>
+    <string name="video_captions_turn_off">Turn captions off</string>
+    <string name="video_quality_title">Quality</string>
+    <string name="video_quality_lines">%1$dp</string>
+    <string name="video_quality_chosen">Chosen</string>
     <string name="details_video">Video</string>
     <string name="details_video_value">%1$dp %2$s</string>
 </resources>

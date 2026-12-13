@@ -37,6 +37,8 @@ data class UserSettings(
     val videoQuality: Int = 720,
     /** On mobile data, music videos play as songs. */
     val videoWifiOnly: Boolean = false,
+    /** Timed lyrics shown as captions over a playing music video. */
+    val videoCaptions: Boolean = true,
     val downloadWifiOnly: Boolean = true,
     /** The most downloads may take, in megabytes. */
     val downloadLimitMb: Long = 5L * 1024,

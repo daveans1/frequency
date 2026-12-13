@@ -458,7 +458,7 @@ class PlaybackService : MediaLibraryService() {
             if (playingVideo != null) {
                 if (expired && retriedSongId != songId) {
                     retriedSongId = songId
-                    streams.invalidateVideo(playingVideo)
+                    streams.invalidateVideo(playingVideo, player.currentMediaItem!!.localConfiguration!!.uri.videoMaxHeight())
                     player.prepare()
                     player.play()
                     return
@@ -663,7 +663,7 @@ class PlaybackService : MediaLibraryService() {
                 val item = player.currentMediaItem
                 val songId = item?.mediaId
                 val playingVideo = item?.localConfiguration?.uri?.playingVideoId()
-                val video = playingVideo?.let { streams.videoFor(it) }
+                val video = playingVideo?.let { streams.videoFor(it, item.localConfiguration!!.uri.videoMaxHeight()) }
                 val stream = if (playingVideo != null) video?.audio else songId?.let { streams.streamFor(it) }
                 val saved = if (stream == null && songId != null && playingVideo == null) savedAudio(songId) else null
                 item?.musicVideoId()?.let { putString(EXTRA_VIDEO_ID, it) }
@@ -728,7 +728,7 @@ class PlaybackService : MediaLibraryService() {
         val video = item.musicVideoId()?.takeIf {
             playVideos && item.mediaId !in videoFailed && item.mediaId !in videoOffline && !waitingForWifi()
         }
-        return item.playingAs(video)
+        return item.playingAs(video, deps.settings.value.videoQuality)
     }
 
     /** The Song/Video switch: remembered in Settings, and applied to the queue at once. */

@@ -107,6 +107,7 @@ import com.daveans.frequency.feature.player.PlayerViewModel
 import com.daveans.frequency.feature.player.SleepTimerSheet
 import com.daveans.frequency.feature.player.SongDetailsSheet
 import com.daveans.frequency.feature.player.UpNextSheet
+import com.daveans.frequency.feature.player.VideoOptions
 import com.daveans.frequency.feature.player.hasPhoneEqualizer
 import com.daveans.frequency.feature.player.openPhoneEqualizer
 import com.daveans.frequency.feature.player.rememberAuraColors
@@ -414,6 +415,12 @@ fun FrequencyApp(
                     playerSheet.collapse()
                     navController.navigate(PlaybackRoute)
                 },
+                videoOptions = VideoOptions(
+                    captions = settings.videoCaptions,
+                    quality = settings.videoQuality,
+                    onCaptionsChange = { on -> container.appScope.launch { container.settingsRepository.update { it.copy(videoCaptions = on) } } },
+                    onQualityChange = { lines -> container.appScope.launch { container.settingsRepository.update { it.copy(videoQuality = lines) } } },
+                ),
             )
 
             FrequencySnackbarHost(

@@ -26,13 +26,25 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -57,19 +70,45 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.SegmentedChoice
 import com.daveans.frequency.core.design.component.largeThumbnail
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.innertube.Lrc
 import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.core.model.VIDEO_QUALITIES
 import com.daveans.frequency.core.player.PlaybackState
 import com.daveans.frequency.core.player.PlayerConnection
 import kotlinx.coroutines.delay
 
 /** Music videos are mostly 16:9; this shape is used until the first frame says otherwise. */
 internal const val DEFAULT_VIDEO_ASPECT = 16f / 9f
+
+/**
+ * The video player's own choices: captions on or off, and the picture quality. Both are kept in
+ * Settings (Playback and audio › Music videos), so the app passes their values and how to change them.
+ */
+@Immutable
+class VideoOptions(
+    val captions: Boolean = true,
+    val quality: Int = 720,
+    val onCaptionsChange: (Boolean) -> Unit = {},
+    val onQualityChange: (Int) -> Unit = {},
+)
+
+/**
+ * The song to find lyrics for. A music video often has an intro, so its timing differs from the
+ * studio song: while a video plays, lyrics are looked up for the video itself, matched by its own
+ * length, so the captions (and the lyrics screen) line up with what is heard.
+ */
+internal fun lyricsSongFor(song: Song, state: PlaybackState): Song {
+    val videoId = state.video.videoId
+    if (!state.video.playing || videoId == null || !state.durationKnown) return song
+    return song.copy(id = videoId, album = null, durationMs = state.durationMs)
+}
 
 /** The video's shape, kept within sensible bounds so an odd stream can't make a sliver. */
 internal fun PlaybackState.videoAspect(): Float = (video.aspectRatio ?: DEFAULT_VIDEO_ASPECT).coerceIn(0.5f, 2.4f)
@@ -99,13 +138,17 @@ internal fun VideoSurface(connection: PlayerConnection, isPlaying: Boolean, modi
  */
 @Composable
 internal fun InlineVideo(
-    connection: PlayerConnection,
+    player: PlayerViewModel,
+    lyrics: LyricsViewModel,
+    options: VideoOptions,
     state: PlaybackState,
     song: Song?,
     onFullscreen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val connection = player.connection
     val label = stringResource(R.string.video_fullscreen)
+    var menuOpen by remember { mutableStateOf(false) }
     Box(
         modifier
             .background(Color.Black)
@@ -119,6 +162,21 @@ internal fun InlineVideo(
             modifier = Modifier.fillMaxSize(),
         )
         VideoSurface(connection, state.isPlaying, Modifier.fillMaxSize())
+        if (options.captions) {
+            VideoCaptions(
+                lyrics,
+                player,
+                large = false,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 56.dp, end = 56.dp, bottom = 10.dp),
+            )
+        }
+        // Captions and quality, behind one small button so the video stays clean.
+        Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))) {
+                FrequencyIconButton(Icons.Rounded.MoreVert, stringResource(R.string.video_options), { menuOpen = true }, tint = Color.White)
+            }
+            VideoOptionsMenu(expanded = menuOpen, onDismiss = { menuOpen = false }, options = options, lyrics = lyrics)
+        }
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
@@ -127,6 +185,80 @@ internal fun InlineVideo(
                 .background(Color.Black.copy(alpha = 0.45f)),
         ) {
             FrequencyIconButton(Icons.Rounded.Fullscreen, label, onFullscreen, tint = Color.White)
+        }
+    }
+}
+
+/** Whether the playing video has timed lyrics to show as captions: null while still looking. */
+@Composable
+private fun captionsAvailable(lyrics: LyricsViewModel): Boolean? {
+    val state by lyrics.state.collectAsStateWithLifecycle()
+    return when (val s = state) {
+        LyricsState.Loading -> null
+        is LyricsState.Ready -> !s.lyrics.synced.isNullOrEmpty()
+        LyricsState.None, LyricsState.Offline -> false
+    }
+}
+
+/**
+ * The line being sung, over the bottom of the video. Shown only when the lyrics are timed; plain
+ * lyrics can't follow the video, so they stay on the lyrics screen.
+ */
+@Composable
+internal fun VideoCaptions(lyrics: LyricsViewModel, player: PlayerViewModel, large: Boolean, modifier: Modifier = Modifier) {
+    val state by lyrics.state.collectAsStateWithLifecycle()
+    val lines = (state as? LyricsState.Ready)?.lyrics?.synced?.takeIf { it.isNotEmpty() } ?: return
+    val position by player.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
+    val text = lines.getOrNull(Lrc.currentIndex(lines, position))?.text?.takeIf { it.isNotBlank() } ?: return
+    Text(
+        text,
+        style = if (large) FrequencyTheme.type.title else FrequencyTheme.type.bodyStrong,
+        color = Color.White,
+        textAlign = TextAlign.Center,
+        maxLines = if (large) 3 else 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.Black.copy(alpha = 0.6f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+/** Captions on or off, and the picture quality: the same menu on the small video and in fullscreen. */
+@Composable
+private fun VideoOptionsMenu(expanded: Boolean, onDismiss: () -> Unit, options: VideoOptions, lyrics: LyricsViewModel) {
+    val colors = FrequencyTheme.colors
+    val available = captionsAvailable(lyrics)
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = {
+                Column {
+                    Text(stringResource(R.string.video_captions))
+                    if (available == false) {
+                        Text(stringResource(R.string.video_captions_none), style = FrequencyTheme.type.caption, color = colors.textSecondary)
+                    }
+                }
+            },
+            leadingIcon = { Icon(Icons.Rounded.ClosedCaption, contentDescription = null) },
+            trailingIcon = { Switch(checked = options.captions, onCheckedChange = null) },
+            onClick = { options.onCaptionsChange(!options.captions) },
+        )
+        HorizontalDivider()
+        Text(
+            stringResource(R.string.video_quality_title),
+            style = FrequencyTheme.type.caption,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        VIDEO_QUALITIES.forEach { lines ->
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.video_quality_lines, lines)) },
+                trailingIcon = { if (lines == options.quality) Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.video_quality_chosen)) },
+                onClick = {
+                    onDismiss()
+                    if (lines != options.quality) options.onQualityChange(lines)
+                },
+            )
         }
     }
 }
@@ -172,6 +304,8 @@ internal fun SongVideoSwitch(state: PlaybackState, onChange: (Boolean) -> Unit, 
 @Composable
 internal fun FullscreenVideo(
     viewModel: PlayerViewModel,
+    lyrics: LyricsViewModel,
+    options: VideoOptions,
     state: PlaybackState,
     song: Song,
     onExit: () -> Unit,
@@ -231,8 +365,18 @@ internal fun FullscreenVideo(
                 Cover(url = largeThumbnail(song.thumbnailUrl), fallbackUrl = song.thumbnailUrl, size = null, shape = RectangleShape, modifier = fit)
             }
 
+            if (options.captions) {
+                // Above the seek bar while the controls show.
+                val bottom by animateDpAsState(if (controlsShown) 96.dp else 24.dp, label = "captions")
+                VideoCaptions(
+                    lyrics,
+                    viewModel,
+                    large = true,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 48.dp, end = 48.dp, bottom = bottom),
+                )
+            }
             AnimatedVisibility(controlsShown, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-                FullscreenControls(viewModel, state, song, onExit = onExit, onTouch = { touches++ })
+                FullscreenControls(viewModel, lyrics, options, state, song, onExit = onExit, onTouch = { touches++ })
             }
         }
     }
@@ -241,6 +385,8 @@ internal fun FullscreenVideo(
 @Composable
 private fun FullscreenControls(
     viewModel: PlayerViewModel,
+    lyrics: LyricsViewModel,
+    options: VideoOptions,
     state: PlaybackState,
     song: Song,
     onExit: () -> Unit,
@@ -267,6 +413,22 @@ private fun FullscreenControls(
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(song.title, style = FrequencyTheme.type.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(song.artistsText, style = FrequencyTheme.type.body, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            FrequencyIconButton(
+                if (options.captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled,
+                stringResource(if (options.captions) R.string.video_captions_turn_off else R.string.video_captions_turn_on),
+                {
+                    onTouch()
+                    options.onCaptionsChange(!options.captions)
+                },
+            )
+            var menuOpen by remember { mutableStateOf(false) }
+            Box {
+                FrequencyIconButton(Icons.Rounded.Tune, stringResource(R.string.video_options), {
+                    onTouch()
+                    menuOpen = true
+                })
+                VideoOptionsMenu(expanded = menuOpen, onDismiss = { menuOpen = false }, options = options, lyrics = lyrics)
             }
         }
         Row(
