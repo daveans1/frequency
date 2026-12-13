@@ -29,10 +29,6 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -44,7 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,15 +58,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.FrequencySnackbarHost
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SwitchRow
+import com.daveans.frequency.core.design.component.rememberFrequencyMessages
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.nowPlayingGlow
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.Song
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val RowHeight = 64.dp
@@ -92,14 +88,14 @@ fun UpNextSheet(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val connection = viewModel.connection
     val colors = FrequencyTheme.colors
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val messages = rememberFrequencyMessages()
     val haptics = LocalHapticFeedback.current
     val defaultRowPx = with(LocalDensity.current) { RowHeight.toPx() }
     // The real height of a row, measured when a drag starts, so the landing slot is exact.
     var rowPx by remember { mutableFloatStateOf(defaultRowPx) }
     val removedLabel = stringResource(R.string.up_next_removed, "%s")
     val undoLabel = stringResource(R.string.up_next_undo)
+    val clearedLabel = stringResource(R.string.up_next_cleared)
 
     var draggingIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
@@ -143,7 +139,14 @@ fun UpNextSheet(
                         )
                         QuietButton(stringResource(R.string.up_next_clear), onClick = {
                             val keep = state.currentIndex
-                            for (i in state.queue.lastIndex downTo keep + 1) connection.remove(i)
+                            val removed = state.queue.drop(keep + 1)
+                            if (removed.isNotEmpty()) {
+                                for (i in state.queue.lastIndex downTo keep + 1) connection.remove(i)
+                                // Undo puts the songs back after whatever is playing by then.
+                                messages.show(clearedLabel, undoLabel) {
+                                    connection.insertAll(connection.state.value.currentIndex + 1, removed)
+                                }
+                            }
                         })
                     }
                 }
@@ -178,13 +181,8 @@ fun UpNextSheet(
                             confirmValueChange = { value ->
                                 if (value != SwipeToDismissBoxValue.Settled) {
                                     connection.remove(queueIndex)
-                                    scope.launch {
-                                        val result = snackbar.showSnackbar(
-                                            message = removedLabel.replace("%s", song.title),
-                                            actionLabel = undoLabel,
-                                            duration = SnackbarDuration.Short,
-                                        )
-                                        if (result == SnackbarResult.ActionPerformed) connection.insert(queueIndex, song)
+                                    messages.show(removedLabel.replace("%s", song.title), undoLabel) {
+                                        connection.insert(queueIndex, song)
                                     }
                                     true
                                 } else {
@@ -262,7 +260,7 @@ fun UpNextSheet(
                     }
                 }
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+            FrequencySnackbarHost(messages.hostState, Modifier.align(Alignment.BottomCenter).padding(16.dp))
         }
     }
 }

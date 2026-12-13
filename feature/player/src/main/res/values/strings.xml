@@ -35,6 +35,8 @@
     <string name="up_next_reorder">Drag to reorder</string>
     <string name="up_next_removed">Removed %1$s</string>
     <string name="up_next_undo">Undo</string>
+    <string name="up_next_cleared">Cleared the queue</string>
+    <string name="mini_player_stopped">Stopped and cleared the queue</string>
     <string name="up_next_empty">Nothing else queued</string>
     <string name="player_playing_from">Playing from %1$s</string>
     <string name="player_open_artist">Open %1$s</string>

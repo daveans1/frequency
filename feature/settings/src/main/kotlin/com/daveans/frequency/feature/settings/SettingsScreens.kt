@@ -1,6 +1,5 @@
 package com.daveans.frequency.feature.settings
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,7 +39,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -60,6 +58,7 @@ import com.daveans.frequency.core.design.component.RadioGroup
 import com.daveans.frequency.core.design.component.SecondaryButton
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SwitchRow
+import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.YouTubeClient
@@ -222,7 +221,7 @@ fun NavGraphBuilder.settingsGraph(
         val scope = rememberCoroutineScope()
         var confirmClear by remember { mutableStateOf(false) }
         val cleared = stringResource(R.string.history_cleared)
-        val context = LocalContext.current
+        val actions = LocalMusicActions.current
         if (confirmClear) {
             AlertDialog(
                 onDismissRequest = { confirmClear = false },
@@ -233,7 +232,7 @@ fun NavGraphBuilder.settingsGraph(
                         confirmClear = false
                         scope.launch {
                             library.clearHistory()
-                            Toast.makeText(context, cleared, Toast.LENGTH_SHORT).show()
+                            actions.showMessage(cleared)
                         }
                     })
                 },

@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -68,11 +68,12 @@ import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.FrequencySnackbarHost
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SecondaryButton
-import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.component.rememberFrequencyMessages
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.Comment
@@ -105,7 +106,9 @@ fun CommentsSheet(
     val position by playerViewModel.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
     val colors = FrequencyTheme.colors
     val context = LocalContext.current
-    val actions = LocalMusicActions.current
+    // The sheet covers the app's own message bar, so it shows its messages itself.
+    val messages = rememberFrequencyMessages()
+    val undoLabel = stringResource(R.string.up_next_undo)
     val listState = rememberLazyListState()
     val hiddenMessage = stringResource(R.string.comments_hidden, "%s")
     val copied = stringResource(R.string.comments_copied)
@@ -134,7 +137,7 @@ fun CommentsSheet(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             val text = if (event is CommentEvent.TooSoon) tooSoon.replace("-1", event.seconds.toString()) else eventText[event]
-            text?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+            text?.let { messages.show(it) }
         }
     }
     // The video changed under an open reply: drop it.
@@ -157,12 +160,12 @@ fun CommentsSheet(
         onReport = { c -> openOnYouTube(context, state.videoId, c) },
         onHide = { c ->
             viewModel.hide(c)
-            actions.showMessage(hiddenMessage.replace("%s", c.authorName)) { viewModel.unhide(c) }
+            messages.show(hiddenMessage.replace("%s", c.authorName), undoLabel) { viewModel.unhide(c) }
         },
         onCopy = { c ->
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("comment", c.text))
-            Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+            messages.show(copied)
         },
         onLike = { c -> if (signedIn) viewModel.toggleLike(c) else onSignIn() },
         onReply = { c, thread ->
@@ -247,43 +250,46 @@ fun CommentsSheet(
             }
             HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
 
-            LazyColumn(state = listState, modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                when (state.status) {
-                    CommentsStatus.Idle, CommentsStatus.Loading -> items(5) { CommentPlaceholder() }
-                    CommentsStatus.TurnedOff -> item {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.comments_off), style = FrequencyTheme.type.bodyStrong, color = colors.text)
-                            if (state.musicVideoId != null && state.target == CommentsTarget.Song) {
-                                Spacer(Modifier.size(12.dp))
-                                SecondaryButton(stringResource(R.string.comments_show_video), { viewModel.setTarget(CommentsTarget.MusicVideo) })
+            Box(Modifier.weight(1f)) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                    when (state.status) {
+                        CommentsStatus.Idle, CommentsStatus.Loading -> items(5) { CommentPlaceholder() }
+                        CommentsStatus.TurnedOff -> item {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(stringResource(R.string.comments_off), style = FrequencyTheme.type.bodyStrong, color = colors.text)
+                                if (state.musicVideoId != null && state.target == CommentsTarget.Song) {
+                                    Spacer(Modifier.size(12.dp))
+                                    SecondaryButton(stringResource(R.string.comments_show_video), { viewModel.setTarget(CommentsTarget.MusicVideo) })
+                                }
                             }
                         }
-                    }
-                    CommentsStatus.Offline -> item {
-                        ErrorState(stringResource(R.string.comments_offline), stringResource(R.string.player_try_again), viewModel::retry)
-                    }
-                    CommentsStatus.Failed -> item {
-                        ErrorState(stringResource(R.string.comments_failed), stringResource(R.string.player_try_again), viewModel::retry)
-                    }
-                    CommentsStatus.Ready -> {
-                        if (state.comments.isEmpty()) {
-                            item {
-                                Text(
-                                    if (state.order == CommentsOrder.ByTime) {
-                                        stringResource(R.string.comments_no_moments)
-                                    } else {
-                                        stringResource(R.string.comments_empty, formatTime(position))
-                                    },
-                                    style = FrequencyTheme.type.body,
-                                    color = colors.textSecondary,
-                                    modifier = Modifier.padding(vertical = 32.dp),
-                                )
-                            }
+                        CommentsStatus.Offline -> item {
+                            ErrorState(stringResource(R.string.comments_offline), stringResource(R.string.player_try_again), viewModel::retry)
                         }
-                        comments(state, canSeek, onComment)
-                        if (state.loadingMore) item { CommentPlaceholder() }
+                        CommentsStatus.Failed -> item {
+                            ErrorState(stringResource(R.string.comments_failed), stringResource(R.string.player_try_again), viewModel::retry)
+                        }
+                        CommentsStatus.Ready -> {
+                            if (state.comments.isEmpty()) {
+                                item {
+                                    Text(
+                                        if (state.order == CommentsOrder.ByTime) {
+                                            stringResource(R.string.comments_no_moments)
+                                        } else {
+                                            stringResource(R.string.comments_empty, formatTime(position))
+                                        },
+                                        style = FrequencyTheme.type.body,
+                                        color = colors.textSecondary,
+                                        modifier = Modifier.padding(vertical = 32.dp),
+                                    )
+                                }
+                            }
+                            comments(state, canSeek, onComment)
+                            if (state.loadingMore) item { CommentPlaceholder() }
+                        }
                     }
                 }
+                FrequencySnackbarHost(messages.hostState, Modifier.align(Alignment.BottomCenter).padding(16.dp))
             }
 
             HorizontalDivider(color = colors.divider)

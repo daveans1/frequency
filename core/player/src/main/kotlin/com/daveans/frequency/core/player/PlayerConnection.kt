@@ -48,6 +48,15 @@ data class PlaybackState(
     val hasNext get() = currentIndex in 0 until queue.lastIndex || repeatMode != Player.REPEAT_MODE_OFF
 }
 
+/** A queue that was cleared, kept for Undo (see [PlayerConnection.stopAndClear]). */
+data class ClearedQueue(
+    val songs: List<Song>,
+    val index: Int,
+    val positionMs: Long,
+    val source: QueueSource?,
+    val wasPlaying: Boolean,
+)
+
 /** Where the current song stands with its music video, for the Song/Video switch. */
 data class VideoState(
     /** The music video the song can show, or null when it has none (or it isn't known yet). */
@@ -270,11 +279,42 @@ class PlayerConnection(private val context: Context) {
         c.addMediaItem(index.coerceIn(0, c.mediaItemCount), song.toMediaItem())
     }
 
-    /** Stops playback and clears the queue (swiping the mini player away). */
-    fun stopAndClear() = withController { c ->
-        _source.value = null
-        c.stop()
-        c.clearMediaItems()
+    /** Puts [songs] back at [index], in order: Undo after clearing Up next. */
+    fun insertAll(index: Int, songs: List<Song>) = withController { c ->
+        if (songs.isNotEmpty()) c.addMediaItems(index.coerceIn(0, c.mediaItemCount), songs.map { it.toMediaItem() })
+    }
+
+    /**
+     * Stops playback and clears the queue (swiping the mini player away). Returns what was
+     * cleared, so Undo can put it back with [restore]; null when nothing was queued.
+     */
+    fun stopAndClear(): ClearedQueue? {
+        val now = _state.value
+        val cleared = if (now.queue.isEmpty()) {
+            null
+        } else {
+            ClearedQueue(
+                songs = now.queue,
+                index = now.currentIndex.coerceIn(0, now.queue.lastIndex),
+                positionMs = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+                source = _source.value,
+                wasPlaying = now.isPlaying,
+            )
+        }
+        withController { c ->
+            _source.value = null
+            c.stop()
+            c.clearMediaItems()
+        }
+        return cleared
+    }
+
+    /** Puts a cleared queue back where it was: same song, same moment, playing if it was. */
+    fun restore(cleared: ClearedQueue) = withController { c ->
+        _source.value = cleared.source
+        c.setMediaItems(cleared.songs.map { it.toMediaItem() }, cleared.index, cleared.positionMs)
+        c.prepare()
+        if (cleared.wasPlaying) c.play()
     }
 
     /** Sleep timer: [minutes] > 0, [SLEEP_END_OF_SONG], or 0 to turn it off. */

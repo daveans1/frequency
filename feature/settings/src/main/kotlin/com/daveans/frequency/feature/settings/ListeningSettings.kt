@@ -2,7 +2,6 @@ package com.daveans.frequency.feature.settings
 
 import android.net.Uri
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -38,6 +37,7 @@ import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.RadioGroup
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SwitchRow
+import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.StreamQuality
 import java.text.DateFormat
@@ -332,7 +332,6 @@ internal fun NavGraphBuilder.listeningGraph(
         }
     }
     composable<BackupRoute> {
-        val context = LocalContext.current
         val scope = rememberCoroutineScope()
         var busy by remember { mutableStateOf(false) }
         var pendingRestore by remember { mutableStateOf<Uri?>(null) }
@@ -340,7 +339,8 @@ internal fun NavGraphBuilder.listeningGraph(
         val failedText = stringResource(R.string.backup_failed)
         val notBackupText = stringResource(R.string.backup_not_a_backup)
         val tooNewText = stringResource(R.string.backup_too_new)
-        fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        val actions = LocalMusicActions.current
+        fun toast(text: String) = actions.showMessage(text)
 
         val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
