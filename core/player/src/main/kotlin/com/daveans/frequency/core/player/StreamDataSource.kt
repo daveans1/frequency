@@ -68,8 +68,20 @@ internal class StreamDataSourceFactory(
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 
-    /** What downloads read from: YouTube at High quality, with a fresh link for each download. */
-    fun forDownloads(): DataSource.Factory = resolving(fresh = true) { AudioQuality.High }
+    /**
+     * What downloads read from: YouTube at High quality, with a fresh link for each download.
+     * A music video's sound and picture are two downloads, each with links of its own.
+     */
+    fun forDownloads(): DataSource.Factory {
+        val upstream = OkHttpDataSource.Factory(deps.okHttpClient)
+        return ResolvingDataSource.Factory(upstream) { spec ->
+            if (spec.uri.videoPart() != null) {
+                resolveVideoPart(spec, download = true)
+            } else {
+                resolve(spec, AudioQuality.High, true, downloadLinks)
+            }
+        }
+    }
 
     private fun resolving(fresh: Boolean = false, quality: () -> AudioQuality): DataSource.Factory {
         val upstream = OkHttpDataSource.Factory(deps.okHttpClient)
@@ -94,8 +106,27 @@ internal class StreamDataSourceFactory(
      * never mixes with (or pushes out) cached songs. Both parts ask for their link at the same
      * moment; a lock per video makes the second wait for the first answer rather than ask again.
      */
-    fun forVideos(): DataSource.Factory =
-        ResolvingDataSource.Factory(OkHttpDataSource.Factory(deps.okHttpClient)) { spec -> resolveVideoPart(spec) }
+    fun forVideos(): DataSource.Factory {
+        val streaming = ResolvingDataSource.Factory(OkHttpDataSource.Factory(deps.okHttpClient)) { spec -> resolveVideoPart(spec) }
+        // A saved video reads from the phone. Anything else gets a key the download cache never
+        // holds, so a half-saved video is never mixed with a streamed one.
+        return CacheDataSource.Factory()
+            .setCache(downloadCache(context))
+            .setUpstreamDataSourceFactory(streaming)
+            .setCacheWriteDataSinkFactory(null)
+            .setCacheKeyFactory { spec ->
+                val (part, videoId) = spec.uri.videoPart() ?: return@setCacheKeyFactory spec.uri.toString()
+                if (Downloads.peek()?.isVideoSaved(videoId) == true) {
+                    Downloads.videoDownloadId(videoId, part)
+                } else {
+                    "$STREAM_KEY_PREFIX${spec.uri}"
+                }
+            }
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
+
+    /** Each saving video part's links, by "[videoKey]:part": a part reads every range from one format. */
+    private val downloadVideoLinks = ConcurrentHashMap<String, ResolvedVideo>()
 
     /** Called by the service when a video link stopped working; the next read fetches new ones. */
     fun invalidateVideo(videoId: String, maxHeight: Int) {
@@ -104,25 +135,28 @@ internal class StreamDataSourceFactory(
         videoAvoid.getOrPut(videoId) { ConcurrentHashMap.newKeySet() } += stale.audio.source
     }
 
-    private fun resolveVideoPart(spec: DataSpec): DataSpec {
+    private fun resolveVideoPart(spec: DataSpec, download: Boolean = false): DataSpec {
         val (part, videoId) = spec.uri.videoPart() ?: return spec
         val maxHeight = spec.uri.videoMaxHeight()
-        val key = videoKey(videoId, maxHeight)
+        val key = if (download) "${videoKey(videoId, maxHeight)}:${part.name}" else videoKey(videoId, maxHeight)
+        val map = if (download) downloadVideoLinks else videoLinks
         val links = synchronized(videoLocks.getOrPut(key) { Any() }) {
-            videoLinks[key]
+            map[key]
+                // A download starting over (from 0) takes a fresh link; one resuming keeps its format.
+                ?.takeIf { !download || spec.position > 0 }
                 ?.takeIf { it.audio.expiresAtMs == null || it.audio.expiresAtMs!! - System.currentTimeMillis() > MARGIN_MS }
                 ?: try {
                     runBlocking {
                         deps.streamResolver.resolveVideo(
                             videoId,
-                            deps.currentQuality(),
+                            if (download) AudioQuality.High else deps.currentQuality(),
                             maxHeight,
                             videoAvoid[videoId].orEmpty(),
                         )
                     }.also { links ->
-                        videoLinks[key] = links
+                        map[key] = links
                         links.audio.loudnessDb?.let { db -> loudness[videoId] = db }
-                        onResolved?.invoke(videoId)
+                        if (!download) onResolved?.invoke(videoId)
                     }
                 } catch (e: StreamUnavailableException) {
                     throw IOException("${e.kind.name}: ${e.message}", e)
@@ -199,6 +233,7 @@ internal class StreamDataSourceFactory(
 
     companion object {
         private const val MARGIN_MS = 10 * 60 * 1000L
+        private const val STREAM_KEY_PREFIX = "stream:"
         private const val CACHE_BYTES = 256L * 1024 * 1024
 
         private val KEYS = androidx.media3.datasource.cache.CacheKeyFactory { spec ->

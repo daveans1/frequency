@@ -63,10 +63,28 @@
     <string name="history_removed">Removed from history</string>
     <string name="downloads_title">Downloads</string>
     <string name="downloads_details">%1$d songs • %2$s of %3$s</string>
+    <string name="downloads_details_videos">%1$d songs • %2$d videos • %3$s of %4$s</string>
+    <string name="downloads_tab_songs">Songs (%1$d)</string>
+    <string name="downloads_tab_videos">Videos (%1$d)</string>
+    <string name="downloads_remove_video_keep_song">Remove video, keep song</string>
+    <string name="downloads_remove_video">Remove video</string>
+    <string name="downloads_video_saved">%1$dp • %2$s</string>
+    <string name="downloads_paused">Paused</string>
+    <string name="downloads_more">More</string>
+    <plurals name="downloads_videos_saving">
+        <item quantity="one">Saving %1$d video • %2$s so far</item>
+        <item quantity="other">Saving %1$d videos • %2$s so far</item>
+    </plurals>
+    <plurals name="downloads_videos_paused">
+        <item quantity="one">%1$d video paused • %2$s so far</item>
+        <item quantity="other">%1$d videos paused • %2$s so far</item>
+    </plurals>
+    <string name="downloads_videos_pause">Pause all</string>
+    <string name="downloads_videos_resume">Resume all</string>
+    <string name="downloads_videos_cancel">Cancel all</string>
     <string name="downloads_download_all">Download all</string>
     <string name="downloads_all_progress">Downloading, %1$d of %2$d done</string>
     <string name="downloads_done_all">Downloaded</string>
-    <string name="downloads_already">Already downloaded</string>
     <string name="downloads_remove">Remove download</string>
     <string name="downloads_waiting">Waiting</string>
     <string name="downloads_progress">Saving %1$d%%</string>

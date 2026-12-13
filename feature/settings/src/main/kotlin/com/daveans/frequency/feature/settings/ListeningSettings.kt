@@ -49,13 +49,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-@Serializable internal data object DownloadsStorageRoute
+@Serializable data object DownloadsStorageRoute
 @Serializable internal data object BackupRoute
 
 /** What the phase 3 settings pages need from the app. */
 class SettingsExtras(
-    /** Bytes the downloads take right now. */
+    /** Bytes the downloaded songs take right now. */
     val downloadBytes: Flow<Long>,
+    /** Bytes the saved music videos take right now. */
+    val videoBytes: Flow<Long> = kotlinx.coroutines.flow.flowOf(0L),
     val openDownloads: () -> Unit,
     val backup: BackupActions,
     val account: AccountActions,
@@ -124,7 +126,14 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewMo
         val options = listOf(0 to off) + listOf(3, 6, 9, 12).map { it to pluralStringResource(R.plurals.audio_seconds, it, it) }
         RadioGroup(options, settings.crossfadeSeconds, onSelect = { seconds -> viewModel.update { it.copy(crossfadeSeconds = seconds) } })
     }
-    item { SectionHeader(stringResource(R.string.video_section), Modifier.padding(top = 12.dp)) }
+}
+
+/** Settings › Music videos: playing them, on which network, at what quality, and around them. */
+internal fun androidx.compose.foundation.lazy.LazyListScope.videoSettings(
+    viewModel: SettingsViewModel,
+    settings: com.daveans.frequency.core.model.UserSettings,
+    openDownloads: () -> Unit,
+) {
     item {
         SwitchRow(
             title = stringResource(R.string.video_play),
@@ -141,6 +150,20 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewMo
             onCheckedChange = { on -> viewModel.update { it.copy(videoWifiOnly = on) } },
         )
     }
+    item { SectionHeader(stringResource(R.string.video_stream_quality), Modifier.padding(top = 12.dp)) }
+    item {
+        val options = com.daveans.frequency.core.model.VIDEO_QUALITIES.map { lines -> lines to stringResource(R.string.video_quality_lines, lines) }
+        RadioGroup(options, settings.videoQuality, onSelect = { lines -> viewModel.update { it.copy(videoQuality = lines) } })
+    }
+    item {
+        NavigationRow(
+            title = stringResource(R.string.downloads_video_quality),
+            value = stringResource(R.string.video_quality_lines, settings.videoDownloadQuality),
+            onClick = openDownloads,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+    item { SectionHeader(stringResource(R.string.video_watching), Modifier.padding(top = 12.dp)) }
     item {
         SwitchRow(
             title = stringResource(R.string.video_captions),
@@ -157,12 +180,11 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewMo
             onCheckedChange = { on -> viewModel.update { it.copy(videoPictureInPicture = on) } },
         )
     }
-    item { SectionHeader(stringResource(R.string.video_quality), Modifier.padding(top = 12.dp)) }
-    item {
-        val options = com.daveans.frequency.core.model.VIDEO_QUALITIES.map { lines -> lines to stringResource(R.string.video_quality_lines, lines) }
-        RadioGroup(options, settings.videoQuality, onSelect = { lines -> viewModel.update { it.copy(videoQuality = lines) } })
-    }
 }
+
+/** "10 GB" for a limit in megabytes. */
+@Composable
+internal fun limitLabel(mb: Long): String = stringResource(R.string.downloads_limit_gb, (mb / 1024).toInt())
 
 /** The Piped proxy, under Streaming method. */
 internal fun androidx.compose.foundation.lazy.LazyListScope.pipedSettings(viewModel: SettingsViewModel, settings: com.daveans.frequency.core.model.UserSettings) {
@@ -301,20 +323,29 @@ internal fun NavGraphBuilder.listeningGraph(
     composable<DownloadsStorageRoute> {
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
-        val bytes by extras.downloadBytes.collectAsStateWithLifecycle(initialValue = 0L)
+        val songBytes by extras.downloadBytes.collectAsStateWithLifecycle(initialValue = 0L)
+        val videoBytes by extras.videoBytes.collectAsStateWithLifecycle(initialValue = 0L)
         val context = LocalContext.current
+        // Storage first (what most people come here to change), then the network, then the rest.
         SettingsPage(title = stringResource(R.string.settings_downloads), onBack = back) {
             item {
                 NavigationRow(
                     title = stringResource(R.string.downloads_open),
                     summary = stringResource(
-                        R.string.downloads_used,
-                        Formatter.formatShortFileSize(context, bytes),
+                        R.string.downloads_used_breakdown,
+                        Formatter.formatShortFileSize(context, songBytes + videoBytes),
                         Formatter.formatShortFileSize(context, settings.downloadLimitMb * 1024 * 1024),
+                        Formatter.formatShortFileSize(context, songBytes),
+                        Formatter.formatShortFileSize(context, videoBytes),
                     ),
                     icon = Icons.Rounded.Download,
                     onClick = extras.openDownloads,
                 )
+            }
+            item { SectionHeader(stringResource(R.string.downloads_limit), Modifier.padding(top = 12.dp)) }
+            item {
+                val options = listOf(1L, 2L, 5L, 10L, 20L, 50L).map { gb -> gb * 1024 to stringResource(R.string.downloads_limit_gb, gb) }
+                RadioGroup(options, settings.downloadLimitMb, onSelect = { mb -> viewModel.update { it.copy(downloadLimitMb = mb) } })
             }
             item {
                 SwitchRow(
@@ -322,7 +353,20 @@ internal fun NavGraphBuilder.listeningGraph(
                     summary = stringResource(R.string.downloads_wifi_only_summary),
                     checked = settings.downloadWifiOnly,
                     onCheckedChange = { on -> viewModel.update { it.copy(downloadWifiOnly = on) } },
+                    modifier = Modifier.padding(top = 12.dp),
                 )
+            }
+            item { SectionHeader(stringResource(R.string.downloads_video_quality), Modifier.padding(top = 12.dp)) }
+            item {
+                Text(
+                    stringResource(R.string.downloads_video_quality_note),
+                    style = FrequencyTheme.type.caption,
+                    color = FrequencyTheme.colors.textSecondary,
+                )
+            }
+            item {
+                val options = com.daveans.frequency.core.model.VIDEO_QUALITIES.map { lines -> lines to stringResource(R.string.video_quality_lines, lines) }
+                RadioGroup(options, settings.videoDownloadQuality, onSelect = { lines -> viewModel.update { it.copy(videoDownloadQuality = lines) } })
             }
             item {
                 SwitchRow(
@@ -330,12 +374,8 @@ internal fun NavGraphBuilder.listeningGraph(
                     summary = stringResource(R.string.downloads_auto_liked_summary),
                     checked = settings.autoDownloadLiked,
                     onCheckedChange = { on -> viewModel.update { it.copy(autoDownloadLiked = on) } },
+                    modifier = Modifier.padding(top = 12.dp),
                 )
-            }
-            item { SectionHeader(stringResource(R.string.downloads_limit), Modifier.padding(top = 12.dp)) }
-            item {
-                val options = listOf(1L, 2L, 5L, 10L, 20L, 50L).map { gb -> gb * 1024 to stringResource(R.string.downloads_limit_gb, gb) }
-                RadioGroup(options, settings.downloadLimitMb, onSelect = { mb -> viewModel.update { it.copy(downloadLimitMb = mb) } })
             }
             item {
                 Text(

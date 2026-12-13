@@ -26,6 +26,18 @@ class StoredSettingsTest {
     }
 
     @Test
+    fun `video downloads default to 480p and ignore a height the app doesn't offer`() {
+        assertEquals(480, StoredSettings().toUserSettings().videoDownloadQuality)
+        assertEquals(480, StoredSettings(videoDownloadQuality = 333).toUserSettings().videoDownloadQuality)
+        assertEquals(720, StoredSettings(videoDownloadQuality = 720).toUserSettings().videoDownloadQuality)
+    }
+
+    @Test
+    fun `the storage limit starts at 10 GB`() {
+        assertEquals(10L * 1024, StoredSettings().toUserSettings().downloadLimitMb)
+    }
+
+    @Test
     fun `an unknown theme falls back to system`() {
         assertEquals(ThemeMode.System, StoredSettings(themeMode = "Sepia").toUserSettings().themeMode)
     }

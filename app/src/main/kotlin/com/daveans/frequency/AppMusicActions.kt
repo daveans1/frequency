@@ -2,6 +2,7 @@ package com.daveans.frequency
 
 import android.content.Context
 import android.content.Intent
+import android.text.format.Formatter
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -15,12 +16,13 @@ import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
+import com.daveans.frequency.core.model.DownloadSizes
+import com.daveans.frequency.core.model.DownloadedVideo
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
-import com.daveans.frequency.core.player.DownloadRefusal
 import com.daveans.frequency.feature.browse.AlbumRoute
 import com.daveans.frequency.feature.browse.ArtistRoute
 import com.daveans.frequency.feature.browse.DownloadsRoute
@@ -29,6 +31,7 @@ import com.daveans.frequency.feature.browse.MoodRoute
 import com.daveans.frequency.feature.browse.OpenShelves
 import com.daveans.frequency.feature.browse.PlaylistRoute
 import com.daveans.frequency.feature.browse.ShelfRoute
+import com.daveans.frequency.feature.settings.DownloadsStorageRoute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -68,6 +71,9 @@ class AppMusicActions(
 
     /** Songs waiting for the person to pick a playlist. */
     var addingToPlaylist by mutableStateOf<List<Song>?>(null)
+
+    /** Songs waiting for the person to choose what to download (see DownloadSheet). */
+    var downloadChoice by mutableStateOf<List<Song>?>(null)
 
     private val player get() = container.playerConnection
     private var messageJob: Job? = null
@@ -233,23 +239,113 @@ class AppMusicActions(
         )
     }
 
-    override fun download(songs: List<Song>) {
-        if (songs.isEmpty()) return
+    override fun download(songs: List<Song>) = downloadSongsAndVideos(songs, emptyList(), 0)
+
+    override fun chooseDownload(songs: List<Song>) {
+        if (songs.isNotEmpty()) downloadChoice = songs
+    }
+
+    /** Saves the music videos of [songs] (each paired with its video id) at [height] lines. */
+    fun downloadVideos(songs: List<Pair<Song, String>>, height: Int) = downloadSongsAndVideos(emptyList(), songs, height)
+
+    /** The bulk sheet's Download: [songs] as songs and [videos] as music videos, with one message. */
+    fun downloadSongsAndVideos(songs: List<Song>, videos: List<Pair<Song, String>>, height: Int) {
+        if (songs.isEmpty() && videos.isEmpty()) return
         requestNotifications()
-        when (container.downloads.add(songs)) {
-            DownloadRefusal.StorageLimit -> showMessage(context.getString(R.string.download_limit_reached))
-            null -> {
-                val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-                val waitsForWifi = container.settings.value.downloadWifiOnly && cm.isActiveNetworkMetered
-                showMessage(
-                    when {
-                        // Said plainly, so a download that waits for Wi-Fi doesn't look stuck.
-                        waitsForWifi -> context.getString(R.string.download_waiting_wifi)
-                        songs.size == 1 -> context.getString(R.string.download_started)
-                        else -> context.resources.getQuantityString(R.plurals.download_started_many, songs.size, songs.size)
-                    },
-                )
+        val refused = listOfNotNull(
+            songs.takeIf { it.isNotEmpty() }?.let { container.downloads.add(it) },
+            videos.takeIf { it.isNotEmpty() }?.let { container.downloads.addVideos(it, height) },
+        )
+        if (refused.isNotEmpty()) {
+            showLimitReached()
+            return
+        }
+        val started = when {
+            videos.isEmpty() && songs.size == 1 -> context.getString(R.string.download_started)
+            videos.isEmpty() -> context.resources.getQuantityString(R.plurals.download_started_many, songs.size, songs.size)
+            songs.isEmpty() -> context.resources.getQuantityString(R.plurals.download_videos_started, videos.size, videos.size)
+            else -> context.getString(
+                R.string.download_songs_and_videos_started,
+                context.resources.getQuantityString(R.plurals.download_started_many, songs.size, songs.size),
+                context.resources.getQuantityString(R.plurals.download_videos_count, videos.size, videos.size),
+            )
+        }
+        announceDownload(
+            started,
+            addedBytes = songs.sumOf { DownloadSizes.song(it.durationMs) } + videos.sumOf { (song, _) -> DownloadSizes.video(song.durationMs, height) },
+        )
+    }
+
+    override fun removeVideoDownload(video: DownloadedVideo) {
+        container.downloads.removeVideo(video.videoId)
+        showMessage(context.getString(R.string.download_video_removed)) { downloadVideos(listOf(video.song to video.videoId), video.height) }
+    }
+
+    override fun retryVideoDownload(video: DownloadedVideo) {
+        downloadVideos(listOf(video.song to video.videoId), video.height)
+    }
+
+    override fun setVideoDownloadsPaused(paused: Boolean) = container.downloads.setVideosPaused(paused)
+
+    override fun cancelVideoDownloads() {
+        container.downloads.cancelUnfinishedVideos()
+        showMessage(context.getString(R.string.download_videos_cancelled))
+    }
+
+    override fun playVideos(songs: List<Song>, startIndex: Int, source: QueueSource?) {
+        if (songs.isEmpty()) return
+        player.setPlayVideos(true)
+        player.play(songs, startIndex, source)
+    }
+
+    override fun openDownloadSettings() = navigate(DownloadsStorageRoute)
+
+    /** Downloads are full: says so, with a way to the limit. */
+    private fun showLimitReached() {
+        showAction(context.getString(R.string.download_limit_reached), context.getString(R.string.download_change_limit)) {
+            openDownloadSettings()
+        }
+    }
+
+    /**
+     * Says a download started. When it waits for Wi-Fi, or will take downloads past 80% of the
+     * limit, says that instead, with a way to the setting, so nothing looks stuck or surprises later.
+     */
+    private fun announceDownload(started: String, addedBytes: Long) {
+        val settings = container.settings.value
+        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val limit = settings.downloadLimitMb * 1024 * 1024
+        val after = container.downloads.bytesUsed() + addedBytes
+        when {
+            settings.downloadWifiOnly && cm.isActiveNetworkMetered -> showAction(
+                context.getString(R.string.download_waiting_wifi),
+                context.getString(R.string.download_settings),
+            ) { openDownloadSettings() }
+            after >= limit * NEAR_LIMIT -> showAction(
+                context.getString(
+                    R.string.download_near_limit,
+                    started,
+                    Formatter.formatShortFileSize(context, after.coerceAtMost(limit)),
+                    Formatter.formatShortFileSize(context, limit),
+                ),
+                context.getString(R.string.download_change_limit),
+            ) { openDownloadSettings() }
+            else -> showMessage(started)
+        }
+    }
+
+    /** A message with an action other than Undo; it stays as long as an Undo message. */
+    private fun showAction(message: String, actionLabel: String, onAction: () -> Unit) {
+        messageJob?.cancel()
+        snackbar.currentSnackbarData?.dismiss()
+        messageJob = scope.launch {
+            val dismiss = launch {
+                delay(ACTION_MS)
+                snackbar.currentSnackbarData?.dismiss()
             }
+            val result = snackbar.showSnackbar(message = message, actionLabel = actionLabel, duration = SnackbarDuration.Indefinite)
+            dismiss.cancel()
+            if (result == SnackbarResult.ActionPerformed) onAction()
         }
     }
 
@@ -281,5 +377,11 @@ class AppMusicActions(
 
     private companion object {
         const val UNDO_WINDOW_MS = 5_000L
+
+        /** Messages with a link to Settings stay a little longer than Undo, to read and reach. */
+        const val ACTION_MS = 6_000L
+
+        /** Share of the storage limit past which a download warns. */
+        const val NEAR_LIMIT = 0.8
     }
 }

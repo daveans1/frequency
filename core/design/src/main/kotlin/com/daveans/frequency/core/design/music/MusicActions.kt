@@ -8,6 +8,7 @@ import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadState
+import com.daveans.frequency.core.model.DownloadedVideo
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
@@ -70,6 +71,31 @@ interface MusicActions {
     /** Deletes a song's offline copy, with Undo. */
     fun removeDownload(song: Song)
 
+    /**
+     * Asks what to save before downloading: for one song, the song or its music video; for
+     * several, the songs, with their music videos as an option. Shows the size, the storage
+     * left and the network first.
+     */
+    fun chooseDownload(songs: List<Song>) = download(songs)
+
+    /** Deletes a saved music video; the song's own download stays. */
+    fun removeVideoDownload(video: DownloadedVideo) {}
+
+    /** Starts a failed music video download again. */
+    fun retryVideoDownload(video: DownloadedVideo) {}
+
+    /** Pauses or resumes the music videos still downloading. */
+    fun setVideoDownloadsPaused(paused: Boolean) {}
+
+    /** Cancels every music video download that hasn't finished. */
+    fun cancelVideoDownloads() {}
+
+    /** Plays [songs] as their music videos (saved ones play from the phone). */
+    fun playVideos(songs: List<Song>, startIndex: Int = 0, source: QueueSource? = null) = play(songs, startIndex, source)
+
+    /** Settings › Downloads and storage: the storage limit and the Wi-Fi rule. */
+    fun openDownloadSettings() {}
+
     fun openDownloads()
 
     /** Listening history, in the Library tab. */
@@ -87,7 +113,12 @@ data class DownloadsView(
     val states: Map<String, DownloadState> = emptyMap(),
     /** Progress from 0 to 1 of downloads in flight. */
     val progress: Map<String, Float> = emptyMap(),
+    /** Music videos saved or saving, by video id. */
+    val videos: Map<String, DownloadedVideo> = emptyMap(),
 ) {
+    /** The music video saved or saving for [songId], if any. */
+    fun videoFor(songId: String): DownloadedVideo? = videos.values.firstOrNull { it.song.id == songId }
+
     fun isDownloaded(songId: String) = states[songId] == DownloadState.Done
     fun isPending(songId: String) = states[songId] == DownloadState.Queued || states[songId] == DownloadState.Downloading
 }
