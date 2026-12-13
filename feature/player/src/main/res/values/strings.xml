@@ -164,8 +164,8 @@
     <string name="video_hold_speed">Speed while held</string>
     <string name="video_seek_forward">+10 s</string>
     <string name="video_seek_back">−10 s</string>
-    <string name="video_slow_connection">Waiting for the network. A slow connection is holding the video up.</string>
-    <string name="video_no_connection">No connection. The video carries on when you\'re back online.</string>
+    <string name="video_slow_connection">Slow network</string>
+    <string name="video_no_connection">No connection</string>
     <string name="video_offline_song">No connection for the video, so the song is playing. The video comes back when you\'re online.</string>
     <string name="details_video">Video</string>
     <string name="details_video_value">%1$dp %2$s</string>
