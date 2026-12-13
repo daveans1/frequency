@@ -30,3 +30,15 @@ class YouTubeCookie(val raw: String) {
 
 /** Who is signed in, from YouTube Music's account menu. */
 data class AccountInfo(val name: String, val handle: String?, val photoUrl: String?)
+
+/** What YouTube Music did with a listen report (see [YouTubeMusic.reportPlay]). */
+sealed interface ListenReport {
+    /** Sent and accepted: the song should show in the account's history. */
+    data object Counted : ListenReport
+
+    /** YouTube answered the report's player request as signed out, so it can't file the listen. */
+    data object SignedOut : ListenReport
+
+    /** YouTube gave no stats link for the song, with the player's verdict on it ([status]). */
+    data class NotOffered(val status: String?) : ListenReport
+}

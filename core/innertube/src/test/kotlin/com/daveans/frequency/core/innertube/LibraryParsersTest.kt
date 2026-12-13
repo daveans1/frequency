@@ -56,12 +56,14 @@ class LibraryParsersTest {
     }
 
     @Test
-    fun `stats urls are sent to music youtube com`() {
+    fun `stats urls get the report's own parameters`() {
         val root = Json.parseToJsonElement(
-            """{"playbackTracking": {"videostatsWatchtimeUrl": {"baseUrl": "https://s.youtube.com/api/stats/watchtime?docid=abc"}}}""",
+            """{"playbackTracking": {"videostatsWatchtimeUrl": {"baseUrl": "https://s.youtube.com/api/stats/watchtime?docid=abc&cpn=old"}}}""",
         ).jsonObject
         val watchtime = Parsers.watchtimeStatsUrl(root)!!
-        assertEquals("https://music.youtube.com/api/stats/watchtime?docid=abc", Parsers.toMusicStatsUrl(watchtime))
-        assertEquals("https://music.youtube.com/api/stats/playback?x=1", Parsers.toMusicStatsUrl("https://music.youtube.com/api/stats/playback?x=1"))
+        assertEquals(
+            "https://s.youtube.com/api/stats/watchtime?docid=abc&cpn=new&ver=2",
+            Parsers.statsUrlWith(watchtime, mapOf("cpn" to "new", "ver" to "2")),
+        )
     }
 }

@@ -334,37 +334,57 @@ class YouTubeMusic(val innerTube: InnerTube) {
 
     /**
      * Counts a listen in the account's YouTube Music history, the way the music web app does: a
-     * signed-in player request for the song, a GET of the playback stats URL it hands back, then
-     * a watch-time report for the [playedSeconds] heard so far. Both go to music.youtube.com with
-     * the sign-in, as the web app sends them. Returns false when YouTube gave no stats URL, which
-     * happens when it didn't treat the player request as signed in.
+     * player request for the song made as the signed-in account (its sync id, the brand-account
+     * page if any, and the signed-in visitor id), then a GET of the playback stats URL it hands
+     * back and a watch-time report for the [playedSeconds] heard so far. The reports go to the
+     * host YouTube names, as the web app and other YouTube Music apps send them.
+     *
+     * Throws when a request fails; otherwise says whether YouTube took the listen, and why not.
      */
-    suspend fun reportPlay(videoId: String, playedSeconds: Int, lengthSeconds: Int?): Boolean {
-        val client = YouTubeClient.WEB_REMIX
-        val root = innerTube.post(client, "player") {
+    suspend fun reportPlay(videoId: String, playedSeconds: Int, lengthSeconds: Int?): ListenReport {
+        // Who the account is comes with any signed-in YouTube Music answer; ask once if not yet known.
+        if (innerTube.identity?.dataSyncId == null) runCatching { accountInfo() }
+        val client = REPORT_CLIENT
+        val root = innerTube.post(client, "player", asAccount = true) {
             put("videoId", videoId)
             put("contentCheckOk", true)
             put("racyCheckOk", true)
         }
-        val playback = Parsers.playbackStatsUrl(root) ?: return false
+        if (Parsers.answeredSignedOut(root)) return ListenReport.SignedOut
+        val playback = Parsers.playbackStatsUrl(root)
+            ?: return ListenReport.NotOffered(Parsers.playabilityStatus(root))
         val cpn = (1..16).map { CPN_ALPHABET.random() }.joinToString("")
-        val common = "ver=2&c=${client.clientName}&cver=${client.clientVersion}&cpn=$cpn"
-        innerTube.ping(Parsers.toMusicStatsUrl(playback) + "&$common&cmt=0")
-        // The watch-time report is extra: history already counts from the playback ping.
-        val watchtime = Parsers.watchtimeStatsUrl(root) ?: return true
+        val common = mapOf("ver" to "2", "c" to client.clientName, "cver" to client.clientVersion, "cpn" to cpn)
         val len = lengthSeconds?.takeIf { it > 0 } ?: playedSeconds
-        val played = playedSeconds.coerceAtMost(len)
-        runCatching {
-            innerTube.ping(
-                Parsers.toMusicStatsUrl(watchtime) +
-                    "&$common&st=0&et=$played&cmt=$played&rt=$played&rtn=$played&len=$len&state=playing",
-            )
+        val played = playedSeconds.coerceIn(0, len.coerceAtLeast(0))
+        innerTube.ping(Parsers.statsUrlWith(playback, common + ("cmt" to "$played")), client)
+        // The watch-time report is extra: history already counts from the playback report.
+        Parsers.watchtimeStatsUrl(root)?.let { watchtime ->
+            runCatching {
+                innerTube.ping(
+                    Parsers.statsUrlWith(
+                        watchtime,
+                        common + mapOf(
+                            "st" to "0", "et" to "$played", "cmt" to "$played", "rt" to "$played",
+                            "len" to "$len", "state" to "playing",
+                        ),
+                    ),
+                    client,
+                )
+            }
         }
-        return true
+        return ListenReport.Counted
     }
 
     private companion object {
         const val CPN_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+        /**
+         * The music web client at a recent version, for listen reports only. YouTube files a
+         * report under the client and version it names, and the main profile's version is from
+         * May 2025; the rest of the app keeps that one, whose pages the parsers are built for.
+         */
+        val REPORT_CLIENT = YouTubeClient.WEB_REMIX.copy(clientVersion = "1.20260707.12.00")
         const val LIBRARY_PLAYLISTS = "FEmusic_liked_playlists"
         const val LIBRARY_ALBUMS = "FEmusic_liked_albums"
         const val LIBRARY_SUBSCRIPTIONS = "FEmusic_library_corpus_artists"
