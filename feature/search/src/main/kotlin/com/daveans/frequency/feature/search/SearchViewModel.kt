@@ -3,6 +3,7 @@ package com.daveans.frequency.feature.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.daveans.frequency.core.database.SearchHistoryRepository
+import com.daveans.frequency.core.innertube.Chart
 import com.daveans.frequency.core.innertube.SearchFilter
 import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.innertube.MoodSection
@@ -48,6 +49,14 @@ sealed interface Moods {
     data class Loaded(val sections: List<MoodSection>) : Moods
 }
 
+/** Search's Trending row: YouTube Music's trending chart for the content country. */
+sealed interface Trending {
+    data object Loading : Trending
+    /** It couldn't load, or the Charts page had nothing: the row is left out. */
+    data object Unavailable : Trending
+    data class Loaded(val chart: Chart) : Trending
+}
+
 data class SearchUiState(
     val query: String = "",
     /** The last search the person sent, or null while they are still typing or browsing. */
@@ -57,6 +66,7 @@ data class SearchUiState(
     val suggestions: List<String> = emptyList(),
     val recentSearches: List<String> = emptyList(),
     val moods: Moods = Moods.Loading,
+    val trending: Trending = Trending.Loading,
     /** A pull to refresh of the results is loading; the results stay on screen. */
     val refreshing: Boolean = false,
 )
@@ -77,6 +87,7 @@ class SearchViewModel(
 
     init {
         loadMoods()
+        loadTrending()
         // Suggestions while typing, a quarter second after the last key.
         input.map { if (it.submittedQuery == null) it.query.trim() else "" }
             .distinctUntilChanged()
@@ -117,6 +128,33 @@ class SearchViewModel(
         }
     }
 
+    private fun refreshBrowse() {
+        val state = input.value
+        if (state.refreshing) return
+        if (state.moods == Moods.Failed) loadMoods()
+        input.update { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            val chart = fetchTrending()
+            input.update { current ->
+                // A failed refresh keeps the chart already on screen.
+                val trending = chart?.let(Trending::Loaded)
+                    ?: current.trending.takeIf { it is Trending.Loaded }
+                    ?: Trending.Unavailable
+                current.copy(trending = trending, refreshing = false)
+            }
+        }
+    }
+
+    private fun loadTrending() {
+        viewModelScope.launch {
+            val chart = fetchTrending()
+            input.update { it.copy(trending = chart?.let(Trending::Loaded) ?: Trending.Unavailable) }
+        }
+    }
+
+    private suspend fun fetchTrending(): Chart? =
+        runCatching { youTube.trending() }.getOrNull()?.takeIf { it.songs.isNotEmpty() }
+
     private fun load() {
         val state = input.value
         val query = state.submittedQuery ?: return
@@ -144,10 +182,13 @@ class SearchViewModel(
         }
     }
 
-    /** Pull to refresh: runs the search again and swaps the results in place. */
+    /**
+     * Pull to refresh: runs the search again and swaps the results in place. While browsing it
+     * loads Trending again (and the Browse grid, if that failed).
+     */
     fun refresh() {
         val state = input.value
-        val query = state.submittedQuery ?: return
+        val query = state.submittedQuery ?: return refreshBrowse()
         if (state.refreshing) return
         if (state.results !is Results.Loaded) return load()
         input.update { it.copy(refreshing = true) }

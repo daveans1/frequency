@@ -128,6 +128,12 @@ data class PlaylistPage(
     val continuation: String?,
 )
 
+/**
+ * One of YouTube Music's charts with its songs, for Trending on Search. [title] is the chart's own
+ * name from the Charts page ("Trending 20 Nigeria", "Daily Top Music Videos - Global").
+ */
+data class Chart(val playlistId: String, val title: String, val songs: List<Song>)
+
 /** A tile in Search's Browse grid: a mood or a genre. */
 data class MoodCategory(
     val title: String,

@@ -59,7 +59,8 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, Relax, Energize, Focus, Workout), a Daily Mix hero card with a play button, Jump back in (your last 20 songs, three across, scrolling sideways, with a History link), New releases (horizontal row). Account photo top right.
 
 ### Search
-- **Empty:** search field, Recent searches (each removable, plus Clear all), and a Browse grid of genres and moods: plain cards with the name, no colour (YouTube's mood colours clashed with the Stack look; David, 4 December 2026).
+- **Empty:** search field, Trending, Recent searches (each removable, plus Clear all), and a Browse grid of genres and moods: plain cards with the name, no colour (YouTube's mood colours clashed with the Stack look; David, 4 December 2026).
+- **Trending (David's request, 13 December 2026):** a row of numbered covers from YouTube Music's charts for the content country: "Trending 20" where the country has it, otherwise the daily top music videos (Global for countries YouTube has no charts for). The chart's name shows under the title. Tapping a song plays the chart from there, a long press opens its options, and See all opens the whole chart as a playlist. Pull to refresh loads it again. If it can't load, the row is left out.
 - **Typing:** suggestions with the typed part dimmed and the completion bold, an arrow to fill the field, and matching songs, albums or artists just above the keyboard.
 - **Results:** filter chips (All, Songs, Albums, Artists, Playlists), a top result card with play, then songs with a three-dot menu each.
 
