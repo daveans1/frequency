@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -25,6 +24,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -61,6 +61,7 @@ import com.daveans.frequency.core.design.component.SwitchRow
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.design.theme.LocalDockClearance
 import com.daveans.frequency.core.innertube.YouTubeClient
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -68,6 +69,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsRoute
 @Serializable internal data object AppearanceRoute
 @Serializable data object PlaybackRoute
+/** Streaming method and the Piped proxy: what "Try another method" on the player opens. */
+@Serializable data object StreamingMethodRoute
+@Serializable internal data object MusicVideosRoute
 @Serializable internal data object CommentsPrivacyRoute
 @Serializable internal data object AboutRoute
 @Serializable internal data object LicencesRoute
@@ -86,21 +90,57 @@ fun NavGraphBuilder.settingsGraph(
         SignInScreen(actions = extras.account, onDone = back, onBack = back)
     }
     composable<SettingsRoute> {
+        val viewModel = viewModel { SettingsViewModel(settingsRepository) }
+        val settings by viewModel.settings.collectAsStateWithLifecycle()
         SettingsPage(title = stringResource(R.string.settings_title), onBack = back) {
+            // The switches people change most, without opening a page (David, 13 December 2026).
+            item { SectionHeader(stringResource(R.string.settings_quick)) }
             item {
-                NavigationRow(
-                    title = stringResource(R.string.settings_appearance),
-                    summary = stringResource(R.string.settings_appearance_summary),
-                    icon = Icons.Rounded.Palette,
-                    onClick = { navController.navigate(AppearanceRoute) },
+                SwitchRow(
+                    title = stringResource(R.string.video_play),
+                    summary = stringResource(R.string.video_play_short),
+                    checked = settings.playVideos,
+                    onCheckedChange = { on -> viewModel.update { it.copy(playVideos = on) } },
                 )
             }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.video_wifi_only),
+                    summary = stringResource(R.string.video_wifi_only_summary),
+                    checked = settings.videoWifiOnly,
+                    onCheckedChange = { on -> viewModel.update { it.copy(videoWifiOnly = on) } },
+                )
+            }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.downloads_wifi_only),
+                    summary = stringResource(R.string.downloads_wifi_only_summary),
+                    checked = settings.downloadWifiOnly,
+                    onCheckedChange = { on -> viewModel.update { it.copy(downloadWifiOnly = on) } },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.downloads_limit),
+                    value = limitLabel(settings.downloadLimitMb),
+                    onClick = { navController.navigate(DownloadsStorageRoute) },
+                )
+            }
+            item { SectionHeader(stringResource(R.string.settings_all), Modifier.padding(top = 16.dp)) }
             item {
                 NavigationRow(
                     title = stringResource(R.string.settings_playback),
                     summary = stringResource(R.string.settings_playback_summary),
                     icon = Icons.Rounded.GraphicEq,
                     onClick = { navController.navigate(PlaybackRoute) },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.video_section),
+                    summary = stringResource(R.string.settings_videos_summary),
+                    icon = Icons.Rounded.OndemandVideo,
+                    onClick = { navController.navigate(MusicVideosRoute) },
                 )
             }
             item {
@@ -113,10 +153,10 @@ fun NavGraphBuilder.settingsGraph(
             }
             item {
                 NavigationRow(
-                    title = stringResource(R.string.settings_backup),
-                    summary = stringResource(R.string.settings_backup_summary),
-                    icon = Icons.Rounded.Backup,
-                    onClick = { navController.navigate(BackupRoute) },
+                    title = stringResource(R.string.settings_appearance),
+                    summary = stringResource(R.string.settings_appearance_summary),
+                    icon = Icons.Rounded.Palette,
+                    onClick = { navController.navigate(AppearanceRoute) },
                 )
             }
             item {
@@ -125,6 +165,14 @@ fun NavGraphBuilder.settingsGraph(
                     summary = stringResource(R.string.settings_comments_privacy_summary),
                     icon = Icons.Rounded.ChatBubble,
                     onClick = { navController.navigate(CommentsPrivacyRoute) },
+                )
+            }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.settings_backup),
+                    summary = stringResource(R.string.settings_backup_summary),
+                    icon = Icons.Rounded.Backup,
+                    onClick = { navController.navigate(BackupRoute) },
                 )
             }
             item {
@@ -174,8 +222,46 @@ fun NavGraphBuilder.settingsGraph(
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         val automatic = stringResource(R.string.playback_method_automatic)
         val pipedLabel = stringResource(R.string.piped_only)
+        // Most changed first: autoplay and quality; the streaming method, for troubleshooting, last.
         SettingsPage(title = stringResource(R.string.settings_playback), onBack = back) {
-            item { SectionHeader(stringResource(R.string.playback_method)) }
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.playback_autoplay),
+                    summary = stringResource(R.string.playback_autoplay_summary),
+                    checked = settings.autoplay,
+                    onCheckedChange = viewModel::setAutoplay,
+                )
+            }
+            audioSettings(viewModel, settings)
+            item {
+                SwitchRow(
+                    title = stringResource(R.string.playback_hide_video_only),
+                    summary = stringResource(R.string.playback_hide_video_only_summary),
+                    checked = settings.hideVideoOnlyResults,
+                    onCheckedChange = viewModel::setHideVideoOnly,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+            item { SectionHeader(stringResource(R.string.playback_advanced), Modifier.padding(top = 12.dp)) }
+            item {
+                NavigationRow(
+                    title = stringResource(R.string.playback_method),
+                    value = when (settings.pinnedStreamClient) {
+                        null -> automatic
+                        PIPED -> pipedLabel
+                        else -> settings.pinnedStreamClient
+                    },
+                    onClick = { navController.navigate(StreamingMethodRoute) },
+                )
+            }
+        }
+    }
+    composable<StreamingMethodRoute> {
+        val viewModel = viewModel { SettingsViewModel(settingsRepository) }
+        val settings by viewModel.settings.collectAsStateWithLifecycle()
+        val automatic = stringResource(R.string.playback_method_automatic)
+        val pipedLabel = stringResource(R.string.piped_only)
+        SettingsPage(title = stringResource(R.string.playback_method), onBack = back) {
             item {
                 Text(
                     stringResource(R.string.playback_method_note),
@@ -193,25 +279,14 @@ fun NavGraphBuilder.settingsGraph(
                     onSelect = viewModel::setPinnedStreamClient,
                 )
             }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.playback_hide_video_only),
-                    summary = stringResource(R.string.playback_hide_video_only_summary),
-                    checked = settings.hideVideoOnlyResults,
-                    onCheckedChange = viewModel::setHideVideoOnly,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.playback_autoplay),
-                    summary = stringResource(R.string.playback_autoplay_summary),
-                    checked = settings.autoplay,
-                    onCheckedChange = viewModel::setAutoplay,
-                )
-            }
             pipedSettings(viewModel, settings)
-            audioSettings(viewModel, settings)
+        }
+    }
+    composable<MusicVideosRoute> {
+        val viewModel = viewModel { SettingsViewModel(settingsRepository) }
+        val settings by viewModel.settings.collectAsStateWithLifecycle()
+        SettingsPage(title = stringResource(R.string.video_section), onBack = back) {
+            videoSettings(viewModel, settings, openDownloads = { navController.navigate(DownloadsStorageRoute) })
         }
     }
     composable<CommentsPrivacyRoute> {
@@ -387,14 +462,13 @@ internal fun SettingsPage(
             onBack = onBack,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
+        // The dock and mini player float over Settings too; the clearance keeps the last row above them.
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.navigationBars),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = FrequencyDimens.ScreenPadding,
                 end = FrequencyDimens.ScreenPadding,
-                bottom = 24.dp,
+                bottom = LocalDockClearance.current + 24.dp,
             ),
             content = content,
         )

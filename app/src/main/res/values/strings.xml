@@ -49,11 +49,67 @@
         <item quantity="other">Downloading %d songs</item>
     </plurals>
     <string name="download_removed">Download removed</string>
-    <string name="download_limit_reached">Downloads are full. Raise the limit in Settings or remove some.</string>
-    <string name="options_remove_download">Remove download</string>
+    <string name="download_limit_reached">Downloads are full. Raise the limit or remove some.</string>
+    <string name="download_change_limit">Change limit</string>
+    <string name="download_settings">Settings</string>
+    <!-- %1$s: "Downloading 12 songs"; %2$s and %3$s: sizes such as "8.4 GB" and "10 GB". -->
+    <string name="download_near_limit">%1$s. Storage is almost full: about %2$s of %3$s.</string>
+    <plurals name="download_videos_started">
+        <item quantity="one">Downloading %d music video</item>
+        <item quantity="other">Downloading %d music videos</item>
+    </plurals>
+    <string name="download_video_removed">Video removed</string>
+    <plurals name="download_videos_count">
+        <item quantity="one">%d music video</item>
+        <item quantity="other">%d music videos</item>
+    </plurals>
+    <!-- %1$s: "Downloading 12 songs"; %2$s: "8 music videos". -->
+    <string name="download_songs_and_videos_started">%1$s and %2$s</string>
+
+    <!-- The download sheet: what to save, and what it costs, before it starts. -->
+    <string name="download_sheet_title">Download</string>
+    <plurals name="download_sheet_title_many">
+        <item quantity="one">Download %d song</item>
+        <item quantity="other">Download %d songs</item>
+    </plurals>
+    <string name="download_choice_song">Song</string>
+    <string name="download_choice_video">Video · %1$dp</string>
+    <string name="download_choice_about">About %1$s</string>
+    <string name="download_choice_about_usual">About %1$s · your usual quality</string>
+    <string name="download_choice_saved_remove">Saved on your phone. Tap to remove.</string>
+    <string name="download_choice_video_saved_remove">Saved on your phone. Tap to remove the video (the song stays).</string>
+    <string name="download_choice_saving">Downloading…</string>
+    <string name="download_choice_saving_percent">Downloading, %1$d%%</string>
+    <string name="download_choice_failed">Didn\'t finish. Tap to try again.</string>
+    <string name="download_video_looking">Looking for a music video…</string>
+    <string name="download_video_none">This song has no music video.</string>
+    <string name="download_bulk_songs">Songs</string>
+    <string name="download_bulk_songs_all_saved">All already saved</string>
+    <plurals name="download_bulk_songs_summary">
+        <item quantity="one">%1$d to save · about %2$s</item>
+        <item quantity="other">%1$d to save · about %2$s</item>
+    </plurals>
+    <string name="download_bulk_videos">Also download music videos</string>
+    <string name="download_bulk_videos_summary">About 10 times the size of the songs</string>
+    <string name="download_bulk_checking">Checking which songs have videos, %1$d of %2$d</string>
+    <string name="download_bulk_no_videos">None of these songs have music videos.</string>
+    <string name="download_bulk_videos_found">%1$d of %2$d have music videos · about %3$s</string>
+    <string name="download_bulk_quality">Video quality</string>
+    <string name="download_quality_lines">%1$dp</string>
+    <string name="download_cancel">Cancel</string>
+    <string name="download_confirm">Download</string>
+    <string name="download_cost_storage">Downloads will use about %1$s of your %2$s limit. %3$s free on this phone.</string>
+    <string name="download_cost_near_limit">Downloads will use about %1$s of your %2$s limit. Storage is almost full.</string>
+    <string name="download_cost_over_limit">Downloads would use about %1$s, more than your %2$s limit.</string>
+    <string name="download_cost_offline">You\'re offline. Downloads start when you\'re back online.</string>
+    <string name="download_cost_waits_wifi">You\'re on mobile data, so this waits for Wi-Fi.</string>
+    <string name="download_cost_uses_data">You\'re on mobile data. This uses about %1$s of data.</string>
+    <string name="download_cost_uses_data_one">You\'re on mobile data. This downloads now, using data.</string>
+    <string name="download_videos_cancelled">Video downloads cancelled</string>
+    <string name="options_downloaded">Downloaded</string>
     <string name="options_downloading">Downloading…</string>
     <string name="options_download_waiting">Waiting to download</string>
-    <string name="download_waiting_wifi">Will download when you\'re on Wi-Fi. You can change this in Settings › Downloads.</string>
+    <string name="download_waiting_wifi">Will download when you\'re on Wi-Fi.</string>
     <string name="update_banner">Frequency %1$s is ready</string>
     <string name="update_banner_action">Update</string>
     <string name="crash_banner">Frequency closed unexpectedly last time</string>

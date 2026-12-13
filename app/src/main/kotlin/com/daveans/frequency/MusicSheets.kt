@@ -106,9 +106,12 @@ fun SongOptionsSheet(
     handlers: SongOptionHandlers,
     onDismiss: () -> Unit,
     fromPlayer: Boolean = false,
+    /** Its music video is saved on the phone. */
+    videoSaved: Boolean = false,
 ) {
     val colors = FrequencyTheme.colors
     fun run(action: () -> Unit): () -> Unit = { onDismiss(); action() }
+    val saved = downloadState == DownloadState.Done || (videoSaved && downloadState == null)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -140,12 +143,12 @@ fun SongOptionsSheet(
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuickAction(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.options_add_to_playlist), run(handlers.addToPlaylist), Modifier.weight(1f))
                 QuickAction(
-                    if (downloadState == DownloadState.Done) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                    if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                     stringResource(
-                        when (downloadState) {
-                            DownloadState.Done -> R.string.options_remove_download
-                            DownloadState.Queued -> R.string.options_download_waiting
-                            DownloadState.Downloading -> R.string.options_downloading
+                        when {
+                            saved -> R.string.options_downloaded
+                            downloadState == DownloadState.Queued -> R.string.options_download_waiting
+                            downloadState == DownloadState.Downloading -> R.string.options_downloading
                             else -> R.string.options_download
                         },
                     ),
