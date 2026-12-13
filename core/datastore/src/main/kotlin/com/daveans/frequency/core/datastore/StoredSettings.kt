@@ -5,6 +5,7 @@ import androidx.datastore.core.Serializer
 import com.daveans.frequency.core.model.StreamQuality
 import com.daveans.frequency.core.model.ThemeMode
 import com.daveans.frequency.core.model.UserSettings
+import com.daveans.frequency.core.model.VIDEO_HOLD_SPEEDS
 import com.daveans.frequency.core.model.VIDEO_QUALITIES
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -37,6 +38,9 @@ internal data class StoredSettings(
     val videoQuality: Int = 720,
     val videoWifiOnly: Boolean = false,
     val videoCaptions: Boolean = true,
+    val videoGesturesLocked: Boolean = false,
+    val videoHoldSpeed: Float = 2f,
+    val videoPictureInPicture: Boolean = true,
     val downloadWifiOnly: Boolean = true,
     val downloadLimitMb: Long = 5L * 1024,
     val autoDownloadLiked: Boolean = false,
@@ -67,6 +71,9 @@ internal data class StoredSettings(
         videoQuality = VIDEO_QUALITIES.firstOrNull { it == videoQuality } ?: 720,
         videoWifiOnly = videoWifiOnly,
         videoCaptions = videoCaptions,
+        videoGesturesLocked = videoGesturesLocked,
+        videoHoldSpeed = VIDEO_HOLD_SPEEDS.firstOrNull { it == videoHoldSpeed } ?: 2f,
+        videoPictureInPicture = videoPictureInPicture,
         downloadWifiOnly = downloadWifiOnly,
         downloadLimitMb = downloadLimitMb.coerceAtLeast(256),
         autoDownloadLiked = autoDownloadLiked,
@@ -99,6 +106,9 @@ internal data class StoredSettings(
             videoQuality = s.videoQuality,
             videoWifiOnly = s.videoWifiOnly,
             videoCaptions = s.videoCaptions,
+            videoGesturesLocked = s.videoGesturesLocked,
+            videoHoldSpeed = s.videoHoldSpeed,
+            videoPictureInPicture = s.videoPictureInPicture,
             downloadWifiOnly = s.downloadWifiOnly,
             downloadLimitMb = s.downloadLimitMb,
             autoDownloadLiked = s.autoDownloadLiked,

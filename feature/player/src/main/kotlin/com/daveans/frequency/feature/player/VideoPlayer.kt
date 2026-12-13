@@ -1,6 +1,20 @@
 package com.daveans.frequency.feature.player
 
 import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Rational
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.util.Consumer
+import kotlin.math.roundToInt
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
@@ -10,8 +24,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +39,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
 import androidx.compose.material.icons.rounded.Fullscreen
@@ -45,6 +62,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +77,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +102,7 @@ import com.daveans.frequency.core.design.component.largeThumbnail
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.Lrc
 import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.core.model.VIDEO_HOLD_SPEEDS
 import com.daveans.frequency.core.model.VIDEO_QUALITIES
 import com.daveans.frequency.core.player.PlaybackState
 import com.daveans.frequency.core.player.PlayerConnection
@@ -97,7 +121,121 @@ class VideoOptions(
     val quality: Int = 720,
     val onCaptionsChange: (Boolean) -> Unit = {},
     val onQualityChange: (Int) -> Unit = {},
+    /** Double-tap seeking and hold-to-speed-up are off, so a stray touch can't change anything. */
+    val gesturesLocked: Boolean = false,
+    val onGesturesLockedChange: (Boolean) -> Unit = {},
+    /** The speed while the video is held down. */
+    val holdSpeed: Float = 2f,
+    val onHoldSpeedChange: (Float) -> Unit = {},
+    /** Leaving the app while a video plays shows it in a small floating window. */
+    val pictureInPicture: Boolean = true,
 )
+
+// ---- picture-in-picture ----
+
+private fun Context.supportsPictureInPicture(): Boolean =
+    packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+/**
+ * While [enabled], going home (or to another app) puts the activity in picture-in-picture: by
+ * itself on Android 12 and later, or from the "user is leaving" hint before that.
+ */
+@Composable
+internal fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float) {
+    val context = LocalContext.current
+    val activity = context.findActivity() as? ComponentActivity ?: return
+    if (!context.supportsPictureInPicture()) return
+    DisposableEffect(activity, enabled, aspect) {
+        val ratio = aspect.coerceIn(PIP_MIN_ASPECT, PIP_MAX_ASPECT)
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational((ratio * 1000).roundToInt(), 1000))
+            .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAutoEnterEnabled(enabled) }
+            .build()
+        runCatching { activity.setPictureInPictureParams(params) }
+        val onLeave = Runnable {
+            if (enabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) runCatching { activity.enterPictureInPictureMode(params) }
+        }
+        activity.addOnUserLeaveHintListener(onLeave)
+        onDispose {
+            activity.removeOnUserLeaveHintListener(onLeave)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching { activity.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }
+            }
+        }
+    }
+}
+
+/** Whether the app is showing in a picture-in-picture window right now. */
+@Composable
+internal fun rememberIsInPictureInPicture(): Boolean {
+    val activity = LocalContext.current.findActivity() as? ComponentActivity ?: return false
+    var inPip by remember { mutableStateOf(activity.isInPictureInPictureMode) }
+    DisposableEffect(activity) {
+        val listener = Consumer<PictureInPictureModeChangedInfo> { info -> inPip = info.isInPictureInPictureMode }
+        activity.addOnPictureInPictureModeChangedListener(listener)
+        onDispose { activity.removeOnPictureInPictureModeChangedListener(listener) }
+    }
+    return inPip
+}
+
+/** The video alone, filling the picture-in-picture window. */
+@Composable
+internal fun PictureInPictureVideo(connection: PlayerConnection, state: PlaybackState) {
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        VideoSurface(connection, state.isPlaying, Modifier.fillMaxSize().aspectRatio(state.videoAspect()))
+    }
+}
+
+/**
+ * Hold anywhere on the video to play faster (at [VideoOptions.holdSpeed]) until the finger lifts.
+ * The speed always goes back to normal on release, and if the view goes away mid-hold.
+ */
+@Composable
+private fun rememberHoldToSpeedUp(connection: PlayerConnection, options: VideoOptions): HoldState {
+    val hold = remember { HoldState() }
+    DisposableEffect(Unit) {
+        onDispose { if (hold.held) connection.setSpeed(1f) }
+    }
+    hold.start = {
+        if (!options.gesturesLocked) {
+            hold.held = true
+            connection.setSpeed(options.holdSpeed)
+        }
+    }
+    hold.stop = {
+        if (hold.held) {
+            hold.held = false
+            connection.setSpeed(1f)
+        }
+    }
+    return hold
+}
+
+@Stable
+private class HoldState {
+    var held by mutableStateOf(false)
+    var start: () -> Unit = {}
+    var stop: () -> Unit = {}
+}
+
+/** "2× ▸▸" at the top of the video while it is held. */
+@Composable
+private fun SpeedBadge(speed: Float, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.6f))
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(formatSpeed(speed), style = FrequencyTheme.type.bodyStrong, color = Color.White)
+        Icon(Icons.Rounded.FastForward, contentDescription = null, tint = Color.White, modifier = Modifier.padding(start = 4.dp).size(18.dp))
+    }
+}
+
+/** 2f is "2×", 1.5f is "1.5×". */
+internal fun formatSpeed(speed: Float): String =
+    (if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()) + "×"
 
 /**
  * The song to find lyrics for. A music video often has an intro, so its timing differs from the
@@ -149,10 +287,21 @@ internal fun InlineVideo(
     val connection = player.connection
     val label = stringResource(R.string.video_fullscreen)
     var menuOpen by remember { mutableStateOf(false) }
+    val hold = rememberHoldToSpeedUp(connection, options)
     Box(
         modifier
             .background(Color.Black)
-            .clickable(onClickLabel = label, onClick = onFullscreen),
+            .semantics { onClick(label) { onFullscreen(); true } }
+            .pointerInput(options.gesturesLocked, options.holdSpeed) {
+                detectTapGestures(
+                    onTap = { onFullscreen() },
+                    onLongPress = { hold.start() },
+                    onPress = {
+                        tryAwaitRelease()
+                        hold.stop()
+                    },
+                )
+            },
     ) {
         Cover(
             url = largeThumbnail(song?.thumbnailUrl),
@@ -162,6 +311,7 @@ internal fun InlineVideo(
             modifier = Modifier.fillMaxSize(),
         )
         VideoSurface(connection, state.isPlaying, Modifier.fillMaxSize())
+        if (hold.held) SpeedBadge(options.holdSpeed, Modifier.align(Alignment.TopCenter).padding(top = 10.dp))
         if (options.captions) {
             VideoCaptions(
                 lyrics,
@@ -243,6 +393,35 @@ private fun VideoOptionsMenu(expanded: Boolean, onDismiss: () -> Unit, options: 
             trailingIcon = { Switch(checked = options.captions, onCheckedChange = null) },
             onClick = { options.onCaptionsChange(!options.captions) },
         )
+        DropdownMenuItem(
+            text = {
+                Column {
+                    Text(stringResource(R.string.video_lock))
+                    Text(stringResource(R.string.video_lock_summary), style = FrequencyTheme.type.caption, color = colors.textSecondary)
+                }
+            },
+            leadingIcon = { Icon(if (options.gesturesLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, contentDescription = null) },
+            trailingIcon = { Switch(checked = options.gesturesLocked, onCheckedChange = null) },
+            onClick = { options.onGesturesLockedChange(!options.gesturesLocked) },
+        )
+        HorizontalDivider()
+        Text(
+            stringResource(R.string.video_hold_speed),
+            style = FrequencyTheme.type.caption,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        VIDEO_HOLD_SPEEDS.forEach { speed ->
+            DropdownMenuItem(
+                text = { Text(formatSpeed(speed)) },
+                enabled = !options.gesturesLocked,
+                trailingIcon = { if (speed == options.holdSpeed) Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.video_quality_chosen)) },
+                onClick = {
+                    onDismiss()
+                    if (speed != options.holdSpeed) options.onHoldSpeedChange(speed)
+                },
+            )
+        }
         HorizontalDivider()
         Text(
             stringResource(R.string.video_quality_title),
@@ -327,6 +506,16 @@ internal fun FullscreenVideo(
     BackHandler(onBack = onExit)
 
     var controlsShown by rememberSaveable { mutableStateOf(true) }
+    val toggleLabel = stringResource(if (controlsShown) R.string.video_hide_controls else R.string.video_show_controls)
+    val hold = rememberHoldToSpeedUp(connection, options)
+    var seekFlash by remember { mutableStateOf<SeekFlash?>(null) }
+    // Pinch out to fill the screen (cropping the edges), pinch in to see the whole picture.
+    var fill by rememberSaveable { mutableStateOf(false) }
+    var seekFlashCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(seekFlashCount) {
+        delay(SEEK_FLASH_MS)
+        seekFlash = null
+    }
     // Any touch on the controls restarts the countdown that hides them.
     var touches by remember { mutableIntStateOf(0) }
     LaunchedEffect(controlsShown, state.isPlaying, touches) {
@@ -341,22 +530,50 @@ internal fun FullscreenVideo(
             Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClickLabel = stringResource(if (controlsShown) R.string.video_hide_controls else R.string.video_show_controls),
-                ) {
-                    controlsShown = !controlsShown
-                    touches++
+                .semantics {
+                    onClick(toggleLabel) {
+                        controlsShown = !controlsShown
+                        true
+                    }
+                }
+                .clipToBounds()
+                .pointerInput(options.gesturesLocked) {
+                    if (!options.gesturesLocked) detectPinch { zoomedIn -> fill = zoomedIn }
+                }
+                .pointerInput(options.gesturesLocked, options.holdSpeed) {
+                    detectTapGestures(
+                        onTap = {
+                            controlsShown = !controlsShown
+                            touches++
+                        },
+                        // Double-tap the left half to go back 10 seconds, the right half to go forward.
+                        onDoubleTap = if (options.gesturesLocked) {
+                            null
+                        } else {
+                            { at ->
+                                val forward = at.x > size.width / 2
+                                connection.seekBy(if (forward) SEEK_STEP_MS else -SEEK_STEP_MS)
+                                seekFlash = if (forward) SeekFlash.Forward else SeekFlash.Back
+                                seekFlashCount++
+                            }
+                        },
+                        onLongPress = { hold.start() },
+                        onPress = {
+                            tryAwaitRelease()
+                            hold.stop()
+                        },
+                    )
                 },
             contentAlignment = Alignment.Center,
         ) {
             val aspect = state.videoAspect()
             val screenAspect = constraints.maxWidth.toFloat() / constraints.maxHeight.coerceAtLeast(1)
-            val fit = if (screenAspect > aspect) {
-                Modifier.fillMaxHeight().aspectRatio(aspect, matchHeightConstraintsFirst = true)
-            } else {
-                Modifier.fillMaxWidth().aspectRatio(aspect)
+            val fit = when {
+                // Filling: the picture keeps its shape and runs past the screen on two sides.
+                fill && screenAspect > aspect -> Modifier.requiredSize(maxWidth, maxWidth / aspect)
+                fill -> Modifier.requiredSize(maxHeight * aspect, maxHeight)
+                screenAspect > aspect -> Modifier.fillMaxHeight().aspectRatio(aspect, matchHeightConstraintsFirst = true)
+                else -> Modifier.fillMaxWidth().aspectRatio(aspect)
             }
             if (state.video.playing) {
                 VideoSurface(connection, state.isPlaying, fit)
@@ -375,6 +592,15 @@ internal fun FullscreenVideo(
                     modifier = Modifier.align(Alignment.BottomCenter).padding(start = 48.dp, end = 48.dp, bottom = bottom),
                 )
             }
+            seekFlash?.let { flash ->
+                SeekFlashLabel(
+                    forward = flash == SeekFlash.Forward,
+                    modifier = Modifier
+                        .align(if (flash == SeekFlash.Forward) Alignment.CenterEnd else Alignment.CenterStart)
+                        .padding(horizontal = 64.dp),
+                )
+            }
+            if (hold.held) SpeedBadge(options.holdSpeed, Modifier.align(Alignment.TopCenter).padding(top = 24.dp))
             AnimatedVisibility(controlsShown, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
                 FullscreenControls(viewModel, lyrics, options, state, song, onExit = onExit, onTouch = { touches++ })
             }
@@ -459,6 +685,53 @@ private fun FullscreenControls(
     }
 }
 
+private enum class SeekFlash { Back, Forward }
+
+/**
+ * Watches two-finger pinches without taking the touches from the other gestures. When the
+ * fingers lift, a pinch that spread past 15% reports true (fill), one that closed past 15% false.
+ */
+private suspend fun PointerInputScope.detectPinch(onPinch: (zoomedIn: Boolean) -> Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        var zoom = 1f
+        var pinched = false
+        do {
+            val event = awaitPointerEvent()
+            if (event.changes.count { it.pressed } >= 2) {
+                zoom *= event.calculateZoom()
+                pinched = true
+            }
+        } while (event.changes.any { it.pressed })
+        if (pinched && zoom > 1.15f) onPinch(true)
+        if (pinched && zoom < 0.87f) onPinch(false)
+    }
+}
+
+/** "−10 s" or "+10 s" on the side that was double-tapped. */
+@Composable
+private fun SeekFlashLabel(forward: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.55f))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (forward) Icons.Rounded.Forward10 else Icons.Rounded.Replay10,
+            contentDescription = null,
+            tint = Color.White,
+        )
+        Text(
+            stringResource(if (forward) R.string.video_seek_forward else R.string.video_seek_back),
+            style = FrequencyTheme.type.bodyStrong,
+            color = Color.White,
+            modifier = Modifier.padding(start = 6.dp),
+        )
+    }
+}
+
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -466,3 +739,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 private const val CONTROLS_HIDE_MS = 3_000L
+private const val PIP_MIN_ASPECT = 0.42f
+private const val PIP_MAX_ASPECT = 2.39f
+private const val SEEK_STEP_MS = 10_000L
+private const val SEEK_FLASH_MS = 700L

@@ -159,6 +159,11 @@
     <string name="video_quality_title">Quality</string>
     <string name="video_quality_lines">%1$dp</string>
     <string name="video_quality_chosen">Chosen</string>
+    <string name="video_lock">Lock gestures</string>
+    <string name="video_lock_summary">Double-tap and hold do nothing</string>
+    <string name="video_hold_speed">Speed while held</string>
+    <string name="video_seek_forward">+10 s</string>
+    <string name="video_seek_back">−10 s</string>
     <string name="details_video">Video</string>
     <string name="details_video_value">%1$dp %2$s</string>
 </resources>
