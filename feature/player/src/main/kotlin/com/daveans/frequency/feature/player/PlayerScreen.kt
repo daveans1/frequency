@@ -111,7 +111,6 @@ import com.daveans.frequency.core.design.theme.rememberReduceMotion
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.player.PlaybackError
 import com.daveans.frequency.core.player.PlaybackState
-import com.daveans.frequency.core.player.PlayerConnection
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
@@ -135,6 +134,7 @@ fun PlayerOverlay(
     onOpenEqualizer: () -> Unit,
     onOpenSongDetails: () -> Unit,
     onTryAnotherMethod: () -> Unit,
+    videoOptions: VideoOptions = VideoOptions(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val song = state.current
@@ -147,6 +147,9 @@ fun PlayerOverlay(
     // Fullscreen ends with the video: the switch went back to Song, or the next song has none.
     if (fullscreen && (song == null || !state.video.wanted || !state.video.available || !sheet.isExpanded)) fullscreen = false
     if (song == null || sheet.fraction <= 0f) return
+    // While a video plays, its lyrics come with it, for captions and for the lyrics screen.
+    val lyricsSong = lyricsSongFor(song, state)
+    LaunchedEffect(lyricsSong.id, state.video.playing) { if (state.video.playing) lyrics.load(lyricsSong) }
 
     val tint by rememberPlayerTint(song.thumbnailUrl, tintFromCover)
     val scope = rememberCoroutineScope()
@@ -233,6 +236,8 @@ fun PlayerOverlay(
                 // The inline video gives way to fullscreen, and isn't loaded under open lyrics.
                 showVideo = !fullscreen && lyricsOffset > 0f,
                 onFullscreen = { fullscreen = true },
+                lyrics = lyrics,
+                videoOptions = videoOptions,
             )
             if (lyricsOffset < height) {
                 Box(
@@ -248,12 +253,19 @@ fun PlayerOverlay(
                         ),
                 ) {
                     LyricsBackdrop(song.thumbnailUrl, tint)
-                    LyricsContent(lyrics = lyrics, player = viewModel, state = state, song = song, onClose = { showLyrics = false })
+                    LyricsContent(lyrics = lyrics, player = viewModel, state = state, song = lyricsSong, onClose = { showLyrics = false })
                 }
             }
         }
         if (fullscreen) {
-            FullscreenVideo(viewModel = viewModel, state = state, song = song, onExit = { fullscreen = false })
+            FullscreenVideo(
+                viewModel = viewModel,
+                lyrics = lyrics,
+                options = videoOptions,
+                state = state,
+                song = song,
+                onExit = { fullscreen = false },
+            )
         }
     }
 }
@@ -275,6 +287,8 @@ private fun PlayerContent(
     onTryAnotherMethod: () -> Unit,
     showVideo: Boolean,
     onFullscreen: () -> Unit,
+    lyrics: LyricsViewModel,
+    videoOptions: VideoOptions,
 ) {
     val colors = FrequencyTheme.colors
     val connection = viewModel.connection
@@ -322,7 +336,9 @@ private fun PlayerContent(
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
             CoverStack(
                 state = state,
-                connection = connection,
+                player = viewModel,
+                lyrics = lyrics,
+                videoOptions = videoOptions,
                 showVideo = state.video.playing && showVideo,
                 onFullscreen = onFullscreen,
                 onSkipNext = {
@@ -455,7 +471,9 @@ private fun PlayerContent(
 @Composable
 private fun CoverStack(
     state: PlaybackState,
-    connection: PlayerConnection,
+    player: PlayerViewModel,
+    lyrics: LyricsViewModel,
+    videoOptions: VideoOptions,
     /** Shows the playing music video in the cover's place. */
     showVideo: Boolean,
     onFullscreen: () -> Unit,
@@ -509,7 +527,7 @@ private fun CoverStack(
                 },
             )
         if (showVideo) {
-            InlineVideo(connection, state, state.current, onFullscreen, front.clip(FrequencyShapes.Card))
+            InlineVideo(player, lyrics, videoOptions, state, state.current, onFullscreen, front.clip(FrequencyShapes.Card))
         } else {
             Cover(
                 url = largeThumbnail(state.current?.thumbnailUrl),

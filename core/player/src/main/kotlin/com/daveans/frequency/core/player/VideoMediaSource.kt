@@ -45,10 +45,11 @@ internal class QueueMediaSourceFactory(
     override fun getSupportedTypes(): IntArray = songFactory.supportedTypes
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
-        val videoId = mediaItem.localConfiguration?.uri?.playingVideoId()
-            ?: return songFactory.createMediaSource(mediaItem)
-        val sound = videoFactory.createMediaSource(MediaItem.fromUri(videoSoundUri(videoId)))
-        val picture = videoFactory.createMediaSource(MediaItem.fromUri(videoPictureUri(videoId)))
+        val uri = mediaItem.localConfiguration?.uri
+        val videoId = uri?.playingVideoId() ?: return songFactory.createMediaSource(mediaItem)
+        val height = uri.videoMaxHeight()
+        val sound = videoFactory.createMediaSource(MediaItem.fromUri(videoSoundUri(videoId, height)))
+        val picture = videoFactory.createMediaSource(MediaItem.fromUri(videoPictureUri(videoId, height)))
         return VideoMediaSource(mediaItem, MergingMediaSource(sound, picture))
     }
 }

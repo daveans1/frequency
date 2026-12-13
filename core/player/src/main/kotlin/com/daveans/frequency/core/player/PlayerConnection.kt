@@ -29,6 +29,8 @@ data class PlaybackState(
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val durationMs: Long = 0,
+    /** [durationMs] comes from the playing stream itself, not the song's listed length. */
+    val durationKnown: Boolean = false,
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val error: PlaybackError? = null,
@@ -388,6 +390,7 @@ class PlayerConnection(private val context: Context) {
                 isPlaying = c.isPlaying,
                 isBuffering = c.playbackState == Player.STATE_BUFFERING,
                 durationMs = c.duration.takeIf { it > 0 } ?: c.currentMediaItem?.toSong()?.durationMs ?: 0L,
+                durationKnown = c.duration > 0,
                 shuffle = c.shuffleModeEnabled,
                 repeatMode = c.repeatMode,
                 error = describe(c),
