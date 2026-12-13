@@ -59,6 +59,7 @@ import androidx.media3.common.Player
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.FrequencySnackbarHost
+import com.daveans.frequency.core.design.component.dismissMessageOnTapElsewhere
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SwitchRow
@@ -117,7 +118,7 @@ fun UpNextSheet(
         shape = FrequencyShapes.Sheet,
         containerColor = colors.background,
     ) {
-        Box(Modifier.fillMaxHeight(0.85f)) {
+        Box(Modifier.fillMaxHeight(0.85f).dismissMessageOnTapElsewhere(messages.hostState, messages.area)) {
             Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding()) {
                 state.current?.let { current ->
                     Text(stringResource(R.string.up_next_now_playing), style = FrequencyTheme.type.label, color = colors.textSecondary)
@@ -260,7 +261,7 @@ fun UpNextSheet(
                     }
                 }
             }
-            FrequencySnackbarHost(messages.hostState, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+            FrequencySnackbarHost(messages.hostState, Modifier.align(Alignment.BottomCenter).padding(16.dp), area = messages.area)
         }
     }
 }

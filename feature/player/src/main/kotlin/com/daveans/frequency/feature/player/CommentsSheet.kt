@@ -69,6 +69,7 @@ import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.FrequencySnackbarHost
+import com.daveans.frequency.core.design.component.dismissMessageOnTapElsewhere
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
@@ -250,7 +251,7 @@ fun CommentsSheet(
             }
             HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
 
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).dismissMessageOnTapElsewhere(messages.hostState, messages.area)) {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                     when (state.status) {
                         CommentsStatus.Idle, CommentsStatus.Loading -> items(5) { CommentPlaceholder() }
@@ -289,7 +290,7 @@ fun CommentsSheet(
                         }
                     }
                 }
-                FrequencySnackbarHost(messages.hostState, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+                FrequencySnackbarHost(messages.hostState, Modifier.align(Alignment.BottomCenter).padding(16.dp), area = messages.area)
             }
 
             HorizontalDivider(color = colors.divider)
