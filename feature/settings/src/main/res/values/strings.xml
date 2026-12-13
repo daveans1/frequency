@@ -27,7 +27,7 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_appearance">Appearance</string>
-    <string name="settings_appearance_summary">Theme, player colour, content language and country</string>
+    <string name="settings_appearance_summary">Theme, player colour and glow</string>
     <string name="settings_playback">Playback and audio</string>
     <string name="settings_playback_summary">Autoplay, quality, normalize volume, crossfade</string>
     <string name="playback_method">Streaming method</string>
@@ -35,8 +35,25 @@
     <string name="playback_method_automatic">Automatic (recommended)</string>
     <string name="playback_hide_video_only">Hide video-only results</string>
     <string name="playback_hide_video_only_summary">Music videos already play as their song version. This hides the rest from search.</string>
-    <string name="settings_comments_privacy">Comments and privacy</string>
-    <string name="settings_comments_privacy_summary">Comment dots, hidden people, listening history</string>
+    <string name="settings_comments">Comments</string>
+    <string name="settings_comments_summary">Comment dots on the seek bar, hidden people</string>
+    <string name="settings_privacy">Listening history and privacy</string>
+    <string name="settings_privacy_summary">Pause or clear what you\'ve played</string>
+    <string name="settings_content">Home and search</string>
+    <string name="settings_content_summary">Content language and country, video-only results</string>
+    <string name="settings_group_listening">Listening</string>
+    <string name="settings_group_personalise">Personalise</string>
+    <string name="settings_group_data">Your data</string>
+    <string name="settings_group_app">Frequency</string>
+    <string name="settings_about_summary_version">Version %1$s, updates, source code, licences</string>
+    <string name="appearance_player">Player</string>
+    <string name="content_search">Search</string>
+    <string name="downloads_when">When to download</string>
+    <string name="backup_save_section">Back up</string>
+    <string name="backup_restore_section">Restore</string>
+    <string name="about_updates">Updates</string>
+    <string name="about_more">More</string>
+    <string name="history_clear_summary">Removes every song from your history on this phone</string>
     <string name="settings_about">About</string>
     <string name="settings_about_summary">Version, source code, licences</string>
 
@@ -93,8 +110,8 @@
     <string name="downloads_video_quality_note">Used when you download a music video. A 4-minute video is about 30 MB at 480p and 60 MB at 720p. You can pick another quality for each download.</string>
     <!-- %1$s used of %2$s limit; %3$s songs, %4$s videos. -->
     <string name="downloads_used_breakdown">%1$s used of %2$s · Songs %3$s · Videos %4$s</string>
-    <string name="settings_backup">Backup</string>
-    <string name="settings_backup_summary">Back up to a file or restore one</string>
+    <string name="settings_backup">Backup and restore</string>
+    <string name="settings_backup_summary">Back up to a file, weekly backup, restore</string>
     <string name="audio_quality_wifi">Quality on Wi-Fi</string>
     <string name="audio_quality_mobile">Quality on mobile data</string>
     <string name="audio_quality_auto">Auto (High unless the network is metered)</string>
@@ -209,6 +226,7 @@
     <string name="search_kw_backup">export save copy file transfer</string>
     <string name="search_kw_restore">import load transfer new phone</string>
     <string name="search_kw_weekly_backup">automatic scheduled google drive</string>
+    <string name="search_kw_privacy">history incognito private data</string>
     <string name="search_kw_about">version info information</string>
     <string name="search_kw_updates">new version upgrade latest release</string>
     <string name="search_kw_licences">licenses open source credits gpl</string>
