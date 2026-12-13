@@ -130,8 +130,8 @@ fun SwitchRow(
             checked = checked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.background,
-                checkedTrackColor = colors.text,
+                checkedThumbColor = colors.onAccent,
+                checkedTrackColor = colors.accent,
                 uncheckedThumbColor = colors.textSecondary,
                 // The page colour, so the track still shows on a grouped card (which is the surface colour).
                 uncheckedTrackColor = colors.background,
@@ -164,7 +164,7 @@ fun <T> RadioGroup(
                     selected = value == selected,
                     onClick = null,
                     colors = RadioButtonDefaults.colors(
-                        selectedColor = FrequencyTheme.colors.text,
+                        selectedColor = FrequencyTheme.colors.accentStrong,
                         unselectedColor = FrequencyTheme.colors.textSecondary,
                     ),
                 )

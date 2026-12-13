@@ -188,6 +188,11 @@ fun NavGraphBuilder.settingsGraph(
                     )
                 }
             }
+            settingsGroup(R.string.appearance_color_style) {
+                row(Keys.COLOR_STYLE) {
+                    ColorStyleChoice(selected = settings.colorStyle, onSelect = viewModel::setColorStyle)
+                }
+            }
             settingsGroup(R.string.appearance_player) {
                 row(Keys.TINT_PLAYER) {
                     SwitchRow(
@@ -358,7 +363,7 @@ fun NavGraphBuilder.settingsGraph(
                     })
                 },
                 dismissButton = { QuietButton(stringResource(R.string.settings_cancel), { confirmClear = false }) },
-                containerColor = FrequencyTheme.colors.background,
+                containerColor = FrequencyTheme.colors.sheet,
             )
         }
         SettingsPage(title = stringResource(R.string.settings_privacy), onBack = back, focus = focus) {
@@ -525,13 +530,13 @@ private fun UpdateProgress(state: UpdateState, updates: UpdateActions) {
                 LinearProgressIndicator(
                     progress = { progress },
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    color = colors.text,
+                    color = colors.accentStrong,
                     trackColor = colors.placeholder,
                 )
             } else {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    color = colors.text,
+                    color = colors.accentStrong,
                     trackColor = colors.placeholder,
                 )
             }

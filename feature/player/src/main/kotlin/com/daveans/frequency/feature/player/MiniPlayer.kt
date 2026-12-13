@@ -152,7 +152,7 @@ fun MiniPlayer(
                 Modifier
                     .fillMaxWidth(fraction)
                     .height(2.dp)
-                    .background(colors.onDock),
+                    .background(colors.accentStrong),
             )
         }
     }

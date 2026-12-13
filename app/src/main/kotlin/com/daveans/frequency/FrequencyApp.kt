@@ -78,6 +78,7 @@ import com.daveans.frequency.core.design.music.LocalNowPlayingGlow
 import com.daveans.frequency.core.design.music.NowPlayingGlow
 import com.daveans.frequency.core.design.music.ShareLinks
 import com.daveans.frequency.core.design.music.open
+import com.daveans.frequency.core.design.theme.CoverAccent
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -85,6 +86,7 @@ import com.daveans.frequency.core.design.theme.LocalDockClearance
 import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
+import com.daveans.frequency.core.model.ColorStyle
 import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.DownloadedVideo
 import com.daveans.frequency.core.model.PlaylistItem
@@ -113,6 +115,7 @@ import com.daveans.frequency.feature.player.VideoOptions
 import com.daveans.frequency.feature.player.hasPhoneEqualizer
 import com.daveans.frequency.feature.player.openPhoneEqualizer
 import com.daveans.frequency.feature.player.rememberAuraColors
+import com.daveans.frequency.feature.player.rememberCoverAccentSeed
 import com.daveans.frequency.feature.player.rememberPlayerSheetState
 import com.daveans.frequency.feature.search.SearchRoute
 import com.daveans.frequency.feature.search.searchScreen
@@ -304,6 +307,12 @@ fun FrequencyApp(
     val auraColors = rememberAuraColors(
         if (settings.glowWhilePlaying) resizeThumbnail(playback.current?.thumbnailUrl, 120) else null,
     )
+    // Cover colour style: the app's accent follows the playing song's cover.
+    val coverAccentSeed = if (settings.colorStyle == ColorStyle.Cover) {
+        rememberCoverAccentSeed(resizeThumbnail(playback.current?.thumbnailUrl, 120))
+    } else {
+        null
+    }
     val playingSource by playerViewModel.source.collectAsStateWithLifecycle()
     val nowPlayingGlow = remember(playback.current?.id, playingSource, playback.isPlaying, auraColors) {
         NowPlayingGlow(playback.current?.id, playingSource, playback.isPlaying, auraColors)
@@ -314,334 +323,337 @@ fun FrequencyApp(
         LocalNowPlayingGlow provides nowPlayingGlow,
         LocalAccountPhoto provides account?.photoUrl,
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .dismissMessageOnTapElsewhere(snackbar, messageArea)
-                .background(FrequencyTheme.colors.background),
-        ) {
-            val clearance = FrequencyDimens.DockClearance +
-                (if (playback.current != null) FrequencyDimens.MiniPlayerHeight else 0.dp) +
-                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            CompositionLocalProvider(LocalDockClearance provides clearance) {
-                NavHost(
-                    navController = navController,
-                    startDestination = HomeRoute,
-                    modifier = Modifier.fillMaxSize(),
-                    // Tabs crossfade; pages slide a short way from the end edge while fading.
-                    enterTransition = {
-                        if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
-                            fadeIn(FrequencyMotion.short())
-                        } else {
-                            fadeIn(FrequencyMotion.enter()) + slideInHorizontally(FrequencyMotion.enter()) { pageShiftPx }
-                        }
-                    },
-                    exitTransition = {
-                        if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
-                            fadeOut(FrequencyMotion.short())
-                        } else {
-                            fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT))
-                        }
-                    },
-                    popEnterTransition = { fadeIn(FrequencyMotion.enter()) },
-                    popExitTransition = {
-                        fadeOut(FrequencyMotion.exit()) + slideOutHorizontally(FrequencyMotion.exit()) { pageShiftPx }
-                    },
-                ) {
-                    homeScreen(
-                        youTube = container.youTubeMusic,
-                        library = container.libraryRepository,
-                        onOpenAccount = openAccount,
-                        onFindMusic = findMusic,
-                    )
-                    searchScreen(
-                        history = container.searchHistoryRepository,
-                        youTube = container.youTubeMusic,
-                        hideVideoOnly = { container.settings.value.hideVideoOnlyResults },
-                        onOpenAccount = openAccount,
-                    )
-                    libraryScreen(
-                        library = container.libraryRepository,
-                        sync = container.syncManager,
-                        onOpenAccount = openAccount,
-                        onFindMusic = findMusic,
-                    )
-                    browseGraph(
-                        deps = browseDeps,
-                        onBack = { navController.popBackStack() },
-                        onFindMusic = findMusic,
-                    )
-                    settingsGraph(
+        CoverAccent(coverAccentSeed) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .dismissMessageOnTapElsewhere(snackbar, messageArea)
+                    .background(FrequencyTheme.colors.background),
+            ) {
+                val clearance = FrequencyDimens.DockClearance +
+                    (if (playback.current != null) FrequencyDimens.MiniPlayerHeight else 0.dp) +
+                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                CompositionLocalProvider(LocalDockClearance provides clearance) {
+                    NavHost(
                         navController = navController,
-                        settingsRepository = container.settingsRepository,
-                        library = container.libraryRepository,
-                        appInfo = appInfo,
-                        extras = settingsExtras,
-                    )
+                        startDestination = HomeRoute,
+                        modifier = Modifier.fillMaxSize(),
+                        // Tabs crossfade; pages slide a short way from the end edge while fading.
+                        enterTransition = {
+                            if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
+                                fadeIn(FrequencyMotion.short())
+                            } else {
+                                fadeIn(FrequencyMotion.enter()) + slideInHorizontally(FrequencyMotion.enter()) { pageShiftPx }
+                            }
+                        },
+                        exitTransition = {
+                            if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
+                                fadeOut(FrequencyMotion.short())
+                            } else {
+                                fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT))
+                            }
+                        },
+                        popEnterTransition = { fadeIn(FrequencyMotion.enter()) },
+                        popExitTransition = {
+                            fadeOut(FrequencyMotion.exit()) + slideOutHorizontally(FrequencyMotion.exit()) { pageShiftPx }
+                        },
+                    ) {
+                        homeScreen(
+                            youTube = container.youTubeMusic,
+                            library = container.libraryRepository,
+                            onOpenAccount = openAccount,
+                            onFindMusic = findMusic,
+                        )
+                        searchScreen(
+                            history = container.searchHistoryRepository,
+                            youTube = container.youTubeMusic,
+                            hideVideoOnly = { container.settings.value.hideVideoOnlyResults },
+                            onOpenAccount = openAccount,
+                        )
+                        libraryScreen(
+                            library = container.libraryRepository,
+                            sync = container.syncManager,
+                            onOpenAccount = openAccount,
+                            onFindMusic = findMusic,
+                        )
+                        browseGraph(
+                            deps = browseDeps,
+                            onBack = { navController.popBackStack() },
+                            onFindMusic = findMusic,
+                        )
+                        settingsGraph(
+                            navController = navController,
+                            settingsRepository = container.settingsRepository,
+                            library = container.libraryRepository,
+                            appInfo = appInfo,
+                            extras = settingsExtras,
+                        )
+                    }
                 }
+
+                AnimatedVisibility(
+                    visible = currentTab != null || destination.isBrowsePage() || destination.isSettingsPage(),
+                    enter = fadeIn(FrequencyMotion.enter()) + slideInVertically(FrequencyMotion.enter()) { it / 2 },
+                    exit = fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT)) +
+                        slideOutVertically(FrequencyMotion.exit(FrequencyMotion.SHORT)) { it / 2 },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    // A fade behind the floating dock, so pages scrolling under it don't show through
+                    // the gaps around and below it.
+                    val fade = FrequencyTheme.colors.background
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(0f to fade.copy(alpha = 0f), 0.3f to fade.copy(alpha = 0.9f), 0.55f to fade))
+                            .navigationBarsPadding(),
+                    ) {
+                        Spacer(Modifier.height(20.dp))
+                    Dock(
+                        tabs = listOf(
+                            DockTab(stringResource(R.string.tab_home), Icons.Outlined.Home, Icons.Filled.Home),
+                            DockTab(stringResource(R.string.tab_search), Icons.Outlined.Search, Icons.Filled.Search),
+                            DockTab(stringResource(R.string.tab_library), Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic),
+                        ),
+                        selectedIndex = (currentTab ?: lastTab).ordinal,
+                        onSelect = { index -> selectTab(TopLevel.entries[index]) },
+                        // The mini player only appears once something has played.
+                        miniPlayer = if (playback.current != null) {
+                            { MiniPlayer(viewModel = playerViewModel, sheet = playerSheet) }
+                        } else {
+                            null
+                        },
+                        aura = auraColors,
+                        auraActive = settings.glowWhilePlaying && playback.isPlaying && playback.current != null,
+                    )
+                    }
+                }
+
+                PlayerOverlay(
+                    viewModel = playerViewModel,
+                    sheet = playerSheet,
+                    comments = commentsViewModel,
+                    lyrics = lyricsViewModel,
+                    tintFromCover = settings.tintPlayerFromCover,
+                    showCommentDots = settings.commentDotsOnSeekBar,
+                    onOpenUpNext = { showUpNext = true },
+                    onOpenComments = { showComments = true },
+                    onOpenSleepTimer = { showSleepTimer = true },
+                    onOpenEqualizer = { showEqualizer = true },
+                    onTryAnotherMethod = {
+                        playerSheet.collapse()
+                        navController.navigate(StreamingMethodRoute)
+                    },
+                    videoOptions = VideoOptions(
+                        captions = settings.videoCaptions,
+                        quality = settings.videoQuality,
+                        onCaptionsChange = { on -> container.appScope.launch { container.settingsRepository.update { it.copy(videoCaptions = on) } } },
+                        onQualityChange = { lines -> container.appScope.launch { container.settingsRepository.update { it.copy(videoQuality = lines) } } },
+                        gesturesLocked = settings.videoGesturesLocked,
+                        onGesturesLockedChange = { on -> container.appScope.launch { container.settingsRepository.update { it.copy(videoGesturesLocked = on) } } },
+                        holdSpeed = settings.videoHoldSpeed,
+                        pictureInPicture = settings.videoPictureInPicture,
+                        onHoldSpeedChange = { speed -> container.appScope.launch { container.settingsRepository.update { it.copy(videoHoldSpeed = speed) } } },
+                    ),
+                )
+
+                FrequencySnackbarHost(
+                    snackbar,
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = clearanceAboveDock(playback.current != null && !playerSheet.isExpanded), start = 16.dp, end = 16.dp),
+                    area = messageArea,
+                )
             }
 
-            AnimatedVisibility(
-                visible = currentTab != null || destination.isBrowsePage() || destination.isSettingsPage(),
-                enter = fadeIn(FrequencyMotion.enter()) + slideInVertically(FrequencyMotion.enter()) { it / 2 },
-                exit = fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT)) +
-                    slideOutVertically(FrequencyMotion.exit(FrequencyMotion.SHORT)) { it / 2 },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
-                // A fade behind the floating dock, so pages scrolling under it don't show through
-                // the gaps around and below it.
-                val fade = FrequencyTheme.colors.background
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(0f to fade.copy(alpha = 0f), 0.3f to fade.copy(alpha = 0.9f), 0.55f to fade))
-                        .navigationBarsPadding(),
-                ) {
-                    Spacer(Modifier.height(20.dp))
-                Dock(
-                    tabs = listOf(
-                        DockTab(stringResource(R.string.tab_home), Icons.Outlined.Home, Icons.Filled.Home),
-                        DockTab(stringResource(R.string.tab_search), Icons.Outlined.Search, Icons.Filled.Search),
-                        DockTab(stringResource(R.string.tab_library), Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic),
-                    ),
-                    selectedIndex = (currentTab ?: lastTab).ordinal,
-                    onSelect = { index -> selectTab(TopLevel.entries[index]) },
-                    // The mini player only appears once something has played.
-                    miniPlayer = if (playback.current != null) {
-                        { MiniPlayer(viewModel = playerViewModel, sheet = playerSheet) }
+            if (showUpNext) {
+                UpNextSheet(
+                    viewModel = playerViewModel,
+                    autoplay = settings.autoplay,
+                    onAutoplayChange = { enabled -> scope.launch { container.settingsRepository.setAutoplay(enabled) } },
+                    loadAutoplayPreview = { id -> container.youTubeMusic.radio(id).items },
+                    onDismiss = { showUpNext = false },
+                )
+            }
+
+            if (showComments) {
+                val remote by container.remoteConfig.config.collectAsStateWithLifecycle()
+                val posting = when {
+                    storedAccount == null || accountExpired -> CommentPosting.SignedOut
+                    !remote.features.postComments -> CommentPosting.Paused
+                    else -> CommentPosting.SignedIn(storedAccount?.let { it.handle ?: it.name })
+                }
+                CommentsSheet(
+                    viewModel = commentsViewModel,
+                    playerViewModel = playerViewModel,
+                    posting = posting,
+                    onSignIn = {
+                        showComments = false
+                        playerSheet.collapse()
+                        navController.navigate(SignInRoute)
+                    },
+                    onDismiss = { showComments = false },
+                )
+            }
+
+            if (showSleepTimer) {
+                SleepTimerSheet(viewModel = playerViewModel, onDismiss = { showSleepTimer = false })
+            }
+
+            if (showEqualizer) {
+                val phoneEqualizer = remember { hasPhoneEqualizer(context) }
+                EqualizerSheet(
+                    viewModel = playerViewModel,
+                    settings = settings,
+                    onUpdate = { transform -> container.appScope.launch { container.settingsRepository.update(transform) } },
+                    onOpenPhoneEqualizer = if (phoneEqualizer) {
+                        { openPhoneEqualizer(context, playback.audioSessionId) }
                     } else {
                         null
                     },
-                    aura = auraColors,
-                    auraActive = settings.glowWhilePlaying && playback.isPlaying && playback.current != null,
+                    onDismiss = { showEqualizer = false },
                 )
+            }
+
+            if (showAccountMenu) {
+                AccountMenuSheet(
+                    account = account,
+                    onSignIn = {
+                        showAccountMenu = false
+                        navController.navigate(SignInRoute)
+                    },
+                    onSignOut = {
+                        showAccountMenu = false
+                        scope.launch { container.accountActions.signOut() }
+                    },
+                    themeMode = settings.themeMode,
+                    onThemeModeChange = { mode -> scope.launch { container.settingsRepository.setThemeMode(mode) } },
+                    onOpenSettings = {
+                        showAccountMenu = false
+                        navController.navigate(SettingsRoute)
+                    },
+                    onOpenHistory = {
+                        showAccountMenu = false
+                        actions.openHistory()
+                    },
+                    onOpenDownloads = {
+                        showAccountMenu = false
+                        actions.openDownloads()
+                    },
+                    onDismiss = { showAccountMenu = false },
+                )
+            }
+
+            actions.options?.let { request ->
+                val song = request.song
+                // Songs from some lists don't carry their album; look it up so "Go to album" can show.
+                var albumId by remember(song.id) { mutableStateOf(song.album?.id) }
+                LaunchedEffect(song.id) {
+                    if (albumId == null) {
+                        // A music video has no album itself; its linked studio song version does.
+                        albumId = runCatching {
+                            val ytm = container.youTubeMusic
+                            val playId = song.songVersionId ?: ytm.songVersionOf(song.id)
+                            val items = ytm.next(playId).items
+                            (items.firstOrNull { it.id == playId } ?: items.firstOrNull())?.album?.id
+                        }.getOrNull()
+                    }
                 }
-            }
-
-            PlayerOverlay(
-                viewModel = playerViewModel,
-                sheet = playerSheet,
-                comments = commentsViewModel,
-                lyrics = lyricsViewModel,
-                tintFromCover = settings.tintPlayerFromCover,
-                showCommentDots = settings.commentDotsOnSeekBar,
-                onOpenUpNext = { showUpNext = true },
-                onOpenComments = { showComments = true },
-                onOpenSleepTimer = { showSleepTimer = true },
-                onOpenEqualizer = { showEqualizer = true },
-                onTryAnotherMethod = {
-                    playerSheet.collapse()
-                    navController.navigate(StreamingMethodRoute)
-                },
-                videoOptions = VideoOptions(
-                    captions = settings.videoCaptions,
-                    quality = settings.videoQuality,
-                    onCaptionsChange = { on -> container.appScope.launch { container.settingsRepository.update { it.copy(videoCaptions = on) } } },
-                    onQualityChange = { lines -> container.appScope.launch { container.settingsRepository.update { it.copy(videoQuality = lines) } } },
-                    gesturesLocked = settings.videoGesturesLocked,
-                    onGesturesLockedChange = { on -> container.appScope.launch { container.settingsRepository.update { it.copy(videoGesturesLocked = on) } } },
-                    holdSpeed = settings.videoHoldSpeed,
-                    pictureInPicture = settings.videoPictureInPicture,
-                    onHoldSpeedChange = { speed -> container.appScope.launch { container.settingsRepository.update { it.copy(videoHoldSpeed = speed) } } },
-                ),
-            )
-
-            FrequencySnackbarHost(
-                snackbar,
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = clearanceAboveDock(playback.current != null && !playerSheet.isExpanded), start = 16.dp, end = 16.dp),
-                area = messageArea,
-            )
-        }
-
-        if (showUpNext) {
-            UpNextSheet(
-                viewModel = playerViewModel,
-                autoplay = settings.autoplay,
-                onAutoplayChange = { enabled -> scope.launch { container.settingsRepository.setAutoplay(enabled) } },
-                loadAutoplayPreview = { id -> container.youTubeMusic.radio(id).items },
-                onDismiss = { showUpNext = false },
-            )
-        }
-
-        if (showComments) {
-            val remote by container.remoteConfig.config.collectAsStateWithLifecycle()
-            val posting = when {
-                storedAccount == null || accountExpired -> CommentPosting.SignedOut
-                !remote.features.postComments -> CommentPosting.Paused
-                else -> CommentPosting.SignedIn(storedAccount?.let { it.handle ?: it.name })
-            }
-            CommentsSheet(
-                viewModel = commentsViewModel,
-                playerViewModel = playerViewModel,
-                posting = posting,
-                onSignIn = {
-                    showComments = false
-                    playerSheet.collapse()
-                    navController.navigate(SignInRoute)
-                },
-                onDismiss = { showComments = false },
-            )
-        }
-
-        if (showSleepTimer) {
-            SleepTimerSheet(viewModel = playerViewModel, onDismiss = { showSleepTimer = false })
-        }
-
-        if (showEqualizer) {
-            val phoneEqualizer = remember { hasPhoneEqualizer(context) }
-            EqualizerSheet(
-                viewModel = playerViewModel,
-                settings = settings,
-                onUpdate = { transform -> container.appScope.launch { container.settingsRepository.update(transform) } },
-                onOpenPhoneEqualizer = if (phoneEqualizer) {
-                    { openPhoneEqualizer(context, playback.audioSessionId) }
-                } else {
-                    null
-                },
-                onDismiss = { showEqualizer = false },
-            )
-        }
-
-        if (showAccountMenu) {
-            AccountMenuSheet(
-                account = account,
-                onSignIn = {
-                    showAccountMenu = false
-                    navController.navigate(SignInRoute)
-                },
-                onSignOut = {
-                    showAccountMenu = false
-                    scope.launch { container.accountActions.signOut() }
-                },
-                themeMode = settings.themeMode,
-                onThemeModeChange = { mode -> scope.launch { container.settingsRepository.setThemeMode(mode) } },
-                onOpenSettings = {
-                    showAccountMenu = false
-                    navController.navigate(SettingsRoute)
-                },
-                onOpenHistory = {
-                    showAccountMenu = false
-                    actions.openHistory()
-                },
-                onOpenDownloads = {
-                    showAccountMenu = false
-                    actions.openDownloads()
-                },
-                onDismiss = { showAccountMenu = false },
-            )
-        }
-
-        actions.options?.let { request ->
-            val song = request.song
-            // Songs from some lists don't carry their album; look it up so "Go to album" can show.
-            var albumId by remember(song.id) { mutableStateOf(song.album?.id) }
-            LaunchedEffect(song.id) {
-                if (albumId == null) {
-                    // A music video has no album itself; its linked studio song version does.
-                    albumId = runCatching {
-                        val ytm = container.youTubeMusic
-                        val playId = song.songVersionId ?: ytm.songVersionOf(song.id)
-                        val items = ytm.next(playId).items
-                        (items.firstOrNull { it.id == playId } ?: items.firstOrNull())?.album?.id
-                    }.getOrNull()
-                }
-            }
-            val notInterestedText = stringResource(R.string.not_interested_done)
-            val removedFromLikedText = stringResource(R.string.options_removed_from_liked)
-            val liked by container.libraryRepository.isLiked(song.id).collectAsStateWithLifecycle(initialValue = false)
-            val downloadState = downloadStates[song.id]
-            SongOptionsSheet(
-                song = song,
-                liked = liked,
-                downloadState = downloadState,
-                extras = request.extras,
-                handlers = SongOptionHandlers(
-                    addToPlaylist = { actions.addToPlaylist(listOf(song)) },
-                    // The sheet offers the song or its music video, and removing either.
-                    download = { actions.chooseDownload(listOf(song)) },
-                    share = { actions.share(song.title, ShareLinks.song(song.id)) },
-                    playNext = { actions.playNext(song) },
-                    addToQueue = { actions.addToQueue(song) },
-                    toggleLike = {
-                        val unliking = liked
-                        scope.launch { container.libraryRepository.setLiked(song, !unliking) }
-                        if (unliking) {
-                            actions.showMessage(removedFromLikedText) {
-                                container.appScope.launch { container.libraryRepository.setLiked(song, true) }
+                val notInterestedText = stringResource(R.string.not_interested_done)
+                val removedFromLikedText = stringResource(R.string.options_removed_from_liked)
+                val liked by container.libraryRepository.isLiked(song.id).collectAsStateWithLifecycle(initialValue = false)
+                val downloadState = downloadStates[song.id]
+                SongOptionsSheet(
+                    song = song,
+                    liked = liked,
+                    downloadState = downloadState,
+                    extras = request.extras,
+                    handlers = SongOptionHandlers(
+                        addToPlaylist = { actions.addToPlaylist(listOf(song)) },
+                        // The sheet offers the song or its music video, and removing either.
+                        download = { actions.chooseDownload(listOf(song)) },
+                        share = { actions.share(song.title, ShareLinks.song(song.id)) },
+                        playNext = { actions.playNext(song) },
+                        addToQueue = { actions.addToQueue(song) },
+                        toggleLike = {
+                            val unliking = liked
+                            scope.launch { container.libraryRepository.setLiked(song, !unliking) }
+                            if (unliking) {
+                                actions.showMessage(removedFromLikedText) {
+                                    container.appScope.launch { container.libraryRepository.setLiked(song, true) }
+                                }
                             }
+                        },
+                        startRadio = { actions.startRadio(song) },
+                        goToAlbum = albumId?.let { id -> { actions.openAlbum(id) } },
+                        goToArtist = song.artists.firstNotNullOfOrNull { it.id }?.let { id -> { actions.openArtist(id) } },
+                        notInterested = {
+                            container.appScope.launch {
+                                container.settingsRepository.update { s ->
+                                    s.copy(notInterested = (s.notInterested - song.id + song.id).takeLast(NOT_INTERESTED_MAX))
+                                }
+                            }
+                            if (playback.current?.id == song.id) container.playerConnection.next()
+                            actions.showMessage(notInterestedText)
+                        },
+                        details = { actions.showSongDetails(song) },
+                    ),
+                    fromPlayer = request.fromPlayer,
+                    videoSaved = downloadsView.videoFor(song.id)?.state == DownloadState.Done,
+                    onDismiss = { actions.options = null },
+                )
+            }
+
+            actions.itemOptions?.let { item ->
+                ItemOptionsHost(item, actions, container)
+            }
+
+            actions.songInfo?.let { song ->
+                val stream = playback.stream?.takeIf { playback.current?.id == song.id }
+                SongInfoSheet(
+                    song = song,
+                    audio = stream?.let { stringResource(R.string.song_info_audio_value, it.codec, it.kbps) },
+                    onDismiss = { actions.songInfo = null },
+                    facts = { container.youTubeMusic.songFacts(it.id, creditsId = it.songVersionId) },
+                )
+            }
+
+            actions.downloadChoice?.let { songs ->
+                DownloadSheet(
+                    songs = songs,
+                    container = container,
+                    actions = actions,
+                    downloads = downloadsView,
+                    onDismiss = { actions.downloadChoice = null },
+                )
+            }
+
+            actions.addingToPlaylist?.let { songs ->
+                val playlists by container.libraryRepository.playlists().collectAsStateWithLifecycle(initialValue = emptyList())
+                val addedTemplate = stringResource(R.string.playlist_added, "%s")
+                val alreadyTemplate = stringResource(R.string.playlist_already, "%s")
+                AddToPlaylistSheet(
+                    playlists = playlists,
+                    onPick = { playlist ->
+                        actions.addingToPlaylist = null
+                        scope.launch {
+                            val added = container.libraryRepository.addToPlaylist(playlist.id, songs)
+                            actions.showMessage((if (added > 0) addedTemplate else alreadyTemplate).replace("%s", playlist.title))
                         }
                     },
-                    startRadio = { actions.startRadio(song) },
-                    goToAlbum = albumId?.let { id -> { actions.openAlbum(id) } },
-                    goToArtist = song.artists.firstNotNullOfOrNull { it.id }?.let { id -> { actions.openArtist(id) } },
-                    notInterested = {
-                        container.appScope.launch {
-                            container.settingsRepository.update { s ->
-                                s.copy(notInterested = (s.notInterested - song.id + song.id).takeLast(NOT_INTERESTED_MAX))
-                            }
+                    onCreate = { name ->
+                        actions.addingToPlaylist = null
+                        scope.launch {
+                            container.libraryRepository.createPlaylist(name, songs)
+                            actions.showMessage(addedTemplate.replace("%s", name))
                         }
-                        if (playback.current?.id == song.id) container.playerConnection.next()
-                        actions.showMessage(notInterestedText)
                     },
-                    details = { actions.showSongDetails(song) },
-                ),
-                fromPlayer = request.fromPlayer,
-                videoSaved = downloadsView.videoFor(song.id)?.state == DownloadState.Done,
-                onDismiss = { actions.options = null },
-            )
+                    onDismiss = { actions.addingToPlaylist = null },
+                )
+            }
+    
         }
-
-        actions.itemOptions?.let { item ->
-            ItemOptionsHost(item, actions, container)
-        }
-
-        actions.songInfo?.let { song ->
-            val stream = playback.stream?.takeIf { playback.current?.id == song.id }
-            SongInfoSheet(
-                song = song,
-                audio = stream?.let { stringResource(R.string.song_info_audio_value, it.codec, it.kbps) },
-                onDismiss = { actions.songInfo = null },
-                facts = { container.youTubeMusic.songFacts(it.id, creditsId = it.songVersionId) },
-            )
-        }
-
-        actions.downloadChoice?.let { songs ->
-            DownloadSheet(
-                songs = songs,
-                container = container,
-                actions = actions,
-                downloads = downloadsView,
-                onDismiss = { actions.downloadChoice = null },
-            )
-        }
-
-        actions.addingToPlaylist?.let { songs ->
-            val playlists by container.libraryRepository.playlists().collectAsStateWithLifecycle(initialValue = emptyList())
-            val addedTemplate = stringResource(R.string.playlist_added, "%s")
-            val alreadyTemplate = stringResource(R.string.playlist_already, "%s")
-            AddToPlaylistSheet(
-                playlists = playlists,
-                onPick = { playlist ->
-                    actions.addingToPlaylist = null
-                    scope.launch {
-                        val added = container.libraryRepository.addToPlaylist(playlist.id, songs)
-                        actions.showMessage((if (added > 0) addedTemplate else alreadyTemplate).replace("%s", playlist.title))
-                    }
-                },
-                onCreate = { name ->
-                    actions.addingToPlaylist = null
-                    scope.launch {
-                        container.libraryRepository.createPlaylist(name, songs)
-                        actions.showMessage(addedTemplate.replace("%s", name))
-                    }
-                },
-                onDismiss = { actions.addingToPlaylist = null },
-            )
-        }
-    }
+}
 }
 
 /** Snackbars sit above the dock (and the mini player when it shows). */

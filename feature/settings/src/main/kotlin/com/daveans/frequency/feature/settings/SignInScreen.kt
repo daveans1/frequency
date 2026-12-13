@@ -129,7 +129,7 @@ internal fun SignInScreen(actions: AccountActions, onDone: () -> Unit, onBack: (
             )
             if (checking) {
                 Box(Modifier.fillMaxSize().background(FrequencyTheme.colors.background), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = FrequencyTheme.colors.text)
+                    CircularProgressIndicator(color = FrequencyTheme.colors.accentStrong)
                 }
             }
         }

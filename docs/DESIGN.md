@@ -1,19 +1,51 @@
 # Design
 
-_Last updated: 2 December 2026_
+_Last updated: 13 December 2026_
 
-Frequency uses the **Stack** look: heavy black-and-white type, rounded cards, and album art as the only colour. The app follows the phone's light or dark setting, with a quick switch in the account menu. Light and dark share the same layout and only swap colours, so nothing moves when the theme changes.
+Frequency uses the **Stack** look: heavy type, rounded cards, and album art as the main colour. The app follows the phone's light or dark setting, with a quick switch in the account menu. Light and dark share the same layout and only swap colours, so nothing moves when the theme changes.
 
-## Colour tokens
+## Colour styles
+
+Pure black on pure white felt harsh (David, 13 December 2026), so the app has three colour styles, picked in **Settings › Appearance › Colour style**. **Tide** is the default. Every style keeps the cover-tinted player, the glow, the rounded cards and the navy logo tile; pages sit on an off-white, while the dock, sheets and dialogs stay white so they lift off the page. The comparison and screen previews are on the [colour plan canvas](https://claude.ai/artifact/EE45pshPKqRBxkeHwXrgn1).
+
+- **Tide (default):** the logo's cyan becomes the accent, with navy-tinted ink and a cool off-white; dark mode is a deep navy, not black.
+- **Cover colour:** soft neutral greys, and the accent follows the playing song's cover (picked once per song, faded in over 400 ms). Its shade is clamped so text and icons on it pass 4.5:1. Covers with no colour (black-and-white ones) and the time before anything plays use Tide's cyan.
+- **Soft mono:** keeps the black-and-white idea, softened: warm paper instead of white, graphite instead of black, charcoal in dark mode. Only the cyan tab pill and album art bring colour.
+
+**Where the accent goes:** the Play button (player, album and playlist pages, Search's top result, Home's Daily Mix), the selected chip, segmented choices, primary buttons, switches that are on and the pull-to-refresh spinner are filled with *Accent*, with *On accent* for their icon or label. The seek bar, the mini player's progress line, other progress bars, the liked heart, shuffle and repeat when on, radio buttons and the Undo action use *Accent strong*. The Liked songs and Downloaded tiles on Library use *Accent soft* with *On accent soft*. The active tab pill is the accent at 18 %.
+
+### Tide tokens
 
 | Token | Light | Dark |
 |---|---|---|
-| Background | `#FFFFFF` | `#0B0B0B` |
-| Text | `#0A0A0A` | `#F5F5F5` |
-| Secondary text | `#6B6B6B` | `#A3A3A3` |
-| Surface (chips, cards, rows) | `#F2F2F2` | `#1A1A1A` |
-| Dock (mini player + tabs) | `#FFFFFF` with an 8% black hairline and a soft shadow | `#202020` with an 8% white hairline |
-| Player background | soft tint of the cover, e.g. `#EEF8F3` | dark tint of the cover, e.g. `#0E1714` |
+| Background | `#F5F7FA` | `#0D1321` |
+| Text | `#141B2D` | `#EDF1F7` |
+| Secondary text | `#5E6678` | `#97A0B3` |
+| Surface (chips, cards, rows) | `#E9EDF3` | `#182033` |
+| Placeholder | `#DCE2EA` | `#222B40` |
+| Divider | `#E1E6ED` | `#1F283B` |
+| Sheet and dialog | `#FFFFFF` | `#121A2B` |
+| Dock (mini player + tabs) | `#FFFFFF` with an 8% navy hairline and a soft shadow | `#1B2438` with an 8% white hairline |
+| Accent | `#1EC3F5` (brand cyan) | `#1EC3F5` |
+| On accent | `#10182D` (brand navy) | `#0D1321` |
+| Accent strong | `#0A7699` | `#4FD3FA` |
+| Accent soft / on accent soft | `#CDEEFA` / `#075F7D` | `#14354B` / `#7FDCFA` |
+| Player background | soft tint of the cover, default `#E9F2F7` | dark tint of the cover, default `#0F1A1F` |
+
+### Cover colour and Soft mono tokens
+
+| Token | Cover light | Cover dark | Mono light | Mono dark |
+|---|---|---|---|---|
+| Background | `#F7F7F5` | `#111113` | `#FAF8F5` | `#151412` |
+| Text | `#1C1C1F` | `#F0F0F2` | `#262421` | `#F3F0EB` |
+| Secondary text | `#67676D` | `#A0A0A8` | `#6F6A63` | `#A7A199` |
+| Surface | `#ECECE8` | `#1D1D21` | `#F0EDE8` | `#22201D` |
+| Sheet and dialog | `#FFFFFF` | `#17171A` | `#FFFFFF` | `#1A1917` |
+| Dock | `#FFFFFF` | `#222226` | `#FFFFFF` | `#262421` |
+| Accent / on accent | from the cover, white on it | from the cover, `#111113` on it | `#34312D` / `#FAF8F5` | `#ECE7E0` / `#1C1B19` |
+| Accent soft | from the cover | from the cover | `#E3DED6` | `#35322E` |
+
+The home-screen widgets use Tide's colours.
 
 - **Type:** Inter Tight, ExtraBold for titles, Regular and SemiBold for body. Bundled with the app.
 - **Shape:** 14–24 px corners on cards and sheets; pills for chips and buttons.
@@ -33,7 +65,7 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 | Brand cyan | `#1EC3F5` | Start of the gradient |
 | Brand green | `#1CF0A0` | End of the gradient |
 
-**How the brand fits the Stack look:** the app itself stays black, white and album art. The brand gradient appears only where it marks "this is Frequency": the app icon, the splash screen, the first-run and sign-in screens, and the README. Inside the app the logo appears where you land, not where you browse: the mark and the "frequency" wordmark at the top of Home, and a small mark beside the Search and Library titles (David's request, 2 December 2026). It is not used on detail pages, sheets or the player, so the music stays the focus. The mark is always drawn on its navy tile, so it reads the same in light and dark. The other brand touch is the soft cyan pill behind the active tab, which slides and stretches between tabs (David asked for it in place of the dot, 9 December 2026). The dock follows the theme (a white card in light mode, David's request on 12 December 2026, because the black dock clashed with white pages); the cyan pill is a soft tint, so it reads on both. Where brand colour is ever used as text on white, it is the deeper `#0B7DA1`, which passes 4.5:1. This keeps the logo special and the music the focus.
+**How the brand fits the Stack look:** inside the app the brand shows as Tide's cyan accent and navy ink (see Colour styles). The brand gradient appears only where it marks "this is Frequency": the app icon, the splash screen, the first-run and sign-in screens, and the README. Inside the app the logo appears where you land, not where you browse: the mark and the "frequency" wordmark at the top of Home, and a small mark beside the Search and Library titles (David's request, 2 December 2026). It is not used on detail pages, sheets or the player, so the music stays the focus. The mark is always drawn on its navy tile, so it reads the same in light and dark. The other brand touch is the soft cyan pill behind the active tab, which slides and stretches between tabs (David asked for it in place of the dot, 9 December 2026). The dock follows the theme (a white card in light mode, David's request on 12 December 2026, because the black dock clashed with white pages); the cyan pill is a soft tint, so it reads on both. Where brand colour is used as text or a thin line on the light page, it is the deeper `#0A7699`, which passes 4.5:1. This keeps the logo special and the music the focus.
 
 **Turning the mockup into production files (phase 0):**
 
@@ -90,7 +122,7 @@ A search field at the top finds any page or setting by its name, its description
 Every page is made of small groups: a short grey label, the rows on one rounded surface card with hairlines between them, and sometimes a short note under the card. The main page, top to bottom (David, 13 December 2026):
 - **Quick settings:** Play music videos, Videos on Wi-Fi only, Download on Wi-Fi only, Storage limit
 - **Listening:** Playback and audio, Music videos, Downloads and storage
-- **Personalise:** Appearance (theme, player colour, glow), Home and search (content language and country, hide video-only results), Comments (comment dots, hidden people)
+- **Personalise:** Appearance (theme, colour style, player colour, glow), Home and search (content language and country, hide video-only results), Comments (comment dots, hidden people)
 - **Your data:** Listening history and privacy (pause, clear), Backup and restore (back up now, weekly backup, restore)
 - **Frequency:** About (version, updates, source code, the developer, licences, privacy)
 

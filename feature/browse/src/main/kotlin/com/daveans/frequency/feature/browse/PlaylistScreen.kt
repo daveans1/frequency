@@ -443,7 +443,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                 })
             },
             dismissButton = { QuietButton(stringResource(R.string.browse_cancel), { confirmDelete = false }) },
-            containerColor = FrequencyTheme.colors.background,
+            containerColor = FrequencyTheme.colors.sheet,
         )
     }
 }
@@ -466,6 +466,6 @@ internal fun RenameDialog(initial: String, onDismiss: () -> Unit, onSave: (Strin
             PrimaryButton(stringResource(R.string.browse_rename_save), { onSave(name) }, enabled = name.isNotBlank())
         },
         dismissButton = { QuietButton(stringResource(R.string.browse_cancel), onDismiss) },
-        containerColor = FrequencyTheme.colors.background,
+        containerColor = FrequencyTheme.colors.sheet,
     )
 }

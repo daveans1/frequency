@@ -126,8 +126,8 @@ fun FilledRoundButton(
     size: Dp,
     iconSize: Dp,
     modifier: Modifier = Modifier,
-    container: Color = FrequencyTheme.colors.text,
-    contentColor: Color = FrequencyTheme.colors.background,
+    container: Color = FrequencyTheme.colors.accent,
+    contentColor: Color = FrequencyTheme.colors.onAccent,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()

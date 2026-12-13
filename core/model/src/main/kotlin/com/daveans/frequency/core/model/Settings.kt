@@ -9,12 +9,19 @@ val VIDEO_HOLD_SPEEDS = listOf(1.5f, 2f, 3f)
 /** How the app picks light or dark. */
 enum class ThemeMode { System, Light, Dark }
 
+/**
+ * The app's colours. Tide (the default) uses the logo's cyan; Cover takes the accent from the
+ * playing song's cover; SoftMono keeps the black-and-white look, softened.
+ */
+enum class ColorStyle { Tide, Cover, SoftMono }
+
 /** Streaming quality for one kind of network. Auto picks High on unmetered networks. */
 enum class StreamQuality { Auto, Normal, High }
 
 /** The person's settings as the screens see them. Stored by core:datastore. */
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.System,
+    val colorStyle: ColorStyle = ColorStyle.Tide,
     val tintPlayerFromCover: Boolean = true,
     /** The soft glow around the mini player (and the Now playing widget) while music plays. */
     val glowWhilePlaying: Boolean = true,

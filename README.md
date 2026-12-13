@@ -11,7 +11,7 @@ A light, fast music app for Android, streaming from YouTube Music, with each son
 
 ## What Frequency is
 
-- **Stack design:** bold black-and-white type, album art as the only colour, light and dark modes that follow the phone.
+- **Stack design:** bold type, rounded cards and album art, in three colour styles (Tide, the default, uses the logo's cyan; Cover colour follows the playing song; Soft mono is a softened black and white), with light and dark modes that follow the phone.
 - **Everything you expect from a music app:** search, home feed, albums, artists, playlists, a library, offline downloads, synced lyrics, sleep timer, equalizer.
 - **Comments on songs:** the song's own YouTube comments, readable without an account. Comments that mention a moment ("1:42") show as dots on the seek bar and jump there when tapped. Posting, replying and liking use your YouTube Music sign-in.
 - **No server, no Frequency account:** everything runs on the phone; backup is a file you keep wherever you like.

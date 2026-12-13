@@ -95,6 +95,31 @@ fun rememberAuraColors(coverUrl: String?): AuraColors? {
     return aura
 }
 
+/**
+ * One colour from the cover for the Cover colour style's accent, picked once per song on a
+ * background thread, or null when there is no cover or it can't be read. Greys are passed on
+ * as they are; the theme keeps its own accent for them (see `withCoverAccent`).
+ */
+@Composable
+fun rememberCoverAccentSeed(coverUrl: String?): Color? {
+    val context = LocalContext.current
+    var seed by remember { mutableStateOf<Color?>(null) }
+    LaunchedEffect(coverUrl) {
+        if (coverUrl == null) {
+            seed = null
+            return@LaunchedEffect
+        }
+        seed = withContext(Dispatchers.Default) {
+            runCatching {
+                val request = ImageRequest.Builder(context).data(coverUrl).size(64).allowHardware(false).build()
+                val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult
+                result?.image?.toBitmap()?.let(::coverSwatches)?.firstOrNull()?.let { Color(it) }
+            }.getOrNull()
+        }
+    }
+    return seed
+}
+
 /** A cover's liveliest swatches, as ARGB ints, best first. Call off the main thread. */
 fun coverSwatches(bitmap: Bitmap): List<Int> {
     val p = Palette.from(bitmap).maximumColorCount(12).generate()

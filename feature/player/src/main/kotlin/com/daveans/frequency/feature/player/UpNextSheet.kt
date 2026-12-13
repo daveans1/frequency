@@ -117,7 +117,7 @@ fun UpNextSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = FrequencyShapes.Sheet,
-        containerColor = colors.background,
+        containerColor = colors.sheet,
     ) {
         Box(Modifier.fillMaxHeight(0.85f).dismissMessageOnTapElsewhere(messages.hostState, messages.area)) {
             Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding()) {
@@ -131,13 +131,13 @@ fun UpNextSheet(
                             Icons.Rounded.Shuffle,
                             stringResource(if (state.shuffle) R.string.player_shuffle_on else R.string.player_shuffle_off),
                             { connection.setShuffle(!state.shuffle) },
-                            tint = if (state.shuffle) colors.text else colors.textSecondary,
+                            tint = if (state.shuffle) colors.accentStrong else colors.textSecondary,
                         )
                         FrequencyIconButton(
                             if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                             stringResource(R.string.player_repeat_all),
                             connection::cycleRepeat,
-                            tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) colors.text else colors.textSecondary,
+                            tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) colors.accentStrong else colors.textSecondary,
                         )
                         QuietButton(stringResource(R.string.up_next_clear), onClick = {
                             // What the player itself holds, not what this screen last drew.

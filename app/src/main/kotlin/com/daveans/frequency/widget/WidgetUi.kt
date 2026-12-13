@@ -26,14 +26,16 @@ import com.daveans.frequency.MainActivity
 import com.daveans.frequency.core.player.PlaybackService
 
 /**
- * The widgets' colours: the app's Stack look (black, white and album art), following the phone's
- * light or dark setting. The same tokens as docs/DESIGN.md.
+ * The widgets' colours: the Tide colour style (navy ink, off-white, deep navy at night, cyan
+ * play button), following the phone's light or dark setting. The same tokens as docs/DESIGN.md.
  */
 internal object WidgetColors {
-    val background = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF0B0B0B))
-    val surface = ColorProvider(day = Color(0xFFF2F2F2), night = Color(0xFF1A1A1A))
-    val text = ColorProvider(day = Color(0xFF0A0A0A), night = Color(0xFFF5F5F5))
-    val textSecondary = ColorProvider(day = Color(0xFF6B6B6B), night = Color(0xFFA3A3A3))
+    val background = ColorProvider(day = Color(0xFFF5F7FA), night = Color(0xFF0D1321))
+    val surface = ColorProvider(day = Color(0xFFE9EDF3), night = Color(0xFF182033))
+    val text = ColorProvider(day = Color(0xFF141B2D), night = Color(0xFFEDF1F7))
+    val textSecondary = ColorProvider(day = Color(0xFF5E6678), night = Color(0xFF97A0B3))
+    val accent = ColorProvider(day = Color(0xFF1EC3F5), night = Color(0xFF1EC3F5))
+    val onAccent = ColorProvider(day = Color(0xFF10182D), night = Color(0xFF0D1321))
 }
 
 /** A command for the player service; a widget tap may start it even when the app is closed. */
@@ -59,7 +61,7 @@ internal fun WidgetIconButton(
         modifier = GlanceModifier
             .size(size)
             .cornerRadius(size / 2)
-            .then(if (filled) GlanceModifier.background(WidgetColors.text) else GlanceModifier)
+            .then(if (filled) GlanceModifier.background(WidgetColors.accent) else GlanceModifier)
             .clickable(onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -67,7 +69,7 @@ internal fun WidgetIconButton(
             provider = ImageProvider(icon),
             contentDescription = label,
             modifier = GlanceModifier.size(if (filled) 26.dp else 24.dp),
-            colorFilter = ColorFilter.tint(if (filled) WidgetColors.background else WidgetColors.text),
+            colorFilter = ColorFilter.tint(if (filled) WidgetColors.onAccent else WidgetColors.text),
         )
     }
 }

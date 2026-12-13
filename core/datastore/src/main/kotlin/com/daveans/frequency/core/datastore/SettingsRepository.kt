@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
+import com.daveans.frequency.core.model.ColorStyle
 import com.daveans.frequency.core.model.ThemeMode
 import com.daveans.frequency.core.model.UserSettings
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +23,10 @@ class SettingsRepository internal constructor(
 
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.updateData { it.copy(themeMode = mode.name) }
+    }
+
+    suspend fun setColorStyle(style: ColorStyle) {
+        dataStore.updateData { it.copy(colorStyle = style.name) }
     }
 
     suspend fun setTintPlayerFromCover(enabled: Boolean) {

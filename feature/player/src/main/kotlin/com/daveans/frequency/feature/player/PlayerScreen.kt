@@ -404,7 +404,7 @@ private fun PlayerContent(
                 Icons.Rounded.Shuffle,
                 stringResource(if (state.shuffle) R.string.player_shuffle_on else R.string.player_shuffle_off),
                 { connection.setShuffle(!state.shuffle) },
-                tint = if (state.shuffle) colors.text else colors.textSecondary,
+                tint = if (state.shuffle) colors.accentStrong else colors.textSecondary,
             )
             FrequencyIconButton(
                 Icons.Rounded.SkipPrevious,
@@ -432,7 +432,7 @@ private fun PlayerContent(
                     },
                 ),
                 connection::cycleRepeat,
-                tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) colors.text else colors.textSecondary,
+                tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) colors.accentStrong else colors.textSecondary,
             )
         }
 
@@ -657,10 +657,10 @@ internal fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: 
                 }
             }
             Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(colors.text.copy(alpha = 0.15f)))
-            Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(CircleShape).background(colors.text))
+            Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(CircleShape).background(colors.accentStrong))
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val x = maxWidth * fraction - (thumb / 2).dp
-                Box(Modifier.offset(x = x).size(thumb.dp).clip(CircleShape).background(colors.text))
+                Box(Modifier.offset(x = x).size(thumb.dp).clip(CircleShape).background(colors.accentStrong))
             }
         }
         Row(Modifier.fillMaxWidth()) {
@@ -680,8 +680,8 @@ internal fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         size = 72.dp,
         iconSize = 36.dp,
-        container = colors.text,
-        contentColor = colors.background,
+        container = colors.accent,
+        contentColor = colors.onAccent,
     )
 }
 

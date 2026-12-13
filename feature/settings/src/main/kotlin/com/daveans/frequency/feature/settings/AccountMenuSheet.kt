@@ -83,7 +83,7 @@ fun AccountMenuSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = FrequencyShapes.Sheet,
-        containerColor = FrequencyTheme.colors.background,
+        containerColor = FrequencyTheme.colors.sheet,
     ) {
         Column(
             Modifier

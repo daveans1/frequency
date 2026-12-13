@@ -342,7 +342,7 @@ internal fun LazyListScope.pipedSettings(viewModel: SettingsViewModel, settings:
                             viewModel.update { it.copy(pipedInstance = null, pinnedStreamClient = if (it.pinnedStreamClient == PIPED) null else it.pinnedStreamClient) }
                         })
                     },
-                    containerColor = FrequencyTheme.colors.background,
+                    containerColor = FrequencyTheme.colors.sheet,
                 )
             }
         }
@@ -415,7 +415,7 @@ private fun PickerDialog(
             }
         },
         confirmButton = { QuietButton(stringResource(R.string.settings_cancel), onDismiss) },
-        containerColor = FrequencyTheme.colors.background,
+        containerColor = FrequencyTheme.colors.sheet,
     )
 }
 
@@ -537,7 +537,7 @@ internal fun NavGraphBuilder.listeningGraph(
                     })
                 },
                 dismissButton = { QuietButton(stringResource(R.string.settings_cancel), { pendingRestore = null }) },
-                containerColor = FrequencyTheme.colors.background,
+                containerColor = FrequencyTheme.colors.sheet,
             )
         }
         val auto by extras.backup.autoBackup.collectAsStateWithLifecycle()

@@ -336,7 +336,7 @@ fun LibraryScreen(
                 })
             },
             dismissButton = { QuietButton(stringResource(R.string.library_cancel), { deleting = null }) },
-            containerColor = FrequencyTheme.colors.background,
+            containerColor = FrequencyTheme.colors.sheet,
         )
     }
 }
@@ -364,7 +364,7 @@ fun NameDialog(
         },
         confirmButton = { PrimaryButton(confirmLabel, { onConfirm(name.trim()) }, enabled = name.isNotBlank()) },
         dismissButton = { QuietButton(stringResource(R.string.library_cancel), onDismiss) },
-        containerColor = FrequencyTheme.colors.background,
+        containerColor = FrequencyTheme.colors.sheet,
     )
 }
 
@@ -389,10 +389,10 @@ private fun CollectionTile(
             Modifier
                 .size(40.dp)
                 .clip(FrequencyShapes.Small)
-                .background(FrequencyTheme.colors.text),
+                .background(FrequencyTheme.colors.accentSoft),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = FrequencyTheme.colors.background, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = FrequencyTheme.colors.onAccentSoft, modifier = Modifier.size(22.dp))
         }
         Box(Modifier.height(14.dp))
         Text(title, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.text)

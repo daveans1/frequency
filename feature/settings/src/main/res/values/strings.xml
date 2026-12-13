@@ -31,7 +31,7 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_appearance">Appearance</string>
-    <string name="settings_appearance_summary">Theme, player colour and glow</string>
+    <string name="settings_appearance_summary">Theme, colours and glow</string>
     <string name="settings_playback">Playback and audio</string>
     <string name="settings_playback_summary">Autoplay, quality, normalize volume, crossfade</string>
     <string name="playback_method">Streaming method</string>
@@ -63,6 +63,13 @@
 
     <!-- Appearance -->
     <string name="appearance_theme">Theme</string>
+    <string name="appearance_color_style">Colour style</string>
+    <string name="color_style_tide">Tide</string>
+    <string name="color_style_tide_summary">Cyan on navy and off-white</string>
+    <string name="color_style_cover">Cover colour</string>
+    <string name="color_style_cover_summary">Follows the playing song\'s cover</string>
+    <string name="color_style_mono">Soft mono</string>
+    <string name="color_style_mono_summary">Softened black and white</string>
     <string name="appearance_tint_player">Tint the player from the cover</string>
     <string name="appearance_tint_player_summary">Colour the player from the album art</string>
     <string name="appearance_glow">Glow while playing</string>
@@ -228,6 +235,7 @@
     <string name="search_kw_storage_limit">space size gb maximum offline</string>
     <string name="search_kw_download_liked">favourites favorites offline automatic</string>
     <string name="search_kw_theme">dark light night mode colours colors</string>
+    <string name="search_kw_color_style">colour color palette accent tide cover mono black white</string>
     <string name="search_kw_content_language">locale region translation</string>
     <string name="search_kw_content_country">region location charts</string>
     <string name="search_kw_pause_history">incognito private tracking</string>
