@@ -97,6 +97,7 @@ fun UpNextSheet(
     val removedLabel = stringResource(R.string.up_next_removed, "%s")
     val undoLabel = stringResource(R.string.up_next_undo)
     val clearedLabel = stringResource(R.string.up_next_cleared)
+    val nothingToClearLabel = stringResource(R.string.up_next_nothing_to_clear)
 
     var draggingIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
@@ -139,14 +140,15 @@ fun UpNextSheet(
                             tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) colors.text else colors.textSecondary,
                         )
                         QuietButton(stringResource(R.string.up_next_clear), onClick = {
-                            val keep = state.currentIndex
-                            val removed = state.queue.drop(keep + 1)
+                            // What the player itself holds, not what this screen last drew.
+                            val removed = connection.clearUpcoming()
                             if (removed.isNotEmpty()) {
-                                for (i in state.queue.lastIndex downTo keep + 1) connection.remove(i)
                                 // Undo puts the songs back after whatever is playing by then.
                                 messages.show(clearedLabel, undoLabel) {
                                     connection.insertAll(connection.state.value.currentIndex + 1, removed)
                                 }
+                            } else {
+                                messages.show(nothingToClearLabel)
                             }
                         })
                     }
@@ -261,7 +263,12 @@ fun UpNextSheet(
                     }
                 }
             }
-            FrequencySnackbarHost(messages.hostState, Modifier.align(Alignment.BottomCenter).padding(16.dp), area = messages.area)
+            FrequencySnackbarHost(
+                messages.hostState,
+                // Above the navigation bar, which the sheet's bottom edge runs under.
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
+                area = messages.area,
+            )
         }
     }
 }

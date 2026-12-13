@@ -302,24 +302,42 @@ class PlayerConnection(private val context: Context) {
      * cleared, so Undo can put it back with [restore]; null when nothing was queued.
      */
     fun stopAndClear(): ClearedQueue? {
+        // Read the queue from the player itself when it's connected: the published state can
+        // trail a change made a moment ago, and an empty read would lose the Undo.
+        val c = controller
         val now = _state.value
-        val cleared = if (now.queue.isEmpty()) {
+        val songs = c?.let { queueOf(it.currentTimeline) } ?: now.queue
+        val cleared = if (songs.isEmpty()) {
             null
         } else {
             ClearedQueue(
-                songs = now.queue,
-                index = now.currentIndex.coerceIn(0, now.queue.lastIndex),
-                positionMs = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+                songs = songs,
+                index = (c?.currentMediaItemIndex ?: now.currentIndex).coerceIn(0, songs.lastIndex),
+                positionMs = c?.currentPosition?.coerceAtLeast(0L) ?: 0L,
                 source = _source.value,
-                wasPlaying = now.isPlaying,
+                wasPlaying = c?.isPlaying ?: now.isPlaying,
             )
         }
-        withController { c ->
+        withController { player ->
             _source.value = null
-            c.stop()
-            c.clearMediaItems()
+            player.stop()
+            player.clearMediaItems()
         }
         return cleared
+    }
+
+    /**
+     * Clear in Up next: removes every song after the one playing and returns them, in order, for
+     * Undo ([insertAll]). Empty when nothing was queued after it.
+     */
+    fun clearUpcoming(): List<Song> {
+        val c = controller ?: return emptyList()
+        val queue = queueOf(c.currentTimeline)
+        val keep = c.currentMediaItemIndex
+        if (keep < 0 || keep >= queue.lastIndex) return emptyList()
+        val removed = queue.subList(keep + 1, queue.size).toList()
+        c.removeMediaItems(keep + 1, queue.size)
+        return removed
     }
 
     /** Puts a cleared queue back where it was: same song, same moment, playing if it was. */

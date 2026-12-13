@@ -1,5 +1,6 @@
 package com.daveans.frequency.core.design.component
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
@@ -22,6 +23,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,6 +75,14 @@ fun FrequencySnackbarHost(
         if (data.visuals.actionLabel == null) {
             FrequencyMessagePill(data)
         } else {
+            if (area != null) {
+                // The card's clock starts when it appears, so the tap that caused it can't close it.
+                DisposableEffect(data) {
+                    area.cardData = data
+                    area.shownAtMs = SystemClock.uptimeMillis()
+                    onDispose { if (area.cardData === data) area.cardData = null }
+                }
+            }
             FrequencySnackbar(
                 data,
                 Modifier.onGloballyPositioned { area?.card = it },
@@ -197,7 +207,14 @@ fun FrequencySnackbar(data: SnackbarData, modifier: Modifier = Modifier) {
 class MessageArea {
     internal var card: LayoutCoordinates? = null
     internal var root: LayoutCoordinates? = null
+
+    /** The message the card on screen shows, and when it appeared (uptime). */
+    internal var cardData: SnackbarData? = null
+    internal var shownAtMs: Long = 0L
 }
+
+/** How long a new Undo card ignores taps elsewhere, so the tap that made it can't close it. */
+private const val TAP_ELSEWHERE_GRACE_MS = 600L
 
 @Composable
 fun rememberMessageArea(): MessageArea = remember { MessageArea() }
@@ -215,6 +232,11 @@ fun Modifier.dismissMessageOnTapElsewhere(hostState: SnackbarHostState, area: Me
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val data = hostState.currentSnackbarData ?: return@awaitEachGesture
                 if (data.visuals.actionLabel == null || data.visuals.withDismissAction) return@awaitEachGesture
+                // Only a card that is on screen now, and has been for a moment: a press that was
+                // already under way when it appeared (the Clear tap, the swipe that cleared the
+                // queue) must not close it.
+                if (area.cardData !== data) return@awaitEachGesture
+                if (down.uptimeMillis - area.shownAtMs < TAP_ELSEWHERE_GRACE_MS) return@awaitEachGesture
                 val card = area.card?.takeIf { it.isAttached } ?: return@awaitEachGesture
                 val from = area.root?.takeIf { it.isAttached } ?: return@awaitEachGesture
                 val inWindow = from.localToWindow(down.position)
