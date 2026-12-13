@@ -85,17 +85,19 @@ Title with New playlist and account photo, filter chips (All, Playlists, Albums,
 Header with your YouTube name and @handle (or "Sign in to YouTube Music" when signed out), Listening history, Downloads, an Appearance switch (System / Light / Dark), Settings, Help and feedback, Sign out. There is no Frequency profile or inbox: comments and their replies live on YouTube.
 
 ### Settings
-Search settings, then groups that each open their own page:
-- **Accounts:** YouTube Music (sign in, sync now, sign out). There is no Frequency account
-- **Appearance:** Theme, tint the player from the cover, language and content country
-- **Listening:** Playback and audio, Lyrics, Downloads and storage
-- **Comments and privacy:** comment dots on the seek bar, hidden people, listening history
-- **Connected apps:** Android Auto, Last.fm
-- **Backup:** back up to a file now, automatic weekly backup to a folder you pick (Google Drive and similar apps work), restore
-- **About:** version, check for updates (and an automatic daily check switch), what's new, source code on GitHub, report a bug, the developer's GitHub, open-source licences, terms, privacy policy
+A search field at the top finds any page or setting by its name, its description, the page it is on, or everyday words ("dark mode", "data saver", "subtitles"). Each result says where the setting lives ("Playback and audio › Sound"); tapping one opens that page, scrolls to the setting and lights it up for a moment. Back clears the search first (David, 13 December 2026).
+
+Every page is made of small groups: a short grey label, the rows on one rounded surface card with hairlines between them, and sometimes a short note under the card. The main page, top to bottom (David, 13 December 2026):
+- **Quick settings:** Play music videos, Videos on Wi-Fi only, Download on Wi-Fi only, Storage limit
+- **Listening:** Playback and audio, Music videos, Downloads and storage
+- **Personalise:** Appearance (theme, player colour, glow), Home and search (content language and country, hide video-only results), Comments (comment dots, hidden people)
+- **Your data:** Listening history and privacy (pause, clear), Backup and restore (back up now, weekly backup, restore)
+- **Frequency:** About (version, updates, source code, the developer, licences, privacy)
+
+Planned, not built yet: Accounts (YouTube Music sign-in lives in the account menu for now), Lyrics, Connected apps (Android Auto, Last.fm).
 
 ### Settings › Playback and audio
-Streaming quality on Wi-Fi and on mobile data (Auto / Normal / High, with data use per hour), Streaming method (Automatic / choose a client / Piped proxy, with a short note that Automatic is best for most people), normalize volume, skip silence, "Hide video-only results" (off; music videos are already swapped for their song version), crossfade (slider, off to 12 s), gapless playback, autoplay similar songs, equalizer (opens the phone's), resume when headphones connect.
+Autoplay similar songs, then streaming quality on Wi-Fi and on mobile data (Auto / Normal / High, with data use per hour), Sound (normalize volume, skip silence), Fade between songs, and under Advanced the Streaming method (its own page: Automatic / choose a client / Piped proxy, with a short note that Automatic is best for most people). "Hide video-only results" moved to Home and search. Still planned: gapless playback, equalizer (opens the phone's), resume when headphones connect.
 
 ### Album, Artist and Playlist pages
 One shared layout: back and More at the top, the cover (round photo for an artist, a 2 × 2 mosaic for your own playlist), an ExtraBold title, one line of details, then one row of actions: secondary actions as icons on the left (Save, Download, Share; Start radio on an artist; Edit and Add songs on your playlist), Shuffle and a big round Play on the right. Then the songs, each with a three-dot menu. An artist page adds Top songs and an "Albums and singles" row. Your playlist adds "Find in playlist", a sort button and downloaded markers.
@@ -222,4 +224,3 @@ These rules apply to every screen, in light and dark.
 - Large-font layouts (200% text size) for every screen.
 - Loading placeholders (grey shapes) drawn for Home, Search results and the album, artist and playlist pages.
 - The "Sign in to YouTube Music again" banner and the "song unavailable" message, drawn in place (described in the states table above).
-- Settings sub-pages other than Playback and audio (they reuse its layout).

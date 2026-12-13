@@ -6,11 +6,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -35,11 +37,12 @@ import com.daveans.frequency.core.design.component.NavigationRow
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.RadioGroup
-import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SwitchRow
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.StreamQuality
+import com.daveans.frequency.core.model.UserSettings
+import com.daveans.frequency.core.model.VIDEO_QUALITIES
 import java.text.DateFormat
 import java.time.LocalDate
 import java.util.Date
@@ -94,91 +97,97 @@ sealed interface RestoreOutcome {
     data object Failed : RestoreOutcome
 }
 
-/** The audio half of Playback and audio: quality, loudness, silence and fades. */
-internal fun androidx.compose.foundation.lazy.LazyListScope.audioSettings(viewModel: SettingsViewModel, settings: com.daveans.frequency.core.model.UserSettings) {
-    item { SectionHeader(stringResource(R.string.audio_quality_wifi), Modifier.padding(top = 12.dp)) }
-    item { RadioGroup(qualityOptions(), settings.qualityWifi, onSelect = { q -> viewModel.update { it.copy(qualityWifi = q) } }) }
-    item { SectionHeader(stringResource(R.string.audio_quality_mobile), Modifier.padding(top = 12.dp)) }
-    item { RadioGroup(qualityOptions(), settings.qualityMobile, onSelect = { q -> viewModel.update { it.copy(qualityMobile = q) } }) }
-    item { SectionHeader(stringResource(R.string.audio_section), Modifier.padding(top = 12.dp)) }
-    item {
-        SwitchRow(
-            title = stringResource(R.string.audio_normalize),
-            summary = stringResource(R.string.audio_normalize_summary),
-            checked = settings.normalizeVolume,
-            onCheckedChange = { on -> viewModel.update { it.copy(normalizeVolume = on) } },
-        )
+/** The audio half of Playback and audio: quality, sound and fades. */
+internal fun LazyListScope.audioSettings(viewModel: SettingsViewModel, settings: UserSettings) {
+    settingsGroup(R.string.audio_quality_wifi) {
+        row(Keys.QUALITY_WIFI) { RadioGroup(qualityOptions(), settings.qualityWifi, onSelect = { q -> viewModel.update { it.copy(qualityWifi = q) } }) }
     }
-    item {
-        SwitchRow(
-            title = stringResource(R.string.audio_skip_silence),
-            summary = stringResource(R.string.audio_skip_silence_summary),
-            checked = settings.skipSilence,
-            onCheckedChange = { on -> viewModel.update { it.copy(skipSilence = on) } },
-        )
+    settingsGroup(R.string.audio_quality_mobile) {
+        row(Keys.QUALITY_MOBILE) { RadioGroup(qualityOptions(), settings.qualityMobile, onSelect = { q -> viewModel.update { it.copy(qualityMobile = q) } }) }
     }
-    item { SectionHeader(stringResource(R.string.audio_crossfade), Modifier.padding(top = 12.dp)) }
-    item {
-        Text(stringResource(R.string.audio_crossfade_summary), style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
+    settingsGroup(R.string.audio_section) {
+        row(Keys.NORMALIZE) {
+            SwitchRow(
+                title = stringResource(R.string.audio_normalize),
+                summary = stringResource(R.string.audio_normalize_summary),
+                checked = settings.normalizeVolume,
+                onCheckedChange = { on -> viewModel.update { it.copy(normalizeVolume = on) } },
+            )
+        }
+        row(Keys.SKIP_SILENCE) {
+            SwitchRow(
+                title = stringResource(R.string.audio_skip_silence),
+                summary = stringResource(R.string.audio_skip_silence_summary),
+                checked = settings.skipSilence,
+                onCheckedChange = { on -> viewModel.update { it.copy(skipSilence = on) } },
+            )
+        }
     }
-    item {
-        val off = stringResource(R.string.audio_crossfade_off)
-        val options = listOf(0 to off) + listOf(3, 6, 9, 12).map { it to pluralStringResource(R.plurals.audio_seconds, it, it) }
-        RadioGroup(options, settings.crossfadeSeconds, onSelect = { seconds -> viewModel.update { it.copy(crossfadeSeconds = seconds) } })
+    settingsGroup(R.string.audio_crossfade, note = R.string.audio_crossfade_summary) {
+        row(Keys.CROSSFADE) {
+            val off = stringResource(R.string.audio_crossfade_off)
+            val options = listOf(0 to off) + listOf(3, 6, 9, 12).map { it to pluralStringResource(R.plurals.audio_seconds, it, it) }
+            RadioGroup(options, settings.crossfadeSeconds, onSelect = { seconds -> viewModel.update { it.copy(crossfadeSeconds = seconds) } })
+        }
     }
 }
 
 /** Settings › Music videos: playing them, on which network, at what quality, and around them. */
-internal fun androidx.compose.foundation.lazy.LazyListScope.videoSettings(
+internal fun LazyListScope.videoSettings(
     viewModel: SettingsViewModel,
-    settings: com.daveans.frequency.core.model.UserSettings,
-    openDownloads: () -> Unit,
+    settings: UserSettings,
+    openDownloadQuality: () -> Unit,
 ) {
-    item {
-        SwitchRow(
-            title = stringResource(R.string.video_play),
-            summary = stringResource(R.string.video_play_summary),
-            checked = settings.playVideos,
-            onCheckedChange = { on -> viewModel.update { it.copy(playVideos = on) } },
-        )
+    settingsGroup {
+        row(Keys.PLAY_VIDEOS) {
+            SwitchRow(
+                title = stringResource(R.string.video_play),
+                summary = stringResource(R.string.video_play_summary),
+                checked = settings.playVideos,
+                onCheckedChange = { on -> viewModel.update { it.copy(playVideos = on) } },
+            )
+        }
+        row(Keys.VIDEO_WIFI_ONLY) {
+            SwitchRow(
+                title = stringResource(R.string.video_wifi_only),
+                summary = stringResource(R.string.video_wifi_only_summary),
+                checked = settings.videoWifiOnly,
+                onCheckedChange = { on -> viewModel.update { it.copy(videoWifiOnly = on) } },
+            )
+        }
     }
-    item {
-        SwitchRow(
-            title = stringResource(R.string.video_wifi_only),
-            summary = stringResource(R.string.video_wifi_only_summary),
-            checked = settings.videoWifiOnly,
-            onCheckedChange = { on -> viewModel.update { it.copy(videoWifiOnly = on) } },
-        )
+    settingsGroup(R.string.video_stream_quality) {
+        row(Keys.VIDEO_QUALITY) {
+            val options = VIDEO_QUALITIES.map { lines -> lines to stringResource(R.string.video_quality_lines, lines) }
+            RadioGroup(options, settings.videoQuality, onSelect = { lines -> viewModel.update { it.copy(videoQuality = lines) } })
+        }
     }
-    item { SectionHeader(stringResource(R.string.video_stream_quality), Modifier.padding(top = 12.dp)) }
-    item {
-        val options = com.daveans.frequency.core.model.VIDEO_QUALITIES.map { lines -> lines to stringResource(R.string.video_quality_lines, lines) }
-        RadioGroup(options, settings.videoQuality, onSelect = { lines -> viewModel.update { it.copy(videoQuality = lines) } })
+    settingsGroup(R.string.video_watching) {
+        row(Keys.CAPTIONS) {
+            SwitchRow(
+                title = stringResource(R.string.video_captions),
+                summary = stringResource(R.string.video_captions_summary),
+                checked = settings.videoCaptions,
+                onCheckedChange = { on -> viewModel.update { it.copy(videoCaptions = on) } },
+            )
+        }
+        row(Keys.PIP) {
+            SwitchRow(
+                title = stringResource(R.string.video_pip),
+                summary = stringResource(R.string.video_pip_summary),
+                checked = settings.videoPictureInPicture,
+                onCheckedChange = { on -> viewModel.update { it.copy(videoPictureInPicture = on) } },
+            )
+        }
     }
-    item {
-        NavigationRow(
-            title = stringResource(R.string.downloads_video_quality),
-            value = stringResource(R.string.video_quality_lines, settings.videoDownloadQuality),
-            onClick = openDownloads,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-    }
-    item { SectionHeader(stringResource(R.string.video_watching), Modifier.padding(top = 12.dp)) }
-    item {
-        SwitchRow(
-            title = stringResource(R.string.video_captions),
-            summary = stringResource(R.string.video_captions_summary),
-            checked = settings.videoCaptions,
-            onCheckedChange = { on -> viewModel.update { it.copy(videoCaptions = on) } },
-        )
-    }
-    item {
-        SwitchRow(
-            title = stringResource(R.string.video_pip),
-            summary = stringResource(R.string.video_pip_summary),
-            checked = settings.videoPictureInPicture,
-            onCheckedChange = { on -> viewModel.update { it.copy(videoPictureInPicture = on) } },
-        )
+    settingsGroup(R.string.account_downloads) {
+        row {
+            NavigationRow(
+                title = stringResource(R.string.downloads_video_quality),
+                value = stringResource(R.string.video_quality_lines, settings.videoDownloadQuality),
+                onClick = openDownloadQuality,
+            )
+        }
     }
 }
 
@@ -187,52 +196,53 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.videoSettings(
 internal fun limitLabel(mb: Long): String = stringResource(R.string.downloads_limit_gb, (mb / 1024).toInt())
 
 /** The Piped proxy, under Streaming method. */
-internal fun androidx.compose.foundation.lazy.LazyListScope.pipedSettings(viewModel: SettingsViewModel, settings: com.daveans.frequency.core.model.UserSettings) {
-    item {
-        var editing by remember { mutableStateOf(false) }
-        NavigationRow(
-            title = stringResource(R.string.piped_title),
-            summary = settings.pipedInstance ?: stringResource(R.string.piped_off),
-            onClick = { editing = true },
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        if (editing) {
-            var text by remember { mutableStateOf(settings.pipedInstance.orEmpty()) }
-            AlertDialog(
-                onDismissRequest = { editing = false },
-                title = { Text(stringResource(R.string.piped_title)) },
-                text = {
-                    Column {
-                        Text(stringResource(R.string.piped_note), style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            singleLine = true,
-                            placeholder = { Text("pipedapi.example.org") },
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                    }
-                },
-                confirmButton = {
-                    PrimaryButton(stringResource(R.string.piped_save), {
-                        editing = false
-                        val value = text.trim().ifEmpty { null }
-                        viewModel.update {
-                            it.copy(
-                                pipedInstance = value,
-                                pinnedStreamClient = if (value == null && it.pinnedStreamClient == PIPED) null else it.pinnedStreamClient,
+internal fun LazyListScope.pipedSettings(viewModel: SettingsViewModel, settings: UserSettings) {
+    settingsGroup(R.string.piped_title) {
+        row(Keys.PIPED) {
+            var editing by remember { mutableStateOf(false) }
+            NavigationRow(
+                title = stringResource(R.string.piped_title),
+                summary = settings.pipedInstance ?: stringResource(R.string.piped_off),
+                onClick = { editing = true },
+            )
+            if (editing) {
+                var text by remember { mutableStateOf(settings.pipedInstance.orEmpty()) }
+                AlertDialog(
+                    onDismissRequest = { editing = false },
+                    title = { Text(stringResource(R.string.piped_title)) },
+                    text = {
+                        Column {
+                            Text(stringResource(R.string.piped_note), style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
+                            OutlinedTextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                singleLine = true,
+                                placeholder = { Text("pipedapi.example.org") },
+                                modifier = Modifier.padding(top = 12.dp),
                             )
                         }
-                    })
-                },
-                dismissButton = {
-                    QuietButton(stringResource(R.string.piped_turn_off), {
-                        editing = false
-                        viewModel.update { it.copy(pipedInstance = null, pinnedStreamClient = if (it.pinnedStreamClient == PIPED) null else it.pinnedStreamClient) }
-                    })
-                },
-                containerColor = FrequencyTheme.colors.background,
-            )
+                    },
+                    confirmButton = {
+                        PrimaryButton(stringResource(R.string.piped_save), {
+                            editing = false
+                            val value = text.trim().ifEmpty { null }
+                            viewModel.update {
+                                it.copy(
+                                    pipedInstance = value,
+                                    pinnedStreamClient = if (value == null && it.pinnedStreamClient == PIPED) null else it.pinnedStreamClient,
+                                )
+                            }
+                        })
+                    },
+                    dismissButton = {
+                        QuietButton(stringResource(R.string.piped_turn_off), {
+                            editing = false
+                            viewModel.update { it.copy(pipedInstance = null, pinnedStreamClient = if (it.pinnedStreamClient == PIPED) null else it.pinnedStreamClient) }
+                        })
+                    },
+                    containerColor = FrequencyTheme.colors.background,
+                )
+            }
         }
     }
 }
@@ -246,45 +256,43 @@ private fun qualityOptions(): List<Pair<StreamQuality, String>> = listOf(
     StreamQuality.High to stringResource(R.string.audio_quality_high),
 )
 
-/** Content language and country for YouTube, under Appearance. */
-internal fun androidx.compose.foundation.lazy.LazyListScope.contentLocaleSettings(viewModel: SettingsViewModel, settings: com.daveans.frequency.core.model.UserSettings) {
-    item { SectionHeader(stringResource(R.string.content_section), Modifier.padding(top = 12.dp)) }
-    item {
-        var picking by remember { mutableStateOf(false) }
-        val phone = stringResource(R.string.content_phone)
-        NavigationRow(
-            title = stringResource(R.string.content_language),
-            summary = settings.contentLanguage?.let { Locale.forLanguageTag(it).displayName } ?: phone,
-            onClick = { picking = true },
-        )
-        if (picking) {
-            val options = listOf<Pair<String?, String>>(null to phone) +
-                LANGUAGES.map { tag -> tag to Locale.forLanguageTag(tag).let { it.getDisplayName(it) } }
-            PickerDialog(stringResource(R.string.content_language), options, settings.contentLanguage, { picking = false }) { tag ->
-                picking = false
-                viewModel.update { it.copy(contentLanguage = tag) }
+/** Content language and country for YouTube, under Home and search. */
+internal fun LazyListScope.contentLocaleSettings(viewModel: SettingsViewModel, settings: UserSettings) {
+    settingsGroup(R.string.content_section, note = R.string.content_note) {
+        row(Keys.CONTENT_LANGUAGE) {
+            var picking by remember { mutableStateOf(false) }
+            val phone = stringResource(R.string.content_phone)
+            NavigationRow(
+                title = stringResource(R.string.content_language),
+                summary = settings.contentLanguage?.let { Locale.forLanguageTag(it).displayName } ?: phone,
+                onClick = { picking = true },
+            )
+            if (picking) {
+                val options = listOf<Pair<String?, String>>(null to phone) +
+                    LANGUAGES.map { tag -> tag to Locale.forLanguageTag(tag).let { it.getDisplayName(it) } }
+                PickerDialog(stringResource(R.string.content_language), options, settings.contentLanguage, { picking = false }) { tag ->
+                    picking = false
+                    viewModel.update { it.copy(contentLanguage = tag) }
+                }
             }
         }
-    }
-    item {
-        var picking by remember { mutableStateOf(false) }
-        val phone = stringResource(R.string.content_phone)
-        NavigationRow(
-            title = stringResource(R.string.content_country),
-            summary = settings.contentCountry?.let { Locale("", it).displayCountry } ?: phone,
-            onClick = { picking = true },
-        )
-        if (picking) {
-            val options = listOf<Pair<String?, String>>(null to phone) +
-                COUNTRIES.map { it to Locale("", it).displayCountry }.sortedBy { it.second }
-            PickerDialog(stringResource(R.string.content_country), options, settings.contentCountry, { picking = false }) { code ->
-                picking = false
-                viewModel.update { it.copy(contentCountry = code) }
+        row(Keys.CONTENT_COUNTRY) {
+            var picking by remember { mutableStateOf(false) }
+            val phone = stringResource(R.string.content_phone)
+            NavigationRow(
+                title = stringResource(R.string.content_country),
+                summary = settings.contentCountry?.let { Locale("", it).displayCountry } ?: phone,
+                onClick = { picking = true },
+            )
+            if (picking) {
+                val options = listOf<Pair<String?, String>>(null to phone) +
+                    COUNTRIES.map { it to Locale("", it).displayCountry }.sortedBy { it.second }
+                PickerDialog(stringResource(R.string.content_country), options, settings.contentCountry, { picking = false }) { code ->
+                    picking = false
+                    viewModel.update { it.copy(contentCountry = code) }
+                }
             }
         }
-    }
-    item {
-        Text(stringResource(R.string.content_note), style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
     }
 }
 
@@ -320,74 +328,66 @@ internal fun NavGraphBuilder.listeningGraph(
     extras: SettingsExtras,
     back: () -> Unit,
 ) {
-    composable<DownloadsStorageRoute> {
+    composable<DownloadsStorageRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         val songBytes by extras.downloadBytes.collectAsStateWithLifecycle(initialValue = 0L)
         val videoBytes by extras.videoBytes.collectAsStateWithLifecycle(initialValue = 0L)
         val context = LocalContext.current
-        // Storage first (what most people come here to change), then the network, then the rest.
-        SettingsPage(title = stringResource(R.string.settings_downloads), onBack = back) {
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.downloads_open),
-                    summary = stringResource(
-                        R.string.downloads_used_breakdown,
-                        Formatter.formatShortFileSize(context, songBytes + videoBytes),
-                        Formatter.formatShortFileSize(context, settings.downloadLimitMb * 1024 * 1024),
-                        Formatter.formatShortFileSize(context, songBytes),
-                        Formatter.formatShortFileSize(context, videoBytes),
-                    ),
-                    icon = Icons.Rounded.Download,
-                    onClick = extras.openDownloads,
-                )
+        // Storage first (what most people come here to change), then when to download, then video quality.
+        SettingsPage(title = stringResource(R.string.settings_downloads), onBack = back, focus = focus) {
+            settingsGroup {
+                row(Keys.OPEN_DOWNLOADS) {
+                    NavigationRow(
+                        title = stringResource(R.string.downloads_open),
+                        summary = stringResource(
+                            R.string.downloads_used_breakdown,
+                            Formatter.formatShortFileSize(context, songBytes + videoBytes),
+                            Formatter.formatShortFileSize(context, settings.downloadLimitMb * 1024 * 1024),
+                            Formatter.formatShortFileSize(context, songBytes),
+                            Formatter.formatShortFileSize(context, videoBytes),
+                        ),
+                        icon = Icons.Rounded.Download,
+                        onClick = extras.openDownloads,
+                    )
+                }
             }
-            item { SectionHeader(stringResource(R.string.downloads_limit), Modifier.padding(top = 12.dp)) }
-            item {
-                val options = listOf(1L, 2L, 5L, 10L, 20L, 50L).map { gb -> gb * 1024 to stringResource(R.string.downloads_limit_gb, gb) }
-                RadioGroup(options, settings.downloadLimitMb, onSelect = { mb -> viewModel.update { it.copy(downloadLimitMb = mb) } })
+            settingsGroup(R.string.downloads_limit) {
+                row(Keys.STORAGE_LIMIT) {
+                    val options = listOf(1L, 2L, 5L, 10L, 20L, 50L).map { gb -> gb * 1024 to stringResource(R.string.downloads_limit_gb, gb) }
+                    RadioGroup(options, settings.downloadLimitMb, onSelect = { mb -> viewModel.update { it.copy(downloadLimitMb = mb) } })
+                }
             }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.downloads_wifi_only),
-                    summary = stringResource(R.string.downloads_wifi_only_summary),
-                    checked = settings.downloadWifiOnly,
-                    onCheckedChange = { on -> viewModel.update { it.copy(downloadWifiOnly = on) } },
-                    modifier = Modifier.padding(top = 12.dp),
-                )
+            settingsGroup(R.string.downloads_when) {
+                row(Keys.DOWNLOAD_WIFI_ONLY) {
+                    SwitchRow(
+                        title = stringResource(R.string.downloads_wifi_only),
+                        summary = stringResource(R.string.downloads_wifi_only_summary),
+                        checked = settings.downloadWifiOnly,
+                        onCheckedChange = { on -> viewModel.update { it.copy(downloadWifiOnly = on) } },
+                    )
+                }
+                row(Keys.DOWNLOAD_LIKED) {
+                    SwitchRow(
+                        title = stringResource(R.string.downloads_auto_liked),
+                        summary = stringResource(R.string.downloads_auto_liked_summary),
+                        checked = settings.autoDownloadLiked,
+                        onCheckedChange = { on -> viewModel.update { it.copy(autoDownloadLiked = on) } },
+                    )
+                }
             }
-            item { SectionHeader(stringResource(R.string.downloads_video_quality), Modifier.padding(top = 12.dp)) }
-            item {
-                Text(
-                    stringResource(R.string.downloads_video_quality_note),
-                    style = FrequencyTheme.type.caption,
-                    color = FrequencyTheme.colors.textSecondary,
-                )
+            settingsGroup(R.string.downloads_video_quality, note = R.string.downloads_video_quality_note) {
+                row(Keys.DOWNLOAD_VIDEO_QUALITY) {
+                    val options = VIDEO_QUALITIES.map { lines -> lines to stringResource(R.string.video_quality_lines, lines) }
+                    RadioGroup(options, settings.videoDownloadQuality, onSelect = { lines -> viewModel.update { it.copy(videoDownloadQuality = lines) } })
+                }
             }
-            item {
-                val options = com.daveans.frequency.core.model.VIDEO_QUALITIES.map { lines -> lines to stringResource(R.string.video_quality_lines, lines) }
-                RadioGroup(options, settings.videoDownloadQuality, onSelect = { lines -> viewModel.update { it.copy(videoDownloadQuality = lines) } })
-            }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.downloads_auto_liked),
-                    summary = stringResource(R.string.downloads_auto_liked_summary),
-                    checked = settings.autoDownloadLiked,
-                    onCheckedChange = { on -> viewModel.update { it.copy(autoDownloadLiked = on) } },
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
-            item {
-                Text(
-                    stringResource(R.string.downloads_settings_note),
-                    style = FrequencyTheme.type.caption,
-                    color = FrequencyTheme.colors.textSecondary,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
+            item { SettingsNote(stringResource(R.string.downloads_settings_note), Modifier.padding(top = 16.dp)) }
         }
     }
-    composable<BackupRoute> {
+    composable<BackupRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val scope = rememberCoroutineScope()
         var busy by remember { mutableStateOf(false) }
         var pendingRestore by remember { mutableStateOf<Uri?>(null) }
@@ -438,65 +438,71 @@ internal fun NavGraphBuilder.listeningGraph(
                 containerColor = FrequencyTheme.colors.background,
             )
         }
-        SettingsPage(title = stringResource(R.string.settings_backup), onBack = back) {
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.backup_now),
-                    summary = stringResource(R.string.backup_now_summary),
-                    icon = Icons.Rounded.Backup,
-                    onClick = { if (!busy) create.launch("frequency-backup-${LocalDate.now()}.zip") },
-                )
+        val auto by extras.backup.autoBackup.collectAsStateWithLifecycle()
+        val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+            if (tree == null) return@rememberLauncherForActivityResult
+            busy = true
+            scope.launch {
+                val ok = extras.backup.setAutoBackupFolder(tree)
+                busy = false
+                toast(if (ok) savedText else failedText)
             }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.backup_restore),
-                    summary = stringResource(R.string.backup_restore_summary),
-                    icon = Icons.Rounded.Restore,
-                    onClick = { if (!busy) open.launch(arrayOf("*/*")) },
-                )
-            }
-            item {
-                val auto by extras.backup.autoBackup.collectAsStateWithLifecycle()
-                val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-                    if (tree == null) return@rememberLauncherForActivityResult
-                    busy = true
-                    scope.launch {
-                        val ok = extras.backup.setAutoBackupFolder(tree)
-                        busy = false
-                        toast(if (ok) savedText else failedText)
+        }
+        // Saving a backup first (what most people come for), then the weekly one, then restoring,
+        // which replaces everything, on its own.
+        SettingsPage(title = stringResource(R.string.settings_backup), onBack = back, focus = focus) {
+            settingsGroup(R.string.backup_save_section) {
+                row(Keys.BACKUP_NOW) {
+                    NavigationRow(
+                        title = stringResource(R.string.backup_now),
+                        summary = stringResource(R.string.backup_now_summary),
+                        icon = Icons.Rounded.Backup,
+                        onClick = { if (!busy) create.launch("frequency-backup-${LocalDate.now()}.zip") },
+                    )
+                }
+                row(Keys.WEEKLY_BACKUP) {
+                    val folder = auto.folderName
+                    SwitchRow(
+                        title = stringResource(R.string.backup_auto),
+                        summary = when {
+                            folder == null -> stringResource(R.string.backup_auto_off)
+                            auto.lastFailed -> stringResource(R.string.backup_auto_failed, folder)
+                            auto.lastAt != null -> stringResource(
+                                R.string.backup_auto_on_last,
+                                folder,
+                                DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(auto.lastAt!!)),
+                            )
+                            else -> stringResource(R.string.backup_auto_on, folder)
+                        },
+                        checked = folder != null,
+                        onCheckedChange = { on ->
+                            if (busy) return@SwitchRow
+                            if (on) runCatching { pickFolder.launch(null) } else scope.launch { extras.backup.setAutoBackupFolder(null) }
+                        },
+                    )
+                }
+                if (auto.folderName != null) {
+                    row {
+                        NavigationRow(
+                            title = stringResource(R.string.backup_auto_change),
+                            summary = auto.folderName,
+                            icon = Icons.Rounded.Folder,
+                            onClick = { if (!busy) runCatching { pickFolder.launch(null) } },
+                        )
                     }
                 }
-                val folder = auto.folderName
-                SwitchRow(
-                    title = stringResource(R.string.backup_auto),
-                    summary = when {
-                        folder == null -> stringResource(R.string.backup_auto_off)
-                        auto.lastFailed -> stringResource(R.string.backup_auto_failed, folder)
-                        auto.lastAt != null -> stringResource(
-                            R.string.backup_auto_on_last,
-                            folder,
-                            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(auto.lastAt!!)),
-                        )
-                        else -> stringResource(R.string.backup_auto_on, folder)
-                    },
-                    checked = folder != null,
-                    onCheckedChange = { on ->
-                        if (busy) return@SwitchRow
-                        if (on) runCatching { pickFolder.launch(null) } else scope.launch { extras.backup.setAutoBackupFolder(null) }
-                    },
-                )
-                if (folder != null) {
-                    QuietButton(stringResource(R.string.backup_auto_change), { if (!busy) runCatching { pickFolder.launch(null) } })
+            }
+            settingsGroup(R.string.backup_restore_section) {
+                row(Keys.RESTORE) {
+                    NavigationRow(
+                        title = stringResource(R.string.backup_restore),
+                        summary = stringResource(R.string.backup_restore_summary),
+                        icon = Icons.Rounded.Restore,
+                        onClick = { if (!busy) open.launch(arrayOf("*/*")) },
+                    )
                 }
             }
-            item {
-                Text(
-                    stringResource(if (busy) R.string.backup_working else R.string.backup_note),
-                    style = FrequencyTheme.type.caption,
-                    color = FrequencyTheme.colors.textSecondary,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-            }
+            item { SettingsNote(stringResource(if (busy) R.string.backup_working else R.string.backup_note), Modifier.padding(top = 8.dp)) }
         }
     }
 }

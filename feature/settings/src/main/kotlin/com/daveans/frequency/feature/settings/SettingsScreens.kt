@@ -1,28 +1,25 @@
 package com.daveans.frequency.feature.settings
 
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material.icons.rounded.Palette
@@ -36,11 +33,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -50,18 +51,15 @@ import androidx.navigation.compose.composable
 import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.datastore.SettingsRepository
 import com.daveans.frequency.core.design.component.BrandMark
+import com.daveans.frequency.core.design.component.LocalRowInset
 import com.daveans.frequency.core.design.component.NavigationRow
-import com.daveans.frequency.core.design.component.PageHeader
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.RadioGroup
 import com.daveans.frequency.core.design.component.SecondaryButton
-import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SwitchRow
 import com.daveans.frequency.core.design.music.LocalMusicActions
-import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
-import com.daveans.frequency.core.design.theme.LocalDockClearance
 import com.daveans.frequency.core.innertube.YouTubeClient
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -72,7 +70,11 @@ import kotlinx.serialization.Serializable
 /** Streaming method and the Piped proxy: what "Try another method" on the player opens. */
 @Serializable data object StreamingMethodRoute
 @Serializable internal data object MusicVideosRoute
-@Serializable internal data object CommentsPrivacyRoute
+/** Content language and country, and what search shows. */
+@Serializable internal data object ContentRoute
+@Serializable internal data object CommentsRoute
+/** Listening history and privacy. */
+@Serializable internal data object PrivacyRoute
 @Serializable internal data object AboutRoute
 @Serializable internal data object LicencesRoute
 
@@ -92,207 +94,251 @@ fun NavGraphBuilder.settingsGraph(
     composable<SettingsRoute> {
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
-        SettingsPage(title = stringResource(R.string.settings_title), onBack = back) {
+        // Search finds any setting on any page and opens it (David, 13 December 2026).
+        var query by rememberSaveable { mutableStateOf("") }
+        BackHandler(enabled = query.isNotEmpty()) { query = "" }
+        val focusManager = LocalFocusManager.current
+        val index = settingResults()
+        val results = searchSettings(index, query) { it.text }
+        SettingsPage(
+            title = stringResource(R.string.settings_title),
+            onBack = back,
+            top = { SettingsSearchField(query, onQueryChange = { query = it }) },
+        ) {
+            if (query.isNotBlank()) {
+                settingsSearchResults(query, results, onOpen = { entry ->
+                    focusManager.clearFocus()
+                    navController.openSetting(entry)
+                })
+                return@SettingsPage
+            }
             // The switches people change most, without opening a page (David, 13 December 2026).
-            item { SectionHeader(stringResource(R.string.settings_quick)) }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.video_play),
-                    summary = stringResource(R.string.video_play_short),
-                    checked = settings.playVideos,
-                    onCheckedChange = { on -> viewModel.update { it.copy(playVideos = on) } },
-                )
+            settingsGroup(R.string.settings_quick) {
+                row {
+                    SwitchRow(
+                        title = stringResource(R.string.video_play),
+                        summary = stringResource(R.string.video_play_short),
+                        checked = settings.playVideos,
+                        onCheckedChange = { on -> viewModel.update { it.copy(playVideos = on) } },
+                    )
+                }
+                row {
+                    SwitchRow(
+                        title = stringResource(R.string.video_wifi_only),
+                        summary = stringResource(R.string.video_wifi_only_summary),
+                        checked = settings.videoWifiOnly,
+                        onCheckedChange = { on -> viewModel.update { it.copy(videoWifiOnly = on) } },
+                    )
+                }
+                row {
+                    SwitchRow(
+                        title = stringResource(R.string.downloads_wifi_only),
+                        summary = stringResource(R.string.downloads_wifi_only_summary),
+                        checked = settings.downloadWifiOnly,
+                        onCheckedChange = { on -> viewModel.update { it.copy(downloadWifiOnly = on) } },
+                    )
+                }
+                row {
+                    NavigationRow(
+                        title = stringResource(R.string.downloads_limit),
+                        value = limitLabel(settings.downloadLimitMb),
+                        onClick = { navController.openSetting(DownloadsStorageRoute, Keys.STORAGE_LIMIT) },
+                    )
+                }
             }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.video_wifi_only),
-                    summary = stringResource(R.string.video_wifi_only_summary),
-                    checked = settings.videoWifiOnly,
-                    onCheckedChange = { on -> viewModel.update { it.copy(videoWifiOnly = on) } },
-                )
+            // Then every page, in groups by what it's about: listening, how the app looks and
+            // what it shows, your data, and the app itself.
+            settingsGroup(R.string.settings_group_listening) {
+                row { PageRow(R.string.settings_playback, R.string.settings_playback_summary, Icons.Rounded.GraphicEq) { navController.navigate(PlaybackRoute) } }
+                row { PageRow(R.string.video_section, R.string.settings_videos_summary, Icons.Rounded.OndemandVideo) { navController.navigate(MusicVideosRoute) } }
+                row { PageRow(R.string.settings_downloads, R.string.settings_downloads_summary, Icons.Rounded.Download) { navController.navigate(DownloadsStorageRoute) } }
             }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.downloads_wifi_only),
-                    summary = stringResource(R.string.downloads_wifi_only_summary),
-                    checked = settings.downloadWifiOnly,
-                    onCheckedChange = { on -> viewModel.update { it.copy(downloadWifiOnly = on) } },
-                )
+            settingsGroup(R.string.settings_group_personalise) {
+                row { PageRow(R.string.settings_appearance, R.string.settings_appearance_summary, Icons.Rounded.Palette) { navController.navigate(AppearanceRoute) } }
+                row { PageRow(R.string.settings_content, R.string.settings_content_summary, Icons.Rounded.Language) { navController.navigate(ContentRoute) } }
+                row { PageRow(R.string.settings_comments, R.string.settings_comments_summary, Icons.Rounded.ChatBubble) { navController.navigate(CommentsRoute) } }
             }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.downloads_limit),
-                    value = limitLabel(settings.downloadLimitMb),
-                    onClick = { navController.navigate(DownloadsStorageRoute) },
-                )
+            settingsGroup(R.string.settings_group_data) {
+                row { PageRow(R.string.settings_privacy, R.string.settings_privacy_summary, Icons.Rounded.History) { navController.navigate(PrivacyRoute) } }
+                row { PageRow(R.string.settings_backup, R.string.settings_backup_summary, Icons.Rounded.Backup) { navController.navigate(BackupRoute) } }
             }
-            item { SectionHeader(stringResource(R.string.settings_all), Modifier.padding(top = 16.dp)) }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.settings_playback),
-                    summary = stringResource(R.string.settings_playback_summary),
-                    icon = Icons.Rounded.GraphicEq,
-                    onClick = { navController.navigate(PlaybackRoute) },
-                )
-            }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.video_section),
-                    summary = stringResource(R.string.settings_videos_summary),
-                    icon = Icons.Rounded.OndemandVideo,
-                    onClick = { navController.navigate(MusicVideosRoute) },
-                )
-            }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.settings_downloads),
-                    summary = stringResource(R.string.settings_downloads_summary),
-                    icon = Icons.Rounded.Download,
-                    onClick = { navController.navigate(DownloadsStorageRoute) },
-                )
-            }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.settings_appearance),
-                    summary = stringResource(R.string.settings_appearance_summary),
-                    icon = Icons.Rounded.Palette,
-                    onClick = { navController.navigate(AppearanceRoute) },
-                )
-            }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.settings_comments_privacy),
-                    summary = stringResource(R.string.settings_comments_privacy_summary),
-                    icon = Icons.Rounded.ChatBubble,
-                    onClick = { navController.navigate(CommentsPrivacyRoute) },
-                )
-            }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.settings_backup),
-                    summary = stringResource(R.string.settings_backup_summary),
-                    icon = Icons.Rounded.Backup,
-                    onClick = { navController.navigate(BackupRoute) },
-                )
-            }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.settings_about),
-                    summary = stringResource(R.string.settings_about_summary),
-                    icon = Icons.Rounded.Info,
-                    onClick = { navController.navigate(AboutRoute) },
-                )
+            settingsGroup(R.string.settings_group_app) {
+                row {
+                    NavigationRow(
+                        title = stringResource(R.string.settings_about),
+                        summary = stringResource(R.string.settings_about_summary_version, appInfo.versionName),
+                        icon = Icons.Rounded.Info,
+                        onClick = { navController.navigate(AboutRoute) },
+                    )
+                }
             }
         }
     }
-    composable<AppearanceRoute> {
+    composable<AppearanceRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
-        SettingsPage(title = stringResource(R.string.settings_appearance), onBack = back) {
-            item { SectionHeader(stringResource(R.string.appearance_theme)) }
-            item {
-                RadioGroup(
-                    options = themeOptions(),
-                    selected = settings.themeMode,
-                    onSelect = viewModel::setThemeMode,
-                )
+        SettingsPage(title = stringResource(R.string.settings_appearance), onBack = back, focus = focus) {
+            settingsGroup(R.string.appearance_theme) {
+                row(Keys.THEME) {
+                    RadioGroup(
+                        options = themeOptions(),
+                        selected = settings.themeMode,
+                        onSelect = viewModel::setThemeMode,
+                    )
+                }
             }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.appearance_tint_player),
-                    summary = stringResource(R.string.appearance_tint_player_summary),
-                    checked = settings.tintPlayerFromCover,
-                    onCheckedChange = viewModel::setTintPlayerFromCover,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
+            settingsGroup(R.string.appearance_player) {
+                row(Keys.TINT_PLAYER) {
+                    SwitchRow(
+                        title = stringResource(R.string.appearance_tint_player),
+                        summary = stringResource(R.string.appearance_tint_player_summary),
+                        checked = settings.tintPlayerFromCover,
+                        onCheckedChange = viewModel::setTintPlayerFromCover,
+                    )
+                }
+                row(Keys.GLOW) {
+                    SwitchRow(
+                        title = stringResource(R.string.appearance_glow),
+                        summary = stringResource(R.string.appearance_glow_summary),
+                        checked = settings.glowWhilePlaying,
+                        onCheckedChange = viewModel::setGlowWhilePlaying,
+                    )
+                }
             }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.appearance_glow),
-                    summary = stringResource(R.string.appearance_glow_summary),
-                    checked = settings.glowWhilePlaying,
-                    onCheckedChange = viewModel::setGlowWhilePlaying,
-                )
-            }
-            contentLocaleSettings(viewModel, settings)
         }
     }
-    composable<PlaybackRoute> {
+    composable<ContentRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
+        val viewModel = viewModel { SettingsViewModel(settingsRepository) }
+        val settings by viewModel.settings.collectAsStateWithLifecycle()
+        SettingsPage(title = stringResource(R.string.settings_content), onBack = back, focus = focus) {
+            contentLocaleSettings(viewModel, settings)
+            settingsGroup(R.string.content_search) {
+                row(Keys.HIDE_VIDEO_ONLY) {
+                    SwitchRow(
+                        title = stringResource(R.string.playback_hide_video_only),
+                        summary = stringResource(R.string.playback_hide_video_only_summary),
+                        checked = settings.hideVideoOnlyResults,
+                        onCheckedChange = viewModel::setHideVideoOnly,
+                    )
+                }
+            }
+        }
+    }
+    composable<PlaybackRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         val automatic = stringResource(R.string.playback_method_automatic)
         val pipedLabel = stringResource(R.string.piped_only)
         // Most changed first: autoplay and quality; the streaming method, for troubleshooting, last.
-        SettingsPage(title = stringResource(R.string.settings_playback), onBack = back) {
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.playback_autoplay),
-                    summary = stringResource(R.string.playback_autoplay_summary),
-                    checked = settings.autoplay,
-                    onCheckedChange = viewModel::setAutoplay,
-                )
+        SettingsPage(title = stringResource(R.string.settings_playback), onBack = back, focus = focus) {
+            settingsGroup {
+                row(Keys.AUTOPLAY) {
+                    SwitchRow(
+                        title = stringResource(R.string.playback_autoplay),
+                        summary = stringResource(R.string.playback_autoplay_summary),
+                        checked = settings.autoplay,
+                        onCheckedChange = viewModel::setAutoplay,
+                    )
+                }
             }
             audioSettings(viewModel, settings)
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.playback_hide_video_only),
-                    summary = stringResource(R.string.playback_hide_video_only_summary),
-                    checked = settings.hideVideoOnlyResults,
-                    onCheckedChange = viewModel::setHideVideoOnly,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
-            item { SectionHeader(stringResource(R.string.playback_advanced), Modifier.padding(top = 12.dp)) }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.playback_method),
-                    value = when (settings.pinnedStreamClient) {
-                        null -> automatic
-                        PIPED -> pipedLabel
-                        else -> settings.pinnedStreamClient
-                    },
-                    onClick = { navController.navigate(StreamingMethodRoute) },
-                )
+            settingsGroup(R.string.playback_advanced) {
+                row(Keys.STREAMING_METHOD) {
+                    NavigationRow(
+                        title = stringResource(R.string.playback_method),
+                        value = when (settings.pinnedStreamClient) {
+                            null -> automatic
+                            PIPED -> pipedLabel
+                            else -> settings.pinnedStreamClient
+                        },
+                        onClick = { navController.navigate(StreamingMethodRoute) },
+                    )
+                }
             }
         }
     }
-    composable<StreamingMethodRoute> {
+    composable<StreamingMethodRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         val automatic = stringResource(R.string.playback_method_automatic)
         val pipedLabel = stringResource(R.string.piped_only)
-        SettingsPage(title = stringResource(R.string.playback_method), onBack = back) {
-            item {
-                Text(
-                    stringResource(R.string.playback_method_note),
-                    style = FrequencyTheme.type.caption,
-                    color = FrequencyTheme.colors.textSecondary,
-                )
-            }
-            item {
-                val options = listOf<Pair<String?, String>>(null to automatic) +
-                    YouTubeClient.known.values.filter { it.givesDirectUrls }.map { it.name to it.name } +
-                    (if (settings.pipedInstance != null) listOf<Pair<String?, String>>(PIPED to pipedLabel) else emptyList())
-                RadioGroup(
-                    options = options,
-                    selected = settings.pinnedStreamClient,
-                    onSelect = viewModel::setPinnedStreamClient,
-                )
+        SettingsPage(title = stringResource(R.string.playback_method), onBack = back, focus = focus) {
+            settingsGroup(note = R.string.playback_method_note) {
+                row {
+                    val options = listOf<Pair<String?, String>>(null to automatic) +
+                        YouTubeClient.known.values.filter { it.givesDirectUrls }.map { it.name to it.name } +
+                        (if (settings.pipedInstance != null) listOf<Pair<String?, String>>(PIPED to pipedLabel) else emptyList())
+                    RadioGroup(
+                        options = options,
+                        selected = settings.pinnedStreamClient,
+                        onSelect = viewModel::setPinnedStreamClient,
+                    )
+                }
             }
             pipedSettings(viewModel, settings)
         }
     }
-    composable<MusicVideosRoute> {
+    composable<MusicVideosRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
-        SettingsPage(title = stringResource(R.string.video_section), onBack = back) {
-            videoSettings(viewModel, settings, openDownloads = { navController.navigate(DownloadsStorageRoute) })
+        SettingsPage(title = stringResource(R.string.video_section), onBack = back, focus = focus) {
+            videoSettings(viewModel, settings, openDownloadQuality = { navController.openSetting(DownloadsStorageRoute, Keys.DOWNLOAD_VIDEO_QUALITY) })
         }
     }
-    composable<CommentsPrivacyRoute> {
+    composable<CommentsRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         val hidden by library.hiddenCommentAuthors().collectAsStateWithLifecycle(initialValue = emptyList())
+        val scope = rememberCoroutineScope()
+        SettingsPage(title = stringResource(R.string.settings_comments), onBack = back, focus = focus) {
+            settingsGroup {
+                row(Keys.COMMENT_DOTS) {
+                    SwitchRow(
+                        title = stringResource(R.string.comments_dots),
+                        summary = stringResource(R.string.comments_dots_summary),
+                        checked = settings.commentDotsOnSeekBar,
+                        onCheckedChange = viewModel::setCommentDots,
+                    )
+                }
+            }
+            if (hidden.isEmpty()) {
+                settingsGroup(R.string.hidden_people) {
+                    row(Keys.HIDDEN_PEOPLE) {
+                        Text(
+                            stringResource(R.string.hidden_people_none),
+                            style = FrequencyTheme.type.body,
+                            color = FrequencyTheme.colors.textSecondary,
+                            modifier = Modifier.padding(horizontal = CardInset, vertical = 14.dp),
+                        )
+                    }
+                }
+            } else {
+                settingsGroup(R.string.hidden_people) {
+                    hidden.forEachIndexed { i, person ->
+                        row(if (i == 0) Keys.HIDDEN_PEOPLE else "hidden:${person.channelId}") {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = CardInset, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(person.name, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.text, modifier = Modifier.weight(1f))
+                                QuietButton(stringResource(R.string.hidden_people_show), { scope.launch { library.unhideCommentAuthor(person.channelId) } })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    composable<PrivacyRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
+        val viewModel = viewModel { SettingsViewModel(settingsRepository) }
+        val settings by viewModel.settings.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         var confirmClear by remember { mutableStateOf(false) }
         val cleared = stringResource(R.string.history_cleared)
@@ -315,63 +361,37 @@ fun NavGraphBuilder.settingsGraph(
                 containerColor = FrequencyTheme.colors.background,
             )
         }
-        SettingsPage(title = stringResource(R.string.settings_comments_privacy), onBack = back) {
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.comments_dots),
-                    summary = stringResource(R.string.comments_dots_summary),
-                    checked = settings.commentDotsOnSeekBar,
-                    onCheckedChange = viewModel::setCommentDots,
-                )
-            }
-            item {
-                SwitchRow(
-                    title = stringResource(R.string.history_pause),
-                    summary = stringResource(R.string.history_pause_summary),
-                    checked = settings.historyPaused,
-                    onCheckedChange = viewModel::setHistoryPaused,
-                )
-            }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.history_clear),
-                    onClick = { confirmClear = true },
-                    showChevron = false,
-                )
-            }
-            item { SectionHeader(stringResource(R.string.hidden_people), Modifier.padding(top = 12.dp)) }
-            if (hidden.isEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.hidden_people_none),
-                        style = FrequencyTheme.type.caption,
-                        color = FrequencyTheme.colors.textSecondary,
+        SettingsPage(title = stringResource(R.string.settings_privacy), onBack = back, focus = focus) {
+            settingsGroup(R.string.account_history, note = R.string.privacy_note) {
+                row(Keys.PAUSE_HISTORY) {
+                    SwitchRow(
+                        title = stringResource(R.string.history_pause),
+                        summary = stringResource(R.string.history_pause_summary),
+                        checked = settings.historyPaused,
+                        onCheckedChange = viewModel::setHistoryPaused,
+                    )
+                }
+                row(Keys.CLEAR_HISTORY) {
+                    NavigationRow(
+                        title = stringResource(R.string.history_clear),
+                        summary = stringResource(R.string.history_clear_summary),
+                        icon = Icons.Rounded.DeleteOutline,
+                        onClick = { confirmClear = true },
+                        showChevron = false,
                     )
                 }
             }
-            items(hidden, key = { it.channelId }) { person ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(person.name, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.text, modifier = Modifier.weight(1f))
-                    QuietButton(stringResource(R.string.hidden_people_show), { scope.launch { library.unhideCommentAuthor(person.channelId) } })
-                }
-            }
-            item {
-                Text(
-                    stringResource(R.string.privacy_note),
-                    style = FrequencyTheme.type.body,
-                    color = FrequencyTheme.colors.textSecondary,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-            }
         }
     }
-    composable<AboutRoute> {
+    composable<AboutRoute> { entry ->
+        val focus = rememberSettingFocus(entry)
         val uriHandler = LocalUriHandler.current
-        SettingsPage(title = stringResource(R.string.about_title), onBack = back) {
+        SettingsPage(title = stringResource(R.string.about_title), onBack = back, focus = focus) {
             item {
                 Column(
                     Modifier.fillMaxWidth().padding(vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     BrandMark(size = 64.dp)
                     Text("Frequency", style = FrequencyTheme.type.title, color = FrequencyTheme.colors.text, modifier = Modifier.padding(top = 8.dp))
@@ -380,109 +400,95 @@ fun NavGraphBuilder.settingsGraph(
                         style = FrequencyTheme.type.label,
                         color = FrequencyTheme.colors.textSecondary,
                     )
-                    Text(stringResource(R.string.about_tagline), style = FrequencyTheme.type.body, color = FrequencyTheme.colors.textSecondary)
+                    Text(
+                        stringResource(R.string.about_tagline),
+                        style = FrequencyTheme.type.body,
+                        color = FrequencyTheme.colors.textSecondary,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
-            item { UpdateSection(extras.updates) }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.about_developer),
-                    summary = stringResource(R.string.about_developer_summary),
-                    icon = Icons.Rounded.Person,
-                    onClick = { uriHandler.openUri(DEVELOPER_URL) },
-                )
+            settingsGroup(R.string.about_updates) {
+                row(Keys.UPDATES) { UpdateSection(extras.updates) }
+                row(Keys.AUTO_UPDATE) { AutoUpdateRow(extras.updates) }
             }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.about_source_code),
-                    summary = stringResource(R.string.about_source_code_summary),
-                    icon = Icons.Rounded.Code,
-                    onClick = { uriHandler.openUri(appInfo.sourceCodeUrl) },
-                )
-            }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.about_licences),
-                    summary = stringResource(R.string.about_licences_summary),
-                    icon = Icons.Rounded.Description,
-                    onClick = { navController.navigate(LicencesRoute) },
-                )
-            }
-            item {
-                NavigationRow(
-                    title = stringResource(R.string.about_privacy),
-                    summary = stringResource(R.string.about_privacy_summary),
-                    icon = Icons.Rounded.Lock,
-                    onClick = { navController.navigate(CommentsPrivacyRoute) },
-                )
+            settingsGroup(R.string.about_more) {
+                row(Keys.SOURCE_CODE) {
+                    NavigationRow(
+                        title = stringResource(R.string.about_source_code),
+                        summary = stringResource(R.string.about_source_code_summary),
+                        icon = Icons.Rounded.Code,
+                        onClick = { uriHandler.openUri(appInfo.sourceCodeUrl) },
+                    )
+                }
+                row(Keys.DEVELOPER) {
+                    NavigationRow(
+                        title = stringResource(R.string.about_developer),
+                        summary = stringResource(R.string.about_developer_summary),
+                        icon = Icons.Rounded.Person,
+                        onClick = { uriHandler.openUri(DEVELOPER_URL) },
+                    )
+                }
+                row(Keys.LICENCES) {
+                    NavigationRow(
+                        title = stringResource(R.string.about_licences),
+                        summary = stringResource(R.string.about_licences_summary),
+                        icon = Icons.Rounded.Description,
+                        onClick = { navController.navigate(LicencesRoute) },
+                    )
+                }
+                row(Keys.PRIVACY) {
+                    NavigationRow(
+                        title = stringResource(R.string.about_privacy),
+                        summary = stringResource(R.string.about_privacy_summary),
+                        icon = Icons.Rounded.Lock,
+                        onClick = { navController.navigate(PrivacyRoute) },
+                    )
+                }
             }
         }
     }
     composable<LicencesRoute> {
         val uriHandler = LocalUriHandler.current
         SettingsPage(title = stringResource(R.string.licences_title), onBack = back) {
-            item {
-                Text(
-                    stringResource(R.string.licences_intro),
-                    style = FrequencyTheme.type.body,
-                    color = FrequencyTheme.colors.textSecondary,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
-            items(Credits, key = { it.name }) { credit ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .clickable { uriHandler.openUri(credit.url) }
-                        .padding(vertical = 10.dp),
-                ) {
-                    Text(credit.name, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.text)
-                    Text(credit.licence, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
+            item { SettingsNote(stringResource(R.string.licences_intro), Modifier.padding(bottom = 4.dp)) }
+            settingsGroup {
+                Credits.forEach { credit ->
+                    row {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .clickable { uriHandler.openUri(credit.url) }
+                                .padding(horizontal = CardInset, vertical = 10.dp),
+                        ) {
+                            Text(credit.name, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.text)
+                            Text(credit.licence, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+/** A row on the main Settings page that opens one page. */
 @Composable
-internal fun SettingsPage(
-    title: String,
-    onBack: () -> Unit,
-    content: LazyListScope.() -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars),
-    ) {
-        PageHeader(
-            title = title,
-            backDescription = stringResource(R.string.back),
-            onBack = onBack,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
-        // The dock and mini player float over Settings too; the clearance keeps the last row above them.
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = FrequencyDimens.ScreenPadding,
-                end = FrequencyDimens.ScreenPadding,
-                bottom = LocalDockClearance.current + 24.dp,
-            ),
-            content = content,
-        )
-    }
+private fun PageRow(@StringRes title: Int, @StringRes summary: Int, icon: ImageVector, onClick: () -> Unit) {
+    NavigationRow(
+        title = stringResource(title),
+        summary = stringResource(summary),
+        icon = icon,
+        onClick = onClick,
+    )
 }
 
 private const val DEVELOPER_URL = "https://github.com/daveans1"
 
-/** About › updates: check now, the daily check switch, and the update itself when there is one. */
+/** About › Updates: check now, and the update itself when there is one. */
 @Composable
 private fun UpdateSection(updates: UpdateActions) {
     val state by updates.state.collectAsStateWithLifecycle()
-    val auto by updates.autoCheck.collectAsStateWithLifecycle()
-    val colors = FrequencyTheme.colors
     Column {
         NavigationRow(
             title = stringResource(R.string.about_check_updates),
@@ -499,12 +505,20 @@ private fun UpdateSection(updates: UpdateActions) {
             icon = Icons.Rounded.SystemUpdate,
             onClick = updates::check,
         )
+        Column(Modifier.padding(horizontal = LocalRowInset.current)) { UpdateProgress(state, updates) }
+    }
+}
+
+@Composable
+private fun UpdateProgress(state: UpdateState, updates: UpdateActions) {
+    val colors = FrequencyTheme.colors
+    run {
+        // While the update downloads: how far along, and a way to stop it. Once found: what's new and the button.
         val update = when (val s = state) {
             is UpdateState.Available -> s.update
             is UpdateState.Ready -> s.update
             else -> null
         }
-        // While the update downloads: how far along, and a way to stop it.
         (state as? UpdateState.Downloading)?.let { s ->
             val progress = s.progress
             if (progress != null) {
@@ -548,11 +562,17 @@ private fun UpdateSection(updates: UpdateActions) {
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             )
         }
-        SwitchRow(
-            title = stringResource(R.string.about_auto_update),
-            summary = stringResource(R.string.about_auto_update_summary),
-            checked = auto,
-            onCheckedChange = updates::setAutoCheck,
-        )
     }
+}
+
+/** About › Updates: the daily check. */
+@Composable
+private fun AutoUpdateRow(updates: UpdateActions) {
+    val auto by updates.autoCheck.collectAsStateWithLifecycle()
+    SwitchRow(
+        title = stringResource(R.string.about_auto_update),
+        summary = stringResource(R.string.about_auto_update_summary),
+        checked = auto,
+        onCheckedChange = updates::setAutoCheck,
+    )
 }

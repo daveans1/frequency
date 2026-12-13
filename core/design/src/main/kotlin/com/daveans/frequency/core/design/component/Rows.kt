@@ -23,6 +23,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -61,6 +62,13 @@ fun SongRow(
     }
 }
 
+/**
+ * Space inside the start and end of [NavigationRow], [SwitchRow] and [RadioGroup] rows. Zero on a
+ * plain page; a grouped card (as in Settings) sets it so the text sits in from the card's edge
+ * while the whole width, edge to edge, stays tappable.
+ */
+val LocalRowInset = compositionLocalOf { 0.dp }
+
 /** A row in a list of options or settings: optional icon, title, optional summary, then a chevron. */
 @Composable
 fun NavigationRow(
@@ -77,7 +85,7 @@ fun NavigationRow(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = LocalRowInset.current, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -113,7 +121,7 @@ fun SwitchRow(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = LocalRowInset.current, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -125,7 +133,8 @@ fun SwitchRow(
                 checkedThumbColor = colors.background,
                 checkedTrackColor = colors.text,
                 uncheckedThumbColor = colors.textSecondary,
-                uncheckedTrackColor = colors.surface,
+                // The page colour, so the track still shows on a grouped card (which is the surface colour).
+                uncheckedTrackColor = colors.background,
                 uncheckedBorderColor = colors.divider,
             ),
         )
@@ -146,7 +155,8 @@ fun <T> RadioGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
-                    .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value) }),
+                    .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value) })
+                    .padding(horizontal = LocalRowInset.current),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(label, style = FrequencyTheme.type.body, color = FrequencyTheme.colors.text, modifier = Modifier.weight(1f))
