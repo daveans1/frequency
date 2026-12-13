@@ -9,16 +9,20 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
 import android.util.TypedValue
+import android.animation.ValueAnimator
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.TextureView
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
-import android.widget.TextView
+import android.widget.ImageView
+import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -38,9 +42,11 @@ import kotlinx.coroutines.launch
 private fun Context.canFloatVideo(): Boolean = Settings.canDrawOverlays(this)
 
 /**
- * Frequency's own small video window, for phones without picture-in-picture. It floats over
- * other apps, can be dragged anywhere, opens the app on a tap, and its ✕ closes it while the
- * song plays on. It closes by itself when the app comes back or the video stops.
+ * Frequency's own small video window, for phones without picture-in-picture, made to work like
+ * it: it floats over other apps and plays on. A tap shows the controls (play/pause, previous,
+ * next, back to the app, close); drag it anywhere and it settles against the nearest side;
+ * pinch to make it bigger or smaller. ✕ closes it while the song plays on. It closes by itself
+ * when the app comes back or the video stops.
  *
  * One window for the whole app, so it outlives the screen that opened it.
  */
@@ -52,6 +58,7 @@ internal object FloatingVideo {
     private var connection: PlayerConnection? = null
     private var watch: Job? = null
     private var lifecycle: Lifecycle? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** Coming back to the app closes the window; the app's own screen shows the video again. */
     private object BackInApp : LifecycleEventObserver {
@@ -83,29 +90,12 @@ internal object FloatingVideo {
         val metrics = app.resources.displayMetrics
         fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, metrics)
 
-        val shortSide = minOf(metrics.widthPixels, metrics.heightPixels)
         val ratio = aspect.coerceIn(0.5f, 2.4f)
-        // Landscape videos take most of the width; tall ones keep the same area, narrower.
-        var width = (shortSide * if (ratio >= 1f) 0.62f else 0.4f).roundToInt()
-        var height = (width / ratio).roundToInt()
-        if (height > metrics.heightPixels / 2) {
-            height = metrics.heightPixels / 2
-            width = (height * ratio).roundToInt()
-        }
+        val bounds = SizeBounds(metrics.widthPixels, metrics.heightPixels, ratio)
+        val (width, height) = bounds.fit(bounds.startWidth)
 
         val video = TextureView(app)
-        val close = TextView(app).apply {
-            text = "✕"
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.argb(140, 0, 0, 0))
-            }
-            contentDescription = app.getString(R.string.video_floating_close)
-            setOnClickListener { hide() }
-        }
+        val controls = Controls(app, ::dp)
         val frame = FrameLayout(app).apply {
             setBackgroundColor(Color.BLACK)
             val radius = dp(12f)
@@ -116,16 +106,9 @@ internal object FloatingVideo {
             elevation = dp(8f)
             keepScreenOn = true
             addView(video, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            val size = dp(28f).roundToInt()
-            addView(
-                close,
-                FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END).apply {
-                    val margin = dp(6f).roundToInt()
-                    setMargins(margin, margin, margin, margin)
-                },
-            )
+            addView(controls.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
-        val margin = dp(16f).roundToInt()
+        val margin = dp(12f).roundToInt()
         val params = WindowManager.LayoutParams(
             width,
             height,
@@ -135,9 +118,14 @@ internal object FloatingVideo {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = metrics.widthPixels - width - margin
-            y = metrics.heightPixels - height - margin * 8
+            y = metrics.heightPixels - height - dp(120f).roundToInt()
         }
-        frame.setOnTouchListener(DragToMove(app, wm, params) { openApp(app) })
+        controls.onPlayPause = { connection.togglePlay() }
+        controls.onPrevious = { connection.previous() }
+        controls.onNext = { connection.next() }
+        controls.onOpenApp = { openApp(app) }
+        controls.onClose = { hide() }
+        frame.setOnTouchListener(WindowGestures(app, wm, params, bounds, margin) { controls.toggle() })
 
         val added = runCatching { wm.addView(frame, params) }.isSuccess
         if (!added) return
@@ -147,8 +135,10 @@ internal object FloatingVideo {
         connection.attachVideo(video)
         BackInApp.stopped = false
         lifecycle = activity.lifecycle.also { it.addObserver(BackInApp) }
-        // The window goes when the video does: Video switched off, or a song with no video.
         watch = scope.launch {
+            // The play/pause button follows the player.
+            launch { connection.state.map { it.isPlaying }.distinctUntilChanged().collect { playing -> controls.showPlaying(playing) } }
+            // The window goes when the video does: Video switched off, or a song with no video.
             connection.state.map { it.video.playing }.distinctUntilChanged().collect { playing -> if (!playing) hide() }
         }
     }
@@ -174,11 +164,115 @@ internal object FloatingVideo {
         hide()
     }
 
-    /** Drags the window with the finger; a touch that doesn't move is a tap. */
-    private class DragToMove(
+    /** How big the window may be: from a small thumbnail to nearly the screen's width. */
+    private class SizeBounds(val screenWidth: Int, val screenHeight: Int, val ratio: Float) {
+        private val shortSide = minOf(screenWidth, screenHeight)
+        val minWidth = (shortSide * if (ratio >= 1f) 0.4f else 0.25f).roundToInt()
+        val maxWidth = (shortSide * if (ratio >= 1f) 0.95f else 0.6f).roundToInt()
+        val startWidth = (shortSide * if (ratio >= 1f) 0.6f else 0.38f).roundToInt()
+
+        /** Width and height for [width], kept to the video's shape and within half the screen's height. */
+        fun fit(width: Int): Pair<Int, Int> {
+            var w = width.coerceIn(minWidth, maxWidth)
+            var h = (w / ratio).roundToInt()
+            if (h > screenHeight / 2) {
+                h = screenHeight / 2
+                w = (h * ratio).roundToInt()
+            }
+            return w to h
+        }
+    }
+
+    /** The controls over the video, shown by a tap and hidden again after a few seconds. */
+    private class Controls(context: Context, private val dp: (Float) -> Float) {
+        var onPlayPause: () -> Unit = {}
+        var onPrevious: () -> Unit = {}
+        var onNext: () -> Unit = {}
+        var onOpenApp: () -> Unit = {}
+        var onClose: () -> Unit = {}
+
+        private val autoHide = Runnable { setShown(false) }
+
+        private fun button(context: Context, icon: Int, label: Int, size: Float, onClick: () -> Unit) = ImageView(context).apply {
+            setImageResource(icon)
+            setColorFilter(Color.WHITE)
+            contentDescription = context.getString(label)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val pad = dp(size / 5f).roundToInt()
+            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(90, 0, 0, 0))
+            }
+            setOnClickListener {
+                onClick()
+                restartTimer()
+            }
+        }
+
+        private val playPause = button(context, R.drawable.ic_floating_pause, R.string.player_pause, 44f) { onPlayPause() }
+
+        val root: FrameLayout = FrameLayout(context).apply {
+            setBackgroundColor(Color.argb(110, 0, 0, 0))
+            visibility = View.GONE
+            val small = dp(30f).roundToInt()
+            val big = dp(44f).roundToInt()
+            val edge = dp(6f).roundToInt()
+            addView(
+                button(context, R.drawable.ic_floating_open, R.string.video_floating_open, 30f) { onOpenApp() },
+                FrameLayout.LayoutParams(small, small, Gravity.TOP or Gravity.START).apply { setMargins(edge, edge, edge, edge) },
+            )
+            addView(
+                button(context, R.drawable.ic_floating_close, R.string.video_floating_close, 30f) { onClose() },
+                FrameLayout.LayoutParams(small, small, Gravity.TOP or Gravity.END).apply { setMargins(edge, edge, edge, edge) },
+            )
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val gap = dp(10f).roundToInt()
+                addView(button(context, R.drawable.ic_floating_previous, R.string.player_previous, 34f) { onPrevious() }, LinearLayout.LayoutParams(dp(34f).roundToInt(), dp(34f).roundToInt()))
+                addView(playPause, LinearLayout.LayoutParams(big, big).apply { setMargins(gap, 0, gap, 0) })
+                addView(button(context, R.drawable.ic_floating_next, R.string.player_next, 34f) { onNext() }, LinearLayout.LayoutParams(dp(34f).roundToInt(), dp(34f).roundToInt()))
+            }
+            addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+
+        fun showPlaying(playing: Boolean) {
+            playPause.setImageResource(if (playing) R.drawable.ic_floating_pause else R.drawable.ic_floating_play)
+            playPause.contentDescription = root.context.getString(if (playing) R.string.player_pause else R.string.player_play)
+        }
+
+        fun toggle() = setShown(root.visibility != View.VISIBLE)
+
+        private fun setShown(shown: Boolean) {
+            root.removeCallbacks(autoHide)
+            root.animate().cancel()
+            if (shown) {
+                root.alpha = 0f
+                root.visibility = View.VISIBLE
+                root.animate().alpha(1f).setDuration(150).start()
+                restartTimer()
+            } else {
+                root.animate().alpha(0f).setDuration(150).withEndAction { root.visibility = View.GONE }.start()
+            }
+        }
+
+        private fun restartTimer() {
+            root.removeCallbacks(autoHide)
+            root.postDelayed(autoHide, CONTROLS_SHOWN_MS)
+        }
+    }
+
+    /**
+     * Drag to move (it settles against the nearest side on release), pinch to resize, and a
+     * touch that doesn't move is a tap.
+     */
+    private class WindowGestures(
         context: Context,
         private val wm: WindowManager,
         private val params: WindowManager.LayoutParams,
+        private val bounds: SizeBounds,
+        private val margin: Int,
         private val onTap: () -> Unit,
     ) : View.OnTouchListener {
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -187,30 +281,85 @@ internal object FloatingVideo {
         private var downX = 0f
         private var downY = 0f
         private var dragging = false
+        private var pinched = false
+        private var settling: ValueAnimator? = null
+        private var view: View? = null
+
+        private val pinch = ScaleGestureDetector(
+            context,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val target = view ?: return false
+                    pinched = true
+                    val centerX = params.x + params.width / 2
+                    val centerY = params.y + params.height / 2
+                    val (w, h) = bounds.fit((params.width * detector.scaleFactor).roundToInt())
+                    params.width = w
+                    params.height = h
+                    params.x = centerX - w / 2
+                    params.y = centerY - h / 2
+                    update(target)
+                    return true
+                }
+            },
+        )
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(view: View, event: MotionEvent): Boolean {
+            this.view = view
+            pinch.onTouchEvent(event)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    settling?.cancel()
                     startX = params.x
                     startY = params.y
                     downX = event.rawX
                     downY = event.rawY
                     dragging = false
+                    pinched = false
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (pinched || event.pointerCount > 1) return true
                     val dx = event.rawX - downX
                     val dy = event.rawY - downY
                     if (!dragging && (abs(dx) > slop || abs(dy) > slop)) dragging = true
                     if (dragging) {
                         params.x = (startX + dx).roundToInt()
                         params.y = (startY + dy).roundToInt()
-                        runCatching { wm.updateViewLayout(view, params) }
+                        update(view)
                     }
                 }
-                MotionEvent.ACTION_UP -> if (!dragging) onTap()
+                MotionEvent.ACTION_UP -> if (dragging || pinched) settle(view) else onTap()
+                MotionEvent.ACTION_CANCEL -> settle(view)
             }
             return true
         }
+
+        /** Slides to the nearest side and back on screen, the way picture-in-picture rests. */
+        private fun settle(view: View) {
+            val left = margin
+            val right = bounds.screenWidth - params.width - margin
+            val toX = if (params.x + params.width / 2 < bounds.screenWidth / 2) left else right
+            val toY = params.y.coerceIn(margin * 3, (bounds.screenHeight - params.height - margin * 3).coerceAtLeast(margin * 3))
+            val fromX = params.x
+            val fromY = params.y
+            settling = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 220
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { anim ->
+                    val f = anim.animatedValue as Float
+                    params.x = (fromX + (toX - fromX) * f).roundToInt()
+                    params.y = (fromY + (toY - fromY) * f).roundToInt()
+                    update(view)
+                }
+                start()
+            }
+        }
+
+        private fun update(view: View) {
+            if (view.isAttachedToWindow) runCatching { wm.updateViewLayout(view, params) }
+        }
     }
+
+    private const val CONTROLS_SHOWN_MS = 3_000L
 }

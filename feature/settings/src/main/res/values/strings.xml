@@ -200,7 +200,7 @@
     <string name="video_pip">Picture-in-picture</string>
     <string name="video_pip_summary">When you leave the app while a video plays, it keeps playing in a small window. Its ✕ closes the window and the song plays on.</string>
     <string name="video_floating">Floating video</string>
-    <string name="video_floating_summary">This phone has no picture-in-picture, so when you leave the app while a video plays, Frequency shows it in its own small window over other apps. Drag it anywhere, tap it to come back, and its ✕ closes it while the song plays on.</string>
+    <string name="video_floating_summary">This phone has no picture-in-picture, so when you leave the app while a video plays, Frequency shows it in its own small window over other apps. Tap it for the controls, drag it anywhere and pinch to resize it. Its ✕ closes it while the song plays on.</string>
     <string name="video_floating_allow">Allow display over other apps</string>
     <string name="video_floating_allow_summary">The floating video needs this permission. Turn it on for Frequency on the next screen</string>
     <string name="video_pip_blocked">Allow it in your phone\'s settings</string>

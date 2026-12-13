@@ -143,6 +143,7 @@
     <string name="video_lock">Lock gestures</string>
     <string name="video_lock_summary">Double-tap and hold do nothing</string>
     <string name="video_floating_close">Close the floating video</string>
+    <string name="video_floating_open">Back to Frequency</string>
     <string name="video_hold_speed">Speed while held</string>
     <string name="video_seek_forward">+10 s</string>
     <string name="video_seek_back">−10 s</string>
