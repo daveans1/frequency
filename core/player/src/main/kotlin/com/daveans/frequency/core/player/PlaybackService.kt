@@ -339,6 +339,7 @@ class PlaybackService : MediaLibraryService() {
                     // and videos that failed while offline get another go.
                     videoOffline.clear()
                     lookupFailed.clear()
+                    publishExtras()
                     applyPlayMode()
                     lookUpVideos()
                     if (errorKind == ERROR_NETWORK && player.playerError != null) {
@@ -670,6 +671,7 @@ class PlaybackService : MediaLibraryService() {
                 if (playVideos) putBoolean(EXTRA_VIDEO_WANTED, true)
                 if (playingVideo != null) putBoolean(EXTRA_VIDEO_PLAYING, true)
                 if (playVideos && songId != null && songId in videoFailed) putBoolean(EXTRA_VIDEO_FAILED, true)
+                if (playVideos && songId != null && songId in videoOffline) putBoolean(EXTRA_VIDEO_OFFLINE, true)
                 if (playVideos && waitingForWifi()) putBoolean(EXTRA_VIDEO_WAITING_FOR_WIFI, true)
                 video?.let {
                     putInt(EXTRA_VIDEO_HEIGHT, it.video.height)
@@ -1091,6 +1093,7 @@ class PlaybackService : MediaLibraryService() {
         const val EXTRA_VIDEO_WANTED = "frequency.videoWanted"
         const val EXTRA_VIDEO_PLAYING = "frequency.videoPlaying"
         const val EXTRA_VIDEO_FAILED = "frequency.videoFailed"
+        const val EXTRA_VIDEO_OFFLINE = "frequency.videoOffline"
         const val EXTRA_VIDEO_WAITING_FOR_WIFI = "frequency.videoWaitingForWifi"
         const val EXTRA_VIDEO_HEIGHT = "frequency.videoHeight"
         const val EXTRA_VIDEO_MIME = "frequency.videoMime"

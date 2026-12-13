@@ -69,6 +69,8 @@ data class VideoState(
     val playing: Boolean = false,
     /** The video wouldn't play, so the song plays instead. */
     val failed: Boolean = false,
+    /** The video couldn't load for want of a connection; the song plays, and the video comes back online. */
+    val offline: Boolean = false,
     /** Videos on Wi-Fi only holds the video back on mobile data. */
     val waitingForWifi: Boolean = false,
     /** The picture's width over its height, once the first frame is known. */
@@ -427,6 +429,7 @@ class PlayerConnection(private val context: Context) {
                     wanted = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_WANTED),
                     playing = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_PLAYING),
                     failed = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_FAILED),
+                    offline = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_OFFLINE),
                     waitingForWifi = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_WAITING_FOR_WIFI),
                     aspectRatio = c.videoSize.takeIf { it.width > 0 && it.height > 0 }
                         ?.let { it.width * it.pixelWidthHeightRatio / it.height },
