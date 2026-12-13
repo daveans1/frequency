@@ -7,6 +7,7 @@ import com.daveans.frequency.core.model.AlbumRef
 import com.daveans.frequency.core.model.Artist
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.Playlist
+import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
@@ -286,6 +287,33 @@ internal object BrowseParsers {
         }
         return songs to token
     }
+
+    // ---- charts ----
+
+    /**
+     * The chart playlists on the Charts page, shelf by shelf: first "Video charts", then genre
+     * charts where the country has them. Artists and podcasts are left out.
+     */
+    fun chartShelves(root: JsonObject): List<List<Playlist>> =
+        shelvesOf(sectionList(root))
+            .map { shelf -> shelf.items.filterIsInstance<PlaylistItem>().map { it.playlist } }
+            .filter { it.isNotEmpty() }
+
+    /**
+     * The chart to show as Trending. Titles are in the person's language, so the pick goes by id
+     * first: "Trending 20" is an auto-generated playlist (OLAK5uy_), the other charts are on the
+     * YouTube Charts channel. Countries without Trending 20 (and Global) fall back to the first
+     * video chart that isn't live performances, which is the daily top music videos.
+     */
+    fun trendingChart(shelves: List<List<Playlist>>): Playlist? {
+        val all = shelves.flatten()
+        return all.firstOrNull { it.id.startsWith(TRENDING_PREFIX) }
+            ?: shelves.firstOrNull()?.firstOrNull { !LIVE.containsMatchIn(it.title) }
+            ?: all.firstOrNull()
+    }
+
+    private const val TRENDING_PREFIX = "OLAK5uy_"
+    private val LIVE = Regex("""\blive\b""", RegexOption.IGNORE_CASE)
 
     // ---- moods and genres ----
 

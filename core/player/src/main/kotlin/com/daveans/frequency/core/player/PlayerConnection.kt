@@ -42,7 +42,7 @@ data class PlaybackState(
     val audioSessionId: Int = 0,
     /** The built-in equalizer's bands and presets, or null when the phone has none. */
     val equalizer: EqualizerInfo? = null,
-    /** How the current song is streamed, for Song details; null until known (or when cached). */
+    /** How the current song is streamed, for the Details sheet; null until known (or when cached). */
     val stream: StreamDetails? = null,
     /** The current song's music video, and whether it is playing as one. */
     val video: VideoState = VideoState(),

@@ -46,7 +46,6 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FormatQuote
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
@@ -132,7 +131,6 @@ fun PlayerOverlay(
     onOpenComments: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenEqualizer: () -> Unit,
-    onOpenSongDetails: () -> Unit,
     onTryAnotherMethod: () -> Unit,
     videoOptions: VideoOptions = VideoOptions(),
 ) {
@@ -240,7 +238,6 @@ fun PlayerOverlay(
                 onOpenLyrics = { showLyrics = true },
                 onOpenSleepTimer = onOpenSleepTimer,
                 onOpenEqualizer = onOpenEqualizer,
-                onOpenSongDetails = onOpenSongDetails,
                 onTryAnotherMethod = onTryAnotherMethod,
                 // The inline video gives way to fullscreen, and isn't loaded under open lyrics.
                 showVideo = !fullscreen && lyricsOffset > 0f,
@@ -292,7 +289,6 @@ private fun PlayerContent(
     onOpenLyrics: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenEqualizer: () -> Unit,
-    onOpenSongDetails: () -> Unit,
     onTryAnotherMethod: () -> Unit,
     showVideo: Boolean,
     onFullscreen: () -> Unit,
@@ -455,15 +451,12 @@ private fun PlayerContent(
             val sleepLabel = stringResource(R.string.sleep_title)
             val sleepValue = sleepTimerValue(state)
             val equalizerLabel = stringResource(R.string.player_equalizer)
-            val detailsLabel = stringResource(R.string.details_title)
-            val detailsValue = state.stream?.let { stringResource(R.string.details_kbps, it.kbps) }
             ToolTile(Icons.Rounded.MoreHoriz, stringResource(R.string.player_more), modifier = Modifier.weight(1f), onClick = {
                 actions.showSongOptions(
                     song,
                     listOf(
                         SongOptionExtra(sleepLabel, Icons.Rounded.Bedtime, sleepValue, onOpenSleepTimer),
                         SongOptionExtra(equalizerLabel, Icons.Rounded.Equalizer, onClick = onOpenEqualizer),
-                        SongOptionExtra(detailsLabel, Icons.Rounded.Info, detailsValue, onOpenSongDetails),
                     ),
                     fromPlayer = true,
                 )

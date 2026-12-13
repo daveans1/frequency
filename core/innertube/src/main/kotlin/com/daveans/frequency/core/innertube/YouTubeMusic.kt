@@ -5,6 +5,7 @@ import com.daveans.frequency.core.model.Comment
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 import java.net.URLDecoder
+import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
@@ -167,6 +168,24 @@ class YouTubeMusic(val innerTube: InnerTube) {
         return first.copy(items = items.distinctBy { it.id })
     }
 
+    /**
+     * What's trending in the content country: YouTube Music's "Trending 20" chart where the
+     * country has one, otherwise its daily top music videos (Global for countries YouTube has no
+     * charts for). Null when the Charts page has no chart at all.
+     */
+    suspend fun trending(): Chart? {
+        val country = innerTube.locale.gl
+        val root = runCatching {
+            innerTube.post(YouTubeClient.WEB_REMIX, "browse") {
+                put("browseId", "FEmusic_charts")
+                putJsonObject("formData") { putJsonArray("selectedValues") { add(country) } }
+            }
+        }.getOrElse { browse("FEmusic_charts") }
+        val chart = BrowseParsers.trendingChart(BrowseParsers.chartShelves(root)) ?: return null
+        val page = playlist(chart.id, maxPages = 1)
+        return Chart(playlistId = chart.id, title = chart.title, songs = page.songs)
+    }
+
     suspend fun moods(): List<MoodSection> = BrowseParsers.moods(browse("FEmusic_moods_and_genres"))
 
     suspend fun moodPage(category: MoodCategory): MoodPage =
@@ -222,34 +241,39 @@ class YouTubeMusic(val innerTube: InnerTube) {
     }
 
     /**
-     * How many times a song has been played on YouTube (its view count), for Song details.
-     * Asks YouTube Music's web client first, then the iOS client, since either can leave it out.
-     * Null when neither says.
+     * Release date, play count and credits for the Details sheet. The iOS client gives the full
+     * description (where YouTube writes a label's credits and "Released on") and the play count;
+     * the web music client fills in the upload date and any count iOS left out. [creditsId] is
+     * the song version of a music video, whose description carries the credits the video lacks.
      */
-    suspend fun playCount(videoId: String): Long? {
-        for (client in listOf(YouTubeClient.WEB_REMIX, YouTubeClient.IOS)) {
-            val count = runCatching {
-                Parsers.viewCount(
-                    innerTube.post(client, "player") {
-                        put("videoId", videoId)
-                        put("contentCheckOk", true)
-                        put("racyCheckOk", true)
-                    },
-                )
-            }.getOrNull()
-            if (count != null) return count
+    suspend fun songFacts(videoId: String, creditsId: String? = null): SongFacts {
+        val ios = runCatching { playerRoot(YouTubeClient.IOS, videoId) }.getOrNull()
+        var parsed = SongFactsParsers.fromDescription(ios?.let(SongFactsParsers::description))
+        if (parsed.credits.isEmpty && parsed.releaseDate == null && creditsId != null && creditsId != videoId) {
+            val song = runCatching { playerRoot(YouTubeClient.IOS, creditsId) }.getOrNull()
+            parsed = SongFactsParsers.fromDescription(song?.let(SongFactsParsers::description))
         }
-        return null
+        var plays = ios?.let(Parsers::viewCount)
+        var published: LocalDate? = null
+        if (plays == null || (parsed.releaseDate == null && parsed.releaseYear == null)) {
+            val web = runCatching { playerRoot(YouTubeClient.WEB_REMIX, videoId) }.getOrNull()
+            if (web != null) {
+                plays = plays ?: Parsers.viewCount(web)
+                published = SongFactsParsers.publishedDate(web)
+            }
+        }
+        return SongFacts(parsed.releaseDate, parsed.releaseYear, published, plays, parsed.credits)
     }
 
-    suspend fun player(client: YouTubeClient, videoId: String): PlayerResponse {
-        val root = innerTube.post(client, "player") {
+    private suspend fun playerRoot(client: YouTubeClient, videoId: String) =
+        innerTube.post(client, "player") {
             put("videoId", videoId)
             put("contentCheckOk", true)
             put("racyCheckOk", true)
         }
-        return Parsers.player(root, videoId)
-    }
+
+    suspend fun player(client: YouTubeClient, videoId: String): PlayerResponse =
+        Parsers.player(playerRoot(client, videoId), videoId)
 
     /** Who is signed in, or null when YouTube Music answers as signed out. */
     suspend fun accountInfo(): AccountInfo? {

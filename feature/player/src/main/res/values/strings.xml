@@ -117,26 +117,6 @@
     <string name="sleep_value_off">Off</string>
     <string name="sleep_value_minutes">%1$d min left</string>
     <string name="sleep_value_end">End of song</string>
-    <string name="details_title">Song details</string>
-    <string name="details_kbps">%1$d kbps</string>
-    <string name="details_kbps_average">About %1$d kbps</string>
-    <string name="details_sample_rate">Sample rate</string>
-    <string name="details_khz">%1$.1f kHz</string>
-    <string name="details_channels">Channels</string>
-    <string name="details_mono">Mono</string>
-    <string name="details_stereo">Stereo</string>
-    <string name="details_size">File size</string>
-    <string name="details_source_saved">This phone</string>
-    <string name="details_format">Format</string>
-    <string name="details_bitrate">Quality</string>
-    <string name="details_source">Played through</string>
-    <string name="details_loudness">Loudness</string>
-    <string name="details_loudness_value">%1$+.1f dB</string>
-    <string name="details_id">Song ID</string>
-    <string name="details_plays">Plays</string>
-    <string name="details_saved">Saved on this phone. Its details show once it starts playing.</string>
-    <string name="details_loading">Still loading this song.</string>
-    <string name="details_not_playing">This song isn\'t playing, so there are no stream details yet.</string>
     <string name="sleep_pauses_in">Pauses in %1$s</string>
     <plurals name="sleep_minutes">
         <item quantity="one">%d minute</item>
@@ -167,6 +147,4 @@
     <string name="video_slow_connection">Slow network</string>
     <string name="video_no_connection">No connection</string>
     <string name="video_offline_song">No connection for the video, so the song is playing. The video comes back when you\'re online.</string>
-    <string name="details_video">Video</string>
-    <string name="details_video_value">%1$dp %2$s</string>
 </resources>

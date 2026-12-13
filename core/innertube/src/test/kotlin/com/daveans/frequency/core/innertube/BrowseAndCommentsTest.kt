@@ -183,4 +183,35 @@ class BrowseAndCommentsTest {
         assertEquals(14, CommentParsers.parseCount("14"))
         assertEquals(3_000_000, CommentParsers.parseCount("3M"))
     }
+
+    @Test
+    fun `charts page gives its chart playlists shelf by shelf, without artists`() {
+        val shelves = BrowseParsers.chartShelves(load("charts.json"))
+        assertEquals(2, shelves.size)
+        assertEquals(
+            listOf(
+                "Top 100 Live Performances - United States",
+                "Trending 20 United States",
+                "Daily Top Music Videos - United States",
+                "Top 100 Music Videos United States",
+            ),
+            shelves[0].map { it.title },
+        )
+        assertTrue(shelves[0][1].id.startsWith("OLAK5uy_"))
+        assertEquals("Top 50 Rock Music Videos United States", shelves[1].single().title)
+    }
+
+    @Test
+    fun `trending picks Trending 20 by its id, else the first video chart that isn't live`() {
+        val shelves = BrowseParsers.chartShelves(load("charts.json"))
+        assertEquals("Trending 20 United States", BrowseParsers.trendingChart(shelves)?.title)
+
+        // Global and countries without Trending 20, with the titles in another language.
+        val live = Playlist("PLlive", "Top 100 des prestations live - Monde")
+        val daily = Playlist("PLdaily", "Top quotidien des clips musicaux - Monde")
+        val top = Playlist("PLtop", "Top 100 des clips musicaux Monde")
+        assertEquals("PLdaily", BrowseParsers.trendingChart(listOf(listOf(live, daily, top)))?.id)
+        assertEquals("PLlive", BrowseParsers.trendingChart(listOf(listOf(live)))?.id)
+        assertNull(BrowseParsers.trendingChart(emptyList()))
+    }
 }

@@ -108,7 +108,6 @@ import com.daveans.frequency.feature.player.MiniPlayer
 import com.daveans.frequency.feature.player.PlayerOverlay
 import com.daveans.frequency.feature.player.PlayerViewModel
 import com.daveans.frequency.feature.player.SleepTimerSheet
-import com.daveans.frequency.feature.player.SongDetailsSheet
 import com.daveans.frequency.feature.player.UpNextSheet
 import com.daveans.frequency.feature.player.VideoOptions
 import com.daveans.frequency.feature.player.hasPhoneEqualizer
@@ -167,7 +166,6 @@ fun FrequencyApp(
     var showComments by rememberSaveable { mutableStateOf(false) }
     var showSleepTimer by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
-    var showSongDetails by rememberSaveable { mutableStateOf(false) }
     val playerViewModel = viewModel { PlayerViewModel(container.playerConnection, container.libraryRepository) }
     val commentsViewModel = viewModel { CommentsViewModel(container.commentSource, container.youTubeMusic, container.libraryRepository) }
     val lyricsViewModel = viewModel { LyricsViewModel(container.lyricsCache, container.lrcLib, container.youTubeMusic) }
@@ -430,7 +428,6 @@ fun FrequencyApp(
                 onOpenComments = { showComments = true },
                 onOpenSleepTimer = { showSleepTimer = true },
                 onOpenEqualizer = { showEqualizer = true },
-                onOpenSongDetails = { showSongDetails = true },
                 onTryAnotherMethod = {
                     playerSheet.collapse()
                     navController.navigate(StreamingMethodRoute)
@@ -507,15 +504,6 @@ fun FrequencyApp(
             )
         }
 
-        if (showSongDetails) {
-            SongDetailsSheet(
-                viewModel = playerViewModel,
-                downloaded = downloadStates[playback.current?.id] == DownloadState.Done,
-                onDismiss = { showSongDetails = false },
-                playCount = container.youTubeMusic::playCount,
-            )
-        }
-
         if (showAccountMenu) {
             AccountMenuSheet(
                 account = account,
@@ -561,6 +549,7 @@ fun FrequencyApp(
                 }
             }
             val notInterestedText = stringResource(R.string.not_interested_done)
+            val removedFromLikedText = stringResource(R.string.options_removed_from_liked)
             val liked by container.libraryRepository.isLiked(song.id).collectAsStateWithLifecycle(initialValue = false)
             val downloadState = downloadStates[song.id]
             SongOptionsSheet(
@@ -575,7 +564,15 @@ fun FrequencyApp(
                     share = { actions.share(song.title, ShareLinks.song(song.id)) },
                     playNext = { actions.playNext(song) },
                     addToQueue = { actions.addToQueue(song) },
-                    toggleLike = { scope.launch { container.libraryRepository.setLiked(song, !liked) } },
+                    toggleLike = {
+                        val unliking = liked
+                        scope.launch { container.libraryRepository.setLiked(song, !unliking) }
+                        if (unliking) {
+                            actions.showMessage(removedFromLikedText) {
+                                container.appScope.launch { container.libraryRepository.setLiked(song, true) }
+                            }
+                        }
+                    },
                     startRadio = { actions.startRadio(song) },
                     goToAlbum = albumId?.let { id -> { actions.openAlbum(id) } },
                     goToArtist = song.artists.firstNotNullOfOrNull { it.id }?.let { id -> { actions.openArtist(id) } },
@@ -601,13 +598,12 @@ fun FrequencyApp(
         }
 
         actions.songInfo?.let { song ->
-            val downloads by container.downloadRepository.all().collectAsStateWithLifecycle(initialValue = emptyList())
-            val bytes = downloads.firstOrNull { it.song.id == song.id && it.state == DownloadState.Done }?.bytes
+            val stream = playback.stream?.takeIf { playback.current?.id == song.id }
             SongInfoSheet(
                 song = song,
-                savedBytes = bytes,
+                audio = stream?.let { stringResource(R.string.song_info_audio_value, it.codec, it.kbps) },
                 onDismiss = { actions.songInfo = null },
-                playCount = container.youTubeMusic::playCount,
+                facts = { container.youTubeMusic.songFacts(it.id, creditsId = it.songVersionId) },
             )
         }
 

@@ -14,7 +14,6 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
@@ -183,10 +182,6 @@ internal class PlaylistViewModel(val id: String, private val deps: BrowseDepende
 
     fun restore(song: Song, index: Int) = viewModelScope.launch { deps.library.restoreToPlaylist(id, song, index) }
 
-    fun unlike(song: Song) = viewModelScope.launch { deps.library.setLiked(song, false) }
-
-    fun relike(song: Song) = viewModelScope.launch { deps.library.setLiked(song, true) }
-
     fun reorder(songIds: List<String>) = viewModelScope.launch { deps.library.reorderPlaylist(id, songIds) }
 }
 
@@ -206,8 +201,6 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val likedTitle = stringResource(R.string.browse_liked_songs)
-    val removedFromLiked = stringResource(R.string.browse_removed_from_liked)
-    val removeFromLiked = stringResource(R.string.browse_remove_from_liked)
     val removeFromPlaylist = stringResource(R.string.browse_remove_from_playlist)
     val removedFrom = stringResource(R.string.browse_removed_from_playlist, "%s")
     val haptics = LocalHapticFeedback.current
@@ -362,13 +355,8 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                                 actions.showMessage(removedFrom.replace("%s", title)) { viewModel.restore(song, at) }
                             },
                         )
-                        PlaylistKind.Liked -> listOf(
-                            SongOptionExtra(removeFromLiked, Icons.Rounded.HeartBroken) {
-                                viewModel.unlike(song)
-                                actions.showMessage(removedFromLiked) { viewModel.relike(song) }
-                            },
-                        )
-                        PlaylistKind.YouTube -> emptyList()
+                        // The options sheet's own like row already removes a liked song (with Undo).
+                        PlaylistKind.Liked, PlaylistKind.YouTube -> emptyList()
                     }
                     val isDragging = draggingIndex == index
                     Row(

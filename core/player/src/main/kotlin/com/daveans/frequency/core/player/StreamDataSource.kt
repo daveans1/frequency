@@ -43,7 +43,7 @@ internal class StreamDataSourceFactory(
     @Volatile
     var onLoudness: ((String) -> Unit)? = null
 
-    /** Called on the resolving thread when a song gets a playable link, for Song details. */
+    /** Called on the resolving thread when a song gets a playable link, for the Details sheet. */
     @Volatile
     var onResolved: ((String) -> Unit)? = null
 
