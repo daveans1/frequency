@@ -3,6 +3,9 @@ package com.daveans.frequency.core.model
 /** The video picture heights offered in Settings. */
 val VIDEO_QUALITIES = listOf(360, 480, 720, 1080)
 
+/** The speeds offered for holding a video down. */
+val VIDEO_HOLD_SPEEDS = listOf(1.5f, 2f, 3f)
+
 /** How the app picks light or dark. */
 enum class ThemeMode { System, Light, Dark }
 
@@ -39,6 +42,10 @@ data class UserSettings(
     val videoWifiOnly: Boolean = false,
     /** Timed lyrics shown as captions over a playing music video. */
     val videoCaptions: Boolean = true,
+    /** Double-tap to seek and hold to speed up are switched off on the video. */
+    val videoGesturesLocked: Boolean = false,
+    /** How fast a music video plays while it is held down. */
+    val videoHoldSpeed: Float = 2f,
     val downloadWifiOnly: Boolean = true,
     /** The most downloads may take, in megabytes. */
     val downloadLimitMb: Long = 5L * 1024,

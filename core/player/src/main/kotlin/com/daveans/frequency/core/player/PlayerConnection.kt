@@ -257,6 +257,15 @@ class PlayerConnection(private val context: Context) {
 
     fun seekTo(positionMs: Long) = withController { it.seekTo(positionMs) }
 
+    /** Moves [deltaMs] forward (or back, when negative) within the song. */
+    fun seekBy(deltaMs: Long) = withController { c ->
+        val end = c.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        c.seekTo((c.currentPosition + deltaMs).coerceIn(0L, end))
+    }
+
+    /** Plays faster or slower; 1 is normal. Used while a video is held down. */
+    fun setSpeed(speed: Float) = withController { it.setPlaybackSpeed(speed) }
+
     fun playAt(index: Int) = withController { c ->
         if (index in 0 until c.mediaItemCount) { c.seekTo(index, 0L); c.play() }
     }
