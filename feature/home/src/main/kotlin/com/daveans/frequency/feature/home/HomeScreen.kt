@@ -364,7 +364,12 @@ fun HomeScreen(
     ) {
         item(key = "brand") {
             Row(Modifier.fillMaxWidth().padding(start = pad, end = 8.dp, top = 8.dp)) {
-                BrandLockup(Modifier.weight(1f).padding(top = 8.dp))
+                // The wordmark flows while Home's music loads and beats once when it arrives.
+                BrandLockup(
+                    Modifier.weight(1f).padding(top = 8.dp),
+                    loading = state.feed is HomeFeed.Loading,
+                    loaded = state.feed is HomeFeed.Loaded,
+                )
                 AccountAvatarButton(
                     contentDescription = stringResource(R.string.account_menu),
                     onClick = onOpenAccount,

@@ -7,10 +7,13 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <!-- Splash: the logo on brand navy, no extra animation so start-up stays fast. -->
+    <!-- Splash: the logo on brand navy. Android draws and animates it (a light runs through the
+         logo and the wave beats) while the app starts; it never stays up longer for the animation.
+         The duration is one pass of the loop, which Android 12 needs to play it at all. -->
     <style name="Theme.Frequency.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/brand_navy</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo_animated</item>
+        <item name="windowSplashScreenAnimationDuration">1200</item>
         <item name="postSplashScreenTheme">@style/Theme.Frequency</item>
     </style>
 </resources>
