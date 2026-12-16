@@ -212,9 +212,13 @@ class InnerTube(
      * headers the music web app sends: the sign-in, the account it is for, and the visitor id of
      * the signed-in session. Returns the HTTP status; nothing else is read back.
      */
-    suspend fun ping(url: String, client: YouTubeClient = YouTubeClient.WEB_REMIX): Int = withContext(Dispatchers.IO) {
+    suspend fun ping(
+        url: String,
+        client: YouTubeClient = YouTubeClient.WEB_REMIX,
+        asAccount: Boolean = true,
+    ): Int = withContext(Dispatchers.IO) {
         val signedIn = cookie ?: throw InnerTubeException("stats ping: not signed in")
-        val account = identity
+        val account = identity?.takeIf { asAccount }
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", client.userAgent)

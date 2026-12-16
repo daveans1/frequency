@@ -90,6 +90,13 @@ class SyncManager(
     @Volatile
     private var statsHost = StatsHost.AsGiven
 
+    /** The report route whose plays last reached the history, tried first. */
+    @Volatile
+    private var goodRoute: String? = null
+
+    /** Report routes whose plays YouTube took but never listed, skipped while others remain. */
+    private val deadRoutes = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     /**
      * A song played for a while: counts it in the account's YouTube Music history, then checks the
      * history to see that it arrived, since YouTube accepts a report the same way whether it files
@@ -110,7 +117,10 @@ class SyncManager(
             for (attempt in 0 until REPORT_ATTEMPTS) {
                 if (attempt > 0) delay(RETRY_DELAYS_MS[attempt - 1])
                 val host = if (attempt % 2 == 0) statsHost else statsHost.other()
-                val result = runCatching { tube.reportPlay(song.id, playedSeconds, lengthSeconds, host) }
+                val result = runCatching {
+                    tube.reportPlay(song.id, playedSeconds, lengthSeconds, host, prefer = goodRoute, avoid = deadRoutes.toSet())
+                }
+                val counted = result.getOrNull() as? ListenReport.Counted
                 lastError = result.exceptionOrNull() ?: lastError
                 note = noteFor(song, result)
                 when (note.outcome) {
@@ -120,16 +130,28 @@ class SyncManager(
                     // Signed out, or YouTube gave no stats link at all: another try won't change it.
                     else -> break
                 }
+                // Where the report's links came from, and what the music player said if it gave none.
+                val route = listOfNotNull(
+                    counted?.via?.let { "via $it" },
+                    counted?.refused?.let { "music player: $it" },
+                ).joinToString(", ")
                 when (arrived(tube, song.id)) {
                     true -> {
                         statsHost = host
+                        goodRoute = counted?.via
+                        counted?.via?.let(deadRoutes::remove)
                         break
                     }
                     null -> {
-                        note = note.copy(outcome = ListenNote.Outcome.Unconfirmed, detail = "history unreadable, ${profile(tube)}")
+                        note = note.copy(outcome = ListenNote.Outcome.Unconfirmed, detail = "history unreadable, $route, ${profile(tube)}")
                         break
                     }
-                    false -> note = note.copy(outcome = ListenNote.Outcome.Unconfirmed, detail = profile(tube))
+                    false -> {
+                        // YouTube took it but didn't list it: try the next route.
+                        counted?.via?.let(deadRoutes::add)
+                        if (goodRoute == counted?.via) goodRoute = null
+                        note = note.copy(outcome = ListenNote.Outcome.Unconfirmed, detail = "$route, ${profile(tube)}")
+                    }
                 }
             }
             var final = note ?: return@launch
@@ -166,12 +188,12 @@ class SyncManager(
                 var sent = 0
                 for (listen in listenQueue.pending()) {
                     val result = runCatching {
-                        tube.reportPlay(listen.videoId, listen.playedSeconds, listen.lengthSeconds, statsHost)
+                        tube.reportPlay(listen.videoId, listen.playedSeconds, listen.lengthSeconds, statsHost, goodRoute, deadRoutes.toSet())
                     }.recoverCatching {
-                        tube.reportPlay(listen.videoId, listen.playedSeconds, listen.lengthSeconds, statsHost.other())
+                        tube.reportPlay(listen.videoId, listen.playedSeconds, listen.lengthSeconds, statsHost.other(), goodRoute, deadRoutes.toSet())
                     }
                     when (result.getOrNull()) {
-                        ListenReport.Counted -> {
+                        is ListenReport.Counted -> {
                             listenQueue.remove(listen)
                             sent++
                         }
@@ -200,7 +222,7 @@ class SyncManager(
     private fun noteFor(song: Song, result: Result<ListenReport>): ListenNote = result.fold(
         onSuccess = { report ->
             when (report) {
-                ListenReport.Counted -> ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.Counted)
+                is ListenReport.Counted -> ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.Counted)
                 ListenReport.SignedOut -> ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.SignedOut)
                 is ListenReport.NotOffered -> ListenNote(
                     song.title,
@@ -352,11 +374,14 @@ class SyncManager(
         /** When to look for a reported play in the history: YouTube can take a few seconds to list it. */
         val HISTORY_CHECKS_MS = listOf(8_000L, 20_000L)
 
-        /** Tries per play: a failed or unconfirmed report is sent again, to the other host the second time. */
-        const val REPORT_ATTEMPTS = 3
+        /**
+         * Tries per play: a failed or unconfirmed report is sent again, alternating stats hosts,
+         * and an unconfirmed one by the next route.
+         */
+        const val REPORT_ATTEMPTS = 4
 
-        /** The waits before the second and third tries. */
-        val RETRY_DELAYS_MS = listOf(5_000L, 20_000L)
+        /** The waits before each try after the first. */
+        val RETRY_DELAYS_MS = listOf(5_000L, 15_000L, 20_000L)
 
         /** A pause between saved plays, so a long offline stretch doesn't go up as one burst. */
         const val SAVED_GAP_MS = 1_500L
