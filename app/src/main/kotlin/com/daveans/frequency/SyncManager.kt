@@ -43,6 +43,8 @@ class SyncManager(
     private val youTube: () -> YouTubeMusic,
     private val library: LibraryRepository,
     private val accounts: AccountStore,
+    private val listenQueue: ListenQueue,
+    private val isOnline: () -> Boolean,
 ) : LibrarySync {
     private val lock = Mutex()
     private var flushJob: Job? = null
@@ -102,6 +104,7 @@ class SyncManager(
         scope.launch {
             val tube = youTube()
             val lengthSeconds = song.durationMs?.let { (it / 1000).toInt() }
+            val pending = PendingListen(song.id, song.title, playedSeconds, lengthSeconds, System.currentTimeMillis())
             var note: ListenNote? = null
             var lastError: Throwable? = null
             for (attempt in 0 until REPORT_ATTEMPTS) {
@@ -111,8 +114,8 @@ class SyncManager(
                 lastError = result.exceptionOrNull() ?: lastError
                 note = noteFor(song, result)
                 when (note.outcome) {
-                    // A timeout or a refused request: try again.
-                    ListenNote.Outcome.Failed -> continue
+                    // Offline: no point retrying now; it's saved below for when the connection is back.
+                    ListenNote.Outcome.Failed -> if (isOnline()) continue else break
                     ListenNote.Outcome.Counted -> {}
                     // Signed out, or YouTube gave no stats link at all: another try won't change it.
                     else -> break
@@ -129,10 +132,65 @@ class SyncManager(
                     false -> note = note.copy(outcome = ListenNote.Outcome.Unconfirmed, detail = profile(tube))
                 }
             }
-            val final = note ?: return@launch
+            var final = note ?: return@launch
+            if (final.outcome == ListenNote.Outcome.Failed) {
+                // Every try failed (offline, a timeout, or the connection dropped): keep it to send later.
+                listenQueue.add(pending)
+                if (!isOnline()) final = ListenNote(song.title, pending.atMs, ListenNote.Outcome.Saved, "${listenQueue.size()}")
+            }
             _lastListen.value = final
             if (final.outcome != ListenNote.Outcome.Counted) {
                 Log.w(TAG, "Listen not counted: ${final.outcome} ${final.detail.orEmpty()} ${lastError?.message.orEmpty()}")
+            } else {
+                // A play just went through, so the connection works: send any that were waiting.
+                sendSavedListens()
+            }
+        }
+    }
+
+    private val savedLock = Mutex()
+
+    /**
+     * Sends the plays kept while offline or after a failed report, oldest first. Called when the
+     * phone gets a connection, on start, and after a play goes through. Stops at the first one
+     * that fails, since the rest would fail the same way; a play YouTube won't take at all is
+     * dropped. These aren't checked against the history: YouTube lists them when they arrive,
+     * not when they were heard, so they can't be found at the top.
+     */
+    fun sendSavedListens() {
+        if (accounts.account.value == null) return
+        scope.launch {
+            if (!savedLock.tryLock()) return@launch
+            try {
+                val tube = youTube()
+                var sent = 0
+                for (listen in listenQueue.pending()) {
+                    val result = runCatching {
+                        tube.reportPlay(listen.videoId, listen.playedSeconds, listen.lengthSeconds, statsHost)
+                    }.recoverCatching {
+                        tube.reportPlay(listen.videoId, listen.playedSeconds, listen.lengthSeconds, statsHost.other())
+                    }
+                    when (result.getOrNull()) {
+                        ListenReport.Counted -> {
+                            listenQueue.remove(listen)
+                            sent++
+                        }
+                        is ListenReport.NotOffered -> listenQueue.remove(listen)
+                        // Signed out, or still failing: try again later.
+                        else -> break
+                    }
+                    if (sent > 0) delay(SAVED_GAP_MS)
+                }
+                if (sent > 0) {
+                    val left = listenQueue.size()
+                    Log.i(TAG, "Sent $sent saved plays, $left left")
+                    val shown = _lastListen.value
+                    if (shown?.outcome == ListenNote.Outcome.Saved || shown?.outcome == ListenNote.Outcome.Failed) {
+                        _lastListen.value = ListenNote(shown.title, System.currentTimeMillis(), ListenNote.Outcome.SavedSent, "$sent")
+                    }
+                }
+            } finally {
+                savedLock.unlock()
             }
         }
     }
@@ -214,6 +272,8 @@ class SyncManager(
     suspend fun reset() = lock.withLock {
         flushJob?.cancel()
         library.clearSync()
+        listenQueue.clear()
+        _lastListen.value = null
         _expired.value = false
     }
 
@@ -297,6 +357,9 @@ class SyncManager(
 
         /** The waits before the second and third tries. */
         val RETRY_DELAYS_MS = listOf(5_000L, 20_000L)
+
+        /** A pause between saved plays, so a long offline stretch doesn't go up as one burst. */
+        const val SAVED_GAP_MS = 1_500L
 
         /** A play just reported should be among the newest few entries. */
         const val HISTORY_TOP = 3

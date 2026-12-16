@@ -69,9 +69,10 @@ data class SignInPage(
 data class ListenNote(val title: String, val atMs: Long, val outcome: Outcome, val detail: String? = null) {
     /**
      * Counted: found in the YouTube Music history afterwards. Unconfirmed: YouTube took the
-     * report, but the song didn't show up in the history.
+     * report, but the song didn't show up in the history. Saved: offline, kept to send later
+     * ([detail] is how many are waiting). SavedSent: saved plays went up ([detail] is how many).
      */
-    enum class Outcome { Counted, Unconfirmed, SignedOut, NotOffered, Failed }
+    enum class Outcome { Counted, Unconfirmed, SignedOut, NotOffered, Failed, Saved, SavedSent }
 }
 
 /** The YouTube Music sign-in, implemented by the app (it owns the encrypted store and InnerTube). */

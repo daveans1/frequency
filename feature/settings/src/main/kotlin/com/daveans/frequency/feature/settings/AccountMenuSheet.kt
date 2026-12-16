@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.component.Cover
@@ -257,6 +258,14 @@ private fun listenNoteText(note: ListenNote): String {
         ListenNote.Outcome.SignedOut -> stringResource(R.string.account_listen_signed_out, note.title)
         ListenNote.Outcome.NotOffered -> stringResource(R.string.account_listen_not_offered, note.title, note.detail ?: "?")
         ListenNote.Outcome.Failed -> stringResource(R.string.account_listen_failed, note.title, note.detail ?: "?")
+        ListenNote.Outcome.Saved -> {
+            val waiting = note.detail?.toIntOrNull() ?: 1
+            pluralStringResource(R.plurals.account_listen_saved, waiting, note.title, waiting)
+        }
+        ListenNote.Outcome.SavedSent -> {
+            val sent = note.detail?.toIntOrNull() ?: 1
+            pluralStringResource(R.plurals.account_listen_saved_sent, sent, sent)
+        }
     }
 }
 

@@ -3,6 +3,8 @@ package com.daveans.frequency
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -47,6 +49,7 @@ import com.daveans.frequency.feature.settings.AccountActions
 import com.daveans.frequency.feature.settings.SignInPage
 import com.daveans.frequency.widget.WidgetUpdater
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -150,7 +153,16 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     }
 
     /** Two-way library sync and listen reports while signed in to YouTube Music. */
-    val syncManager: SyncManager by lazy { SyncManager(appScope, { youTubeMusic }, libraryRepository, accountStore) }
+    val syncManager: SyncManager by lazy {
+        SyncManager(
+            appScope,
+            { youTubeMusic },
+            libraryRepository,
+            accountStore,
+            ListenQueue(File(application.filesDir, "pending-listens.json")),
+            isOnline = { isOnline(application) },
+        )
+    }
 
     override val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -254,6 +266,7 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
                 accountStore.save(latest.copy(name = info.name, handle = info.handle, photoUrl = info.photoUrl))
             }
             syncManager.syncNow()
+            syncManager.sendSavedListens()
         }
     }
 
@@ -366,6 +379,15 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
      */
     fun startWatchers() {
         val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        // Plays heard offline go up to YouTube Music history once there's a connection again.
+        val connectivity = application.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        runCatching {
+            connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) syncManager.sendSavedListens()
+                }
+            })
+        }
         appScope.launch {
             settings.map { it.contentLanguage to it.contentCountry }.distinctUntilChanged().collect { (language, country) ->
                 val phone = ContentLocale.fromSystem()
