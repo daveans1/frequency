@@ -43,6 +43,8 @@ class SyncManager(
     private val youTube: () -> YouTubeMusic,
     private val library: LibraryRepository,
     private val accounts: AccountStore,
+    private val listenQueue: ListenQueue,
+    private val isOnline: () -> Boolean,
 ) : LibrarySync {
     private val lock = Mutex()
     private var flushJob: Job? = null
@@ -91,41 +93,109 @@ class SyncManager(
     /**
      * A song played for a while: counts it in the account's YouTube Music history, then checks the
      * history to see that it arrived, since YouTube accepts a report the same way whether it files
-     * it or not. If it didn't arrive, the report is sent once more to the other host, and the host
-     * that works is kept. The outcome is kept for the account menu and logged. A failure doesn't
-     * mark the sign-in expired: the stats endpoints can refuse for other reasons, and the next
-     * sync checks the sign-in anyway.
+     * it or not. A report that fails (a timeout on a slow or VPN connection) or doesn't arrive is
+     * tried again, up to [REPORT_ATTEMPTS] times, alternating between the two stats hosts; the
+     * host that works is kept. The outcome is kept for the account menu and logged. A failure
+     * doesn't mark the sign-in expired: the stats endpoints can refuse for other reasons, and the
+     * next sync checks the sign-in anyway.
      */
     fun reportListen(song: Song, playedSeconds: Int) {
         if (accounts.account.value == null) return
         scope.launch {
             val tube = youTube()
             val lengthSeconds = song.durationMs?.let { (it / 1000).toInt() }
-            val host = statsHost
-            val result = runCatching { tube.reportPlay(song.id, playedSeconds, lengthSeconds, host) }
-            var note = noteFor(song, result)
-            if (note.outcome == ListenNote.Outcome.Counted) {
-                note = when (arrived(tube, song.id)) {
-                    true -> note
-                    null -> note.copy(outcome = ListenNote.Outcome.Unconfirmed, detail = "history unreadable, ${profile(tube)}")
-                    false -> {
-                        val other = if (host == StatsHost.AsGiven) StatsHost.Music else StatsHost.AsGiven
-                        val retry = runCatching { tube.reportPlay(song.id, playedSeconds, lengthSeconds, other) }.getOrNull()
-                        if (retry == ListenReport.Counted && arrived(tube, song.id) == true) {
-                            statsHost = other
-                            note
-                        } else {
-                            note.copy(outcome = ListenNote.Outcome.Unconfirmed, detail = profile(tube))
-                        }
+            val pending = PendingListen(song.id, song.title, playedSeconds, lengthSeconds, System.currentTimeMillis())
+            var note: ListenNote? = null
+            var lastError: Throwable? = null
+            for (attempt in 0 until REPORT_ATTEMPTS) {
+                if (attempt > 0) delay(RETRY_DELAYS_MS[attempt - 1])
+                val host = if (attempt % 2 == 0) statsHost else statsHost.other()
+                val result = runCatching { tube.reportPlay(song.id, playedSeconds, lengthSeconds, host) }
+                lastError = result.exceptionOrNull() ?: lastError
+                note = noteFor(song, result)
+                when (note.outcome) {
+                    // Offline: no point retrying now; it's saved below for when the connection is back.
+                    ListenNote.Outcome.Failed -> if (isOnline()) continue else break
+                    ListenNote.Outcome.Counted -> {}
+                    // Signed out, or YouTube gave no stats link at all: another try won't change it.
+                    else -> break
+                }
+                when (arrived(tube, song.id)) {
+                    true -> {
+                        statsHost = host
+                        break
                     }
+                    null -> {
+                        note = note.copy(outcome = ListenNote.Outcome.Unconfirmed, detail = "history unreadable, ${profile(tube)}")
+                        break
+                    }
+                    false -> note = note.copy(outcome = ListenNote.Outcome.Unconfirmed, detail = profile(tube))
                 }
             }
-            _lastListen.value = note
-            if (note.outcome != ListenNote.Outcome.Counted) {
-                Log.w(TAG, "Listen not counted: ${note.outcome} ${note.detail.orEmpty()} ${result.exceptionOrNull()?.message.orEmpty()}")
+            var final = note ?: return@launch
+            if (final.outcome == ListenNote.Outcome.Failed) {
+                // Every try failed (offline, a timeout, or the connection dropped): keep it to send later.
+                listenQueue.add(pending)
+                if (!isOnline()) final = ListenNote(song.title, pending.atMs, ListenNote.Outcome.Saved, "${listenQueue.size()}")
+            }
+            _lastListen.value = final
+            if (final.outcome != ListenNote.Outcome.Counted) {
+                Log.w(TAG, "Listen not counted: ${final.outcome} ${final.detail.orEmpty()} ${lastError?.message.orEmpty()}")
+            } else {
+                // A play just went through, so the connection works: send any that were waiting.
+                sendSavedListens()
             }
         }
     }
+
+    private val savedLock = Mutex()
+
+    /**
+     * Sends the plays kept while offline or after a failed report, oldest first. Called when the
+     * phone gets a connection, on start, and after a play goes through. Stops at the first one
+     * that fails, since the rest would fail the same way; a play YouTube won't take at all is
+     * dropped. These aren't checked against the history: YouTube lists them when they arrive,
+     * not when they were heard, so they can't be found at the top.
+     */
+    fun sendSavedListens() {
+        if (accounts.account.value == null) return
+        scope.launch {
+            if (!savedLock.tryLock()) return@launch
+            try {
+                val tube = youTube()
+                var sent = 0
+                for (listen in listenQueue.pending()) {
+                    val result = runCatching {
+                        tube.reportPlay(listen.videoId, listen.playedSeconds, listen.lengthSeconds, statsHost)
+                    }.recoverCatching {
+                        tube.reportPlay(listen.videoId, listen.playedSeconds, listen.lengthSeconds, statsHost.other())
+                    }
+                    when (result.getOrNull()) {
+                        ListenReport.Counted -> {
+                            listenQueue.remove(listen)
+                            sent++
+                        }
+                        is ListenReport.NotOffered -> listenQueue.remove(listen)
+                        // Signed out, or still failing: try again later.
+                        else -> break
+                    }
+                    if (sent > 0) delay(SAVED_GAP_MS)
+                }
+                if (sent > 0) {
+                    val left = listenQueue.size()
+                    Log.i(TAG, "Sent $sent saved plays, $left left")
+                    val shown = _lastListen.value
+                    if (shown?.outcome == ListenNote.Outcome.Saved || shown?.outcome == ListenNote.Outcome.Failed) {
+                        _lastListen.value = ListenNote(shown.title, System.currentTimeMillis(), ListenNote.Outcome.SavedSent, "$sent")
+                    }
+                }
+            } finally {
+                savedLock.unlock()
+            }
+        }
+    }
+
+    private fun StatsHost.other() = if (this == StatsHost.AsGiven) StatsHost.Music else StatsHost.AsGiven
 
     private fun noteFor(song: Song, result: Result<ListenReport>): ListenNote = result.fold(
         onSuccess = { report ->
@@ -141,7 +211,10 @@ class SyncManager(
             }
         },
         onFailure = { error ->
-            val detail = (error as? InnerTubeException)?.httpCode?.let { "HTTP $it" } ?: error.javaClass.simpleName
+            // Says which step failed and how ("report to s.youtube.com: SocketTimeoutException").
+            val detail = (error as? InnerTubeException)?.message
+                ?: (error as? InnerTubeException)?.httpCode?.let { "HTTP $it" }
+                ?: error.javaClass.simpleName
             ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.Failed, detail)
         },
     )
@@ -199,6 +272,8 @@ class SyncManager(
     suspend fun reset() = lock.withLock {
         flushJob?.cancel()
         library.clearSync()
+        listenQueue.clear()
+        _lastListen.value = null
         _expired.value = false
     }
 
@@ -276,6 +351,15 @@ class SyncManager(
 
         /** When to look for a reported play in the history: YouTube can take a few seconds to list it. */
         val HISTORY_CHECKS_MS = listOf(8_000L, 20_000L)
+
+        /** Tries per play: a failed or unconfirmed report is sent again, to the other host the second time. */
+        const val REPORT_ATTEMPTS = 3
+
+        /** The waits before the second and third tries. */
+        val RETRY_DELAYS_MS = listOf(5_000L, 20_000L)
+
+        /** A pause between saved plays, so a long offline stretch doesn't go up as one burst. */
+        const val SAVED_GAP_MS = 1_500L
 
         /** A play just reported should be among the newest few entries. */
         const val HISTORY_TOP = 3

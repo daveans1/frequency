@@ -29,6 +29,8 @@ class ListenReportTest {
     /** The signed-in music player answers UNPLAYABLE with no stats links; [appTracking] says whether app clients give them. */
     private var musicUnplayable = false
     private var appTracking = true
+    private var musicPlayerDown = false
+    private var statsDown = false
     private lateinit var music: YouTubeMusic
 
     @Before
@@ -41,6 +43,14 @@ class ListenReportTest {
                     "mainAppWebResponseContext": {"loggedOut": $loggedOut, "datasyncId": "$dataSyncId"}}"""
                 return when {
                     path.endsWith("/account/account_menu") -> MockResponse().setBody("{$context}")
+                    path.endsWith("/player") && musicPlayerDown && "WEB_REMIX" in request.body.clone().readUtf8() ->
+                        MockResponse().setResponseCode(503)
+                    path.startsWith("/api/stats/") && statsDown -> MockResponse().setResponseCode(500)
+                    path.endsWith("/player") && musicPlayerDown && "WEB_REMIX" !in request.body.clone().readUtf8() ->
+                        MockResponse().setBody(
+                            """{"playabilityStatus": {"status": "OK"}, "playbackTracking": {
+                              "videostatsPlaybackUrl": {"baseUrl": "https://s.youtube.com/api/stats/playback?docid=fromapp"}}}""",
+                        )
                     path.endsWith("/player") && musicUnplayable && "WEB_REMIX" in request.body.clone().readUtf8() ->
                         MockResponse().setBody(
                             """{$context, "playabilityStatus": {"status": "UNPLAYABLE", "reason": "Video unavailable"}}""",
@@ -242,6 +252,21 @@ class ListenReportTest {
         appTracking = false
         assertEquals(ListenReport.NotOffered("UNPLAYABLE", "Video unavailable"), music.reportPlay("abc", 40, 100))
         assertTrue(recorded("/api/stats/").isEmpty())
+    }
+
+    @Test
+    fun `a music player that doesn't answer still gets the play reported`() = runTest {
+        musicPlayerDown = true
+        assertEquals(ListenReport.Counted, music.reportPlay("abc", 40, 100))
+        assertEquals("fromapp", recorded("/api/stats/playback").single().requestUrl!!.queryParameter("docid"))
+    }
+
+    @Test
+    fun `a failed report says which step failed`() = runTest {
+        statsDown = true
+        val error = runCatching { music.reportPlay("abc", 40, 100) }.exceptionOrNull() as InnerTubeException
+        assertEquals("report to s.youtube.com: HTTP 500", error.message)
+        assertEquals(500, error.httpCode)
     }
 
     @Test

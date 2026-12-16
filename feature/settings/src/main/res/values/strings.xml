@@ -12,7 +12,15 @@
     <string name="account_listen_unconfirmed">Sent %1$s, but it isn\'t in your YouTube Music history (%2$s).</string>
     <string name="account_listen_signed_out">YouTube Music didn\'t count %1$s. Try signing in again.</string>
     <string name="account_listen_not_offered">YouTube Music didn\'t offer to count %1$s (%2$s).</string>
-    <string name="account_listen_failed">Couldn\'t send %1$s to your YouTube Music history (%2$s).</string>
+    <string name="account_listen_failed">Couldn\'t send %1$s to your YouTube Music history (%2$s). It\'ll be sent again later.</string>
+    <plurals name="account_listen_saved">
+        <item quantity="one">Offline: saved %1$s. It\'ll go to your YouTube Music history when you\'re back online.</item>
+        <item quantity="other">Offline: saved %1$s. %2$d plays will go to your YouTube Music history when you\'re back online.</item>
+    </plurals>
+    <plurals name="account_listen_saved_sent">
+        <item quantity="one">Sent %1$d saved play to your YouTube Music history.</item>
+        <item quantity="other">Sent %1$d saved plays to your YouTube Music history.</item>
+    </plurals>
     <string name="account_switch_channel">Switch channel</string>
     <string name="account_channel_in_use">In use</string>
     <string name="account_sign_out">Sign out</string>
