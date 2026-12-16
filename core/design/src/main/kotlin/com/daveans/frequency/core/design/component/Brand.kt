@@ -33,13 +33,16 @@ import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.rememberReduceMotion
 import kotlinx.coroutines.delay
 
-/** The logo on its navy tile. It reads the same in light and dark. */
+/**
+ * The logo on its navy tile. It reads the same in light and dark. Inside a [RefreshBox], pulling
+ * down lifts this mark out of its place as the loading animation.
+ */
 @Composable
 fun BrandMark(modifier: Modifier = Modifier, size: Dp = 32.dp) {
     Image(
         painter = painterResource(R.drawable.brand_mark),
         contentDescription = null,
-        modifier = modifier.size(size),
+        modifier = modifier.then(pullableLogo()).size(size),
     )
 }
 
