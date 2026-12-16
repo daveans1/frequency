@@ -77,7 +77,7 @@ fun BrandLockup(modifier: Modifier = Modifier, loading: Boolean = false, loaded:
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         BrandMark(
-            size = 32.dp,
+            size = 36.dp,
             modifier = Modifier.graphicsLayer {
                 scaleX = beat.value
                 scaleY = beat.value
@@ -87,7 +87,7 @@ fun BrandLockup(modifier: Modifier = Modifier, loading: Boolean = false, loaded:
             text = "frequency",
             style = FrequencyTheme.type.wordmark,
             color = FrequencyTheme.colors.text,
-            modifier = brandFlow(loading),
+            modifier = pullTitleSlide().then(brandFlow(loading)),
         )
     }
 }

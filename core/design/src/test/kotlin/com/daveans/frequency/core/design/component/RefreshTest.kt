@@ -19,19 +19,22 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** Pull to refresh on a list with the logo at the top, the way Home, Search and Library use it. */
+/**
+ * Pull to refresh on a list with a tab header (the logo lifts out under it, as on Home, Search
+ * and Library) and on one without (the page moves, as on album, artist and playlist pages).
+ */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class RefreshTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private fun setList(onRefresh: () -> Unit) {
+    private fun setList(header: Boolean = false, onRefresh: () -> Unit) {
         rule.setContent {
             FrequencyTheme(darkTheme = true) {
                 RefreshBox(refreshing = false, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
                     LazyColumn(Modifier.fillMaxSize().testTag("list")) {
-                        item { BrandMark() }
+                        item { if (header) TabHeader("Library") else BrandMark() }
                         items(40) { Text("Row $it", Modifier.height(48.dp)) }
                     }
                 }
@@ -43,6 +46,15 @@ class RefreshTest {
     fun `a long pull refreshes`() {
         var refreshes = 0
         setList { refreshes++ }
+        rule.onNodeWithTag("list").performTouchInput { swipeDown(startY = top + 10f, endY = bottom - 10f) }
+        rule.waitForIdle()
+        assertEquals(1, refreshes)
+    }
+
+    @Test
+    fun `a long pull under a tab header refreshes`() {
+        var refreshes = 0
+        setList(header = true) { refreshes++ }
         rule.onNodeWithTag("list").performTouchInput { swipeDown(startY = top + 10f, endY = bottom - 10f) }
         rule.waitForIdle()
         assertEquals(1, refreshes)
