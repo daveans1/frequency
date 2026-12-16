@@ -157,9 +157,11 @@ fun LibraryScreen(
             contentPadding = PaddingValues(bottom = LocalDockClearance.current + 24.dp),
         ) {
             item(key = "header") {
+                // The title flows while the library syncs with YouTube Music.
                 TabHeader(
                     title = stringResource(R.string.library_title),
                     modifier = Modifier.padding(start = pad, end = 8.dp, top = 8.dp),
+                    loading = syncing,
                 ) {
                     FrequencyIconButton(
                         icon = Icons.Rounded.Add,
