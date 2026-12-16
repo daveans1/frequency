@@ -25,6 +25,10 @@ class ListenReportTest {
     private val requests = mutableListOf<RecordedRequest>()
     private var dataSyncId = "PAGE123||USER456"
     private var loggedOut = false
+
+    /** The signed-in music player answers UNPLAYABLE with no stats links; [appTracking] says whether app clients give them. */
+    private var musicUnplayable = false
+    private var appTracking = true
     private lateinit var music: YouTubeMusic
 
     @Before
@@ -37,6 +41,18 @@ class ListenReportTest {
                     "mainAppWebResponseContext": {"loggedOut": $loggedOut, "datasyncId": "$dataSyncId"}}"""
                 return when {
                     path.endsWith("/account/account_menu") -> MockResponse().setBody("{$context}")
+                    path.endsWith("/player") && musicUnplayable && "WEB_REMIX" in request.body.clone().readUtf8() ->
+                        MockResponse().setBody(
+                            """{$context, "playabilityStatus": {"status": "UNPLAYABLE", "reason": "Video unavailable"}}""",
+                        )
+                    path.endsWith("/player") && musicUnplayable -> MockResponse().setBody(
+                        if (appTracking) {
+                            """{"playabilityStatus": {"status": "OK"}, "playbackTracking": {
+                              "videostatsPlaybackUrl": {"baseUrl": "https://s.youtube.com/api/stats/playback?docid=fromapp"}}}"""
+                        } else {
+                            """{"playabilityStatus": {"status": "OK"}}"""
+                        },
+                    )
                     path.endsWith("/player") -> MockResponse().setBody(
                         """{$context, "playabilityStatus": {"status": "OK"},
                             "playbackTracking": {
@@ -193,6 +209,39 @@ class ListenReportTest {
     fun `the history check reads the newest songs`() = runTest {
         assertEquals(listOf("abc", "def", "ghi"), music.recentHistory(3))
         assertEquals(listOf("abc"), music.recentHistory(1))
+    }
+
+    @Test
+    fun `the music player asks the way the web app does`() = runTest {
+        music.reportPlay("abc", 40, 100)
+        val body = Json.parseToJsonElement(recorded("/player").single().body.readUtf8()).jsonObject
+        assertEquals(
+            "HTML5_PREF_WANTS",
+            body["playbackContext"]!!.jsonObject["contentPlaybackContext"]!!.jsonObject["html5Preference"]!!.jsonPrimitive.content,
+        )
+        assertEquals("true", body["videoCheckOk"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `an unplayable music answer takes the stats links from an app client`() = runTest {
+        musicUnplayable = true
+        assertEquals(ListenReport.Counted, music.reportPlay("abc", 40, 100))
+        val playback = recorded("/api/stats/playback").single()
+        assertEquals("fromapp", playback.requestUrl!!.queryParameter("docid"))
+        // Still sent as the signed-in music web app.
+        assertEquals("WEB_REMIX", playback.requestUrl!!.queryParameter("c"))
+        assertTrue(playback.getHeader("Cookie")!!.contains("SAPISID=abc/def"))
+        // The app client's player request carries no sign-in.
+        val appPlayer = recorded("/player").first { "WEB_REMIX" !in it.body.clone().readUtf8() }
+        assertNull(appPlayer.getHeader("Cookie"))
+    }
+
+    @Test
+    fun `with no stats links anywhere the reason is kept`() = runTest {
+        musicUnplayable = true
+        appTracking = false
+        assertEquals(ListenReport.NotOffered("UNPLAYABLE", "Video unavailable"), music.reportPlay("abc", 40, 100))
+        assertTrue(recorded("/api/stats/").isEmpty())
     }
 
     @Test

@@ -379,19 +379,31 @@ class YouTubeMusic(val innerTube: InnerTube) {
         val client = REPORT_CLIENT
         val root = innerTube.post(client, "player", asAccount = true) {
             put("videoId", videoId)
+            // As the music web app asks; without it YouTube can answer UNPLAYABLE and give no stats links.
+            putJsonObject("playbackContext") {
+                putJsonObject("contentPlaybackContext") { put("html5Preference", "HTML5_PREF_WANTS") }
+            }
             put("contentCheckOk", true)
             put("racyCheckOk", true)
+            put("videoCheckOk", true)
         }
         if (Parsers.answeredSignedOut(root)) return ListenReport.SignedOut
-        val playback = Parsers.playbackStatsUrl(root)
-            ?: return ListenReport.NotOffered(Parsers.playabilityStatus(root))
+        // When the signed-in music player still won't hand out stats links (UNPLAYABLE for this
+        // song, region or session), take them from an app client's answer for the same song: the
+        // links name the song and the play, and the signed-in report says whose play it was.
+        val tracking = root.takeIf { Parsers.playbackStatsUrl(it) != null }
+            ?: TRACKING_FALLBACKS.firstNotNullOfOrNull { fallback ->
+                runCatching { playerRoot(fallback, videoId) }.getOrNull()?.takeIf { Parsers.playbackStatsUrl(it) != null }
+            }
+            ?: return ListenReport.NotOffered(Parsers.playabilityStatus(root), Parsers.playabilityReason(root))
+        val playback = Parsers.playbackStatsUrl(tracking)!!
         val cpn = (1..16).map { CPN_ALPHABET.random() }.joinToString("")
         val common = mapOf("ver" to "2", "c" to client.clientName, "cver" to client.clientVersion, "cpn" to cpn)
         val len = lengthSeconds?.takeIf { it > 0 } ?: playedSeconds
         val played = playedSeconds.coerceIn(0, len.coerceAtLeast(0))
         innerTube.ping(Parsers.statsUrlWith(host.apply(playback), common + ("cmt" to "$played")), client)
         // The watch-time report is extra: history already counts from the playback report.
-        Parsers.watchtimeStatsUrl(root)?.let { watchtime ->
+        Parsers.watchtimeStatsUrl(tracking)?.let { watchtime ->
             runCatching {
                 innerTube.ping(
                     Parsers.statsUrlWith(
@@ -417,6 +429,9 @@ class YouTubeMusic(val innerTube: InnerTube) {
          * May 2025; the rest of the app keeps that one, whose pages the parsers are built for.
          */
         val REPORT_CLIENT = YouTubeClient.WEB_REMIX.copy(clientVersion = "1.20260707.12.00")
+
+        /** App clients whose player answers carry stats links when the music web player gives none. */
+        val TRACKING_FALLBACKS = listOf(YouTubeClient.ANDROID_VR, YouTubeClient.VISIONOS, YouTubeClient.IOS)
         const val LIBRARY_PLAYLISTS = "FEmusic_liked_playlists"
         const val LIBRARY_ALBUMS = "FEmusic_liked_albums"
         const val LIBRARY_SUBSCRIPTIONS = "FEmusic_library_corpus_artists"

@@ -70,6 +70,6 @@ sealed interface ListenReport {
     /** YouTube answered the report's player request as signed out, so it can't file the listen. */
     data object SignedOut : ListenReport
 
-    /** YouTube gave no stats link for the song, with the player's verdict on it ([status]). */
-    data class NotOffered(val status: String?) : ListenReport
+    /** YouTube gave no stats link for the song, with the player's verdict on it ([status]) and why ([reason]). */
+    data class NotOffered(val status: String?, val reason: String? = null) : ListenReport
 }

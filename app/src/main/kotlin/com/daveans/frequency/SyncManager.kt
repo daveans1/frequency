@@ -132,8 +132,12 @@ class SyncManager(
             when (report) {
                 ListenReport.Counted -> ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.Counted)
                 ListenReport.SignedOut -> ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.SignedOut)
-                is ListenReport.NotOffered ->
-                    ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.NotOffered, report.status)
+                is ListenReport.NotOffered -> ListenNote(
+                    song.title,
+                    System.currentTimeMillis(),
+                    ListenNote.Outcome.NotOffered,
+                    listOfNotNull(report.status, report.reason).joinToString(": ").ifEmpty { null },
+                )
             }
         },
         onFailure = { error ->

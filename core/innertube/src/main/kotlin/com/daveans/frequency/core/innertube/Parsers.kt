@@ -354,6 +354,11 @@ internal object Parsers {
     /** The player's verdict on a song ("OK", "LOGIN_REQUIRED", "UNPLAYABLE", ...), if it gave one. */
     fun playabilityStatus(root: JsonObject): String? = root.at("playabilityStatus", "status").str
 
+    /** Why the player refused, in YouTube's words ("Video unavailable", ...), if it said. */
+    fun playabilityReason(root: JsonObject): String? =
+        (root.at("playabilityStatus", "reason").str ?: root.at("playabilityStatus", "errorScreen").findFirst("reason").text())
+            ?.trim()?.ifEmpty { null }
+
     // ---- next (queue, song versions) ----
 
     fun next(root: JsonObject): NextPage {
