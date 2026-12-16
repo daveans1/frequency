@@ -25,6 +25,9 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+    // Robolectric downloads Android's runtime jars at test time. Maven Central rate-limits CI
+    // runners (HTTP 429), so fetch them from Google's official mirror of Maven Central instead.
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
