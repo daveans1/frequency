@@ -313,12 +313,51 @@ internal object Parsers {
         return builder.build().toString()
     }
 
+    /**
+     * The profiles in YouTube Music's channel switcher (account/accounts_list): the Google
+     * account's own and each channel it manages, in either of the two shapes YouTube sends.
+     */
+    fun channels(root: JsonObject): List<YouTubeChannel> =
+        (root.findAll("accountItem") + root.findAll("accountItemRenderer")).mapNotNull { item ->
+            val name = item.at("accountName").text()?.trim()?.ifEmpty { null } ?: return@mapNotNull null
+            val tokens = item.at("serviceEndpoint", "selectActiveIdentityEndpoint", "supportedTokens").objects
+            val dataSyncId = tokens.firstNotNullOfOrNull { it.at("datasyncIdToken", "datasyncIdToken").str }?.trim()
+            val tokenPage = tokens.firstNotNullOfOrNull { it.at("pageIdToken", "pageId").str }?.trim()
+            val pageId = if (dataSyncId != null && "||" in dataSyncId) {
+                AccountIdentity(dataSyncId, null).pageId
+            } else {
+                tokenPage?.ifEmpty { null }
+            }
+            YouTubeChannel(
+                name = name,
+                handle = item.at("channelHandle").text()?.trim()?.ifEmpty { null },
+                photoUrl = item.at("accountPhoto", "thumbnails").bestThumbnail(),
+                selected = item.at("isSelected").bool == true,
+                pageId = pageId,
+                dataSyncId = dataSyncId?.ifEmpty { null },
+            )
+        }.distinctBy { it.key ?: it.name }
+
+    /** The video ids at the top of the history page (FEmusic_history), newest first. */
+    fun historyVideoIds(root: JsonObject, limit: Int): List<String> =
+        root.findAll("musicResponsiveListItemRenderer").asSequence().mapNotNull { row ->
+            row.at("playlistItemData", "videoId").str
+                ?: row.at("overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer",
+                    "playNavigationEndpoint", "watchEndpoint", "videoId").str
+                ?: row.findFirst("watchEndpoint").at("videoId").str
+        }.take(limit).toList()
+
     /** True when YouTube answered a signed-in request as if no one were signed in. */
     fun answeredSignedOut(root: JsonObject): Boolean =
         root.at("responseContext", "mainAppWebResponseContext", "loggedOut").bool == true
 
     /** The player's verdict on a song ("OK", "LOGIN_REQUIRED", "UNPLAYABLE", ...), if it gave one. */
     fun playabilityStatus(root: JsonObject): String? = root.at("playabilityStatus", "status").str
+
+    /** Why the player refused, in YouTube's words ("Video unavailable", ...), if it said. */
+    fun playabilityReason(root: JsonObject): String? =
+        (root.at("playabilityStatus", "reason").str ?: root.at("playabilityStatus", "errorScreen").findFirst("reason").text())
+            ?.trim()?.ifEmpty { null }
 
     // ---- next (queue, song versions) ----
 

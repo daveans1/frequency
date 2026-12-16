@@ -2,6 +2,7 @@ package com.daveans.frequency.feature.settings
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -51,6 +54,7 @@ fun AccountMenuSheet(
     account: AccountSummary?,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
+    onSwitchChannel: (String) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     onOpenSettings: () -> Unit,
@@ -59,6 +63,7 @@ fun AccountMenuSheet(
     onDismiss: () -> Unit,
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
+    var showChannels by remember { mutableStateOf(false) }
     if (confirmSignOut) {
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
@@ -119,6 +124,25 @@ fun AccountMenuSheet(
                         style = FrequencyTheme.type.caption,
                         color = FrequencyTheme.colors.textSecondary,
                     )
+                }
+            }
+            // A Google account with channels (brand accounts): history, likes and the library
+            // belong to whichever one is picked here, as in YouTube Music's own Switch account.
+            if (account != null && !account.expired && account.channels.size > 1) {
+                NavigationRow(
+                    title = stringResource(R.string.account_switch_channel),
+                    icon = Icons.Rounded.SwitchAccount,
+                    onClick = { showChannels = !showChannels },
+                    showChevron = false,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                if (showChannels) {
+                    account.channels.forEach { channel ->
+                        ChannelRow(channel) {
+                            showChannels = false
+                            if (!channel.current) onSwitchChannel(channel.key)
+                        }
+                    }
                 }
             }
             account?.lastListen?.takeIf { !account.expired }?.let { note ->
@@ -185,12 +209,51 @@ fun AccountMenuSheet(
     }
 }
 
+/** One of the account's YouTube profiles in the channel switch, ticked when it is the one in use. */
+@Composable
+private fun ChannelRow(channel: ChannelChoice, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(FrequencyShapes.Card)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+    ) {
+        if (channel.photoUrl != null) {
+            Cover(resizeThumbnail(channel.photoUrl, 96), size = 32.dp, shape = CircleShape)
+        } else {
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).background(FrequencyTheme.colors.surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Person, contentDescription = null, tint = FrequencyTheme.colors.textSecondary)
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(channel.name, style = FrequencyTheme.type.body, color = FrequencyTheme.colors.text)
+            channel.handle?.let {
+                Text(it, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
+            }
+        }
+        if (channel.current) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = stringResource(R.string.account_channel_in_use),
+                tint = FrequencyTheme.colors.text,
+            )
+        }
+    }
+}
+
 /** One line on the last play sent to YouTube Music history: counted, or why not. */
 @Composable
 private fun listenNoteText(note: ListenNote): String {
     val ago = DateUtils.getRelativeTimeSpanString(note.atMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
     return when (note.outcome) {
         ListenNote.Outcome.Counted -> stringResource(R.string.account_listen_counted, note.title, ago)
+        ListenNote.Outcome.Unconfirmed -> stringResource(R.string.account_listen_unconfirmed, note.title, note.detail ?: "?")
         ListenNote.Outcome.SignedOut -> stringResource(R.string.account_listen_signed_out, note.title)
         ListenNote.Outcome.NotOffered -> stringResource(R.string.account_listen_not_offered, note.title, note.detail ?: "?")
         ListenNote.Outcome.Failed -> stringResource(R.string.account_listen_failed, note.title, note.detail ?: "?")

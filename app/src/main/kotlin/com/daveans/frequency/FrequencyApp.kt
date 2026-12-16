@@ -122,6 +122,7 @@ import com.daveans.frequency.feature.search.searchScreen
 import com.daveans.frequency.feature.settings.AccountMenuSheet
 import com.daveans.frequency.feature.settings.AccountSummary
 import com.daveans.frequency.feature.settings.AppInfo
+import com.daveans.frequency.feature.settings.ChannelChoice
 import com.daveans.frequency.feature.settings.StreamingMethodRoute
 import com.daveans.frequency.feature.settings.SettingsExtras
 import com.daveans.frequency.feature.settings.SettingsRoute
@@ -292,7 +293,20 @@ fun FrequencyApp(
     val storedAccount by container.accountStore.account.collectAsStateWithLifecycle()
     val accountExpired by container.syncManager.expired.collectAsStateWithLifecycle()
     val lastListen by container.syncManager.lastListen.collectAsStateWithLifecycle()
-    val account = storedAccount?.let { AccountSummary(it.name, it.handle, it.photoUrl, expired = accountExpired, lastListen = lastListen) }
+    val youTubeChannels by container.channels.collectAsStateWithLifecycle()
+    val account = storedAccount?.let { stored ->
+        AccountSummary(
+            stored.name,
+            stored.handle,
+            stored.photoUrl,
+            expired = accountExpired,
+            lastListen = lastListen,
+            channels = youTubeChannels.mapNotNull { channel ->
+                val key = channel.key ?: return@mapNotNull null
+                ChannelChoice(key, channel.name, channel.handle, channel.photoUrl, current = stored.isUsing(channel))
+            },
+        )
+    }
     // Signing in or out changes what comments offer (like, reply, delete), so they reload.
     val signedInCookie = storedAccount?.cookie
     var commentsAccount by remember { mutableStateOf(signedInCookie) }
@@ -526,6 +540,7 @@ fun FrequencyApp(
                         showAccountMenu = false
                         scope.launch { container.accountActions.signOut() }
                     },
+                    onSwitchChannel = { key -> container.accountActions.switchChannel(key) },
                     themeMode = settings.themeMode,
                     onThemeModeChange = { mode -> scope.launch { container.settingsRepository.setThemeMode(mode) } },
                     onOpenSettings = {

@@ -28,6 +28,7 @@ import com.daveans.frequency.core.innertube.LrcLib
 import com.daveans.frequency.core.innertube.NewPipeFallback
 import com.daveans.frequency.core.innertube.PipedSource
 import com.daveans.frequency.core.innertube.StreamResolver
+import com.daveans.frequency.core.innertube.YouTubeChannel
 import com.daveans.frequency.core.innertube.YouTubeCommentSource
 import com.daveans.frequency.core.innertube.YouTubeCookie
 import com.daveans.frequency.core.innertube.YouTubeMusic
@@ -43,6 +44,7 @@ import com.daveans.frequency.core.player.PlayerConnection
 import com.daveans.frequency.core.player.QuickPlay
 import com.daveans.frequency.feature.browse.OfflinePages
 import com.daveans.frequency.feature.settings.AccountActions
+import com.daveans.frequency.feature.settings.SignInPage
 import com.daveans.frequency.widget.WidgetUpdater
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -51,8 +53,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -162,29 +166,38 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
 
     override val youTubeMusic: YouTubeMusic by lazy {
         val innerTube = InnerTube(okHttpClient)
-        // Signed in from the first request; later sign-ins and sign-outs follow the store.
-        innerTube.cookie = accountStore.account.value?.cookie?.let(::YouTubeCookie)
-        appScope.launch { accountStore.account.collect { innerTube.cookie = it?.cookie?.let(::YouTubeCookie) } }
+        // Signed in, as the right profile, from the first request; later changes follow the store.
+        innerTube.follow(accountStore.account.value)
+        appScope.launch { accountStore.account.collect { innerTube.follow(it) } }
         YouTubeMusic(innerTube)
     }
 
+    /** The YouTube profiles the signed-in Google account can use, for the account menu's channel switch. */
+    private val _channels = MutableStateFlow<List<YouTubeChannel>>(emptyList())
+    val channels: StateFlow<List<YouTubeChannel>> = _channels.asStateFlow()
+
     /** Sign in and out of YouTube Music, for the sign-in page and the account menu. */
     val accountActions: AccountActions = object : AccountActions {
-        override suspend fun signIn(cookie: String): Boolean {
+        override suspend fun signIn(cookie: String, page: SignInPage?): Boolean {
             val signedIn = YouTubeCookie(cookie).takeIf { it.isSignedIn } ?: return false
             val tube = youTubeMusic.innerTube
             val before = tube.cookie
-            tube.cookie = signedIn
+            val beforeIdentity = tube.identity
+            val candidate = StoredAccount(cookie).withPage(page)
+            tube.follow(candidate)
             val info = runCatching { youTubeMusic.accountInfo() }
             // A definite "not signed in" from YouTube Music means the cookie is no good. A network
             // failure keeps it, and the name and photo are filled in on the next start.
             if (info.isSuccess && info.getOrNull() == null) {
                 tube.cookie = before
+                tube.useIdentity(beforeIdentity)
                 return false
             }
             val account = info.getOrNull()
-            accountStore.save(StoredAccount(cookie, account?.name, account?.handle, account?.photoUrl))
+            accountStore.save(candidate.copy(name = account?.name, handle = account?.handle, photoUrl = account?.photoUrl))
             syncManager.markExpired(false)
+            // Settle the profile before the first sync, so the library comes from the right one.
+            loadChannels()
             // The first sync merges: what's only on the phone goes up instead of being removed.
             syncManager.syncNow()
             return true
@@ -192,17 +205,47 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
 
         override suspend fun signOut() {
             syncManager.reset()
+            _channels.value = emptyList()
             accountStore.clear()
+        }
+
+        override fun switchChannel(key: String) {
+            appScope.launch {
+                val channel = _channels.value.firstOrNull { it.key == key } ?: return@launch
+                val latest = accountStore.account.value ?: return@launch
+                if (latest.profileKnown && latest.isUsing(channel)) return@launch
+                // Another channel has its own library: follow what YouTube Music has for it.
+                accountStore.save(latest.withChannel(channel).copy(name = channel.name, handle = channel.handle, photoUrl = channel.photoUrl))
+                refreshAccount()
+            }
         }
     }
 
     /**
-     * On start: refreshes the signed-in name and photo, which can change on YouTube, notices a
-     * sign-in YouTube no longer accepts, and syncs the library.
+     * Lists the account's YouTube profiles, and for a sign-in from before profiles were kept,
+     * settles which one it speaks for: the one YouTube Music has selected, or the only one. If
+     * that turns out to be a channel, the next sync merges, so what the phone has goes up to it.
+     */
+    private suspend fun loadChannels() {
+        val list = runCatching { youTubeMusic.channels() }.getOrNull() ?: return
+        _channels.value = list
+        val latest = accountStore.account.value ?: return
+        if (latest.profileKnown) return
+        val pick = list.singleOrNull() ?: list.firstOrNull { it.selected } ?: return
+        val settled = latest.withChannel(pick)
+        accountStore.save(if (pick.pageId != null) settled.copy(lastSyncAt = null) else settled)
+    }
+
+    /**
+     * On start: settles which YouTube profile the sign-in speaks for, refreshes the signed-in name
+     * and photo, which can change on YouTube, notices a sign-in YouTube no longer accepts, and
+     * syncs the library.
      */
     fun refreshAccount() {
-        val stored = accountStore.account.value ?: return
+        if (accountStore.account.value == null) return
         appScope.launch {
+            loadChannels()
+            val stored = accountStore.account.value ?: return@launch
             val result = runCatching { youTubeMusic.accountInfo() }
             if (result.isFailure) return@launch syncManager.syncNow() // offline or a hiccup; sync tries anyway
             val info = result.getOrNull() ?: return@launch syncManager.markExpired(true)

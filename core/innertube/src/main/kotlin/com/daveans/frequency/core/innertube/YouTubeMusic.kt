@@ -266,7 +266,7 @@ class YouTubeMusic(val innerTube: InnerTube) {
     }
 
     private suspend fun playerRoot(client: YouTubeClient, videoId: String) =
-        innerTube.post(client, "player") {
+        innerTube.post(client, "player", asAccount = false) {
             put("videoId", videoId)
             put("contentCheckOk", true)
             put("racyCheckOk", true)
@@ -279,6 +279,28 @@ class YouTubeMusic(val innerTube: InnerTube) {
     suspend fun accountInfo(): AccountInfo? {
         val root = innerTube.post(YouTubeClient.WEB_REMIX, "account/account_menu") {}
         return Parsers.accountInfo(root)
+    }
+
+    /**
+     * The Google account's YouTube profiles: its own and each channel (brand account) it manages,
+     * from YouTube Music's channel switcher. Asked without naming a channel, so all are listed.
+     */
+    suspend fun channels(): List<YouTubeChannel> {
+        val root = innerTube.post(YouTubeClient.WEB_REMIX, "account/accounts_list", asAccount = false) {
+            put("requestType", "ACCOUNTS_LIST_REQUEST_TYPE_CHANNEL_SWITCHER")
+            put("callCircumstance", "SWITCHING_USERS_FULL")
+        }
+        return Parsers.channels(root)
+    }
+
+    /**
+     * The songs at the top of the account's YouTube Music history (newest first), to check that a
+     * reported play arrived. Null when the page can't be read.
+     */
+    suspend fun recentHistory(limit: Int = 30): List<String>? {
+        val root = browse("FEmusic_history")
+        if (Parsers.answeredSignedOut(root)) return null
+        return Parsers.historyVideoIds(root, limit)
     }
 
     // ---- signed in: the library on YouTube Music ----
@@ -339,31 +361,53 @@ class YouTubeMusic(val innerTube: InnerTube) {
      * back and a watch-time report for the [playedSeconds] heard so far. The reports go to the
      * host YouTube names, as the web app and other YouTube Music apps send them.
      *
+     * [host] picks where the reports go: the host YouTube names (s.youtube.com), or the music web
+     * app's own host, where some YouTube Music apps send them.
+     *
      * Throws when a request fails; otherwise says whether YouTube took the listen, and why not.
+     * YouTube answers a stats report the same way whether it files it or not, so only
+     * [recentHistory] can confirm it arrived.
      */
-    suspend fun reportPlay(videoId: String, playedSeconds: Int, lengthSeconds: Int?): ListenReport {
+    suspend fun reportPlay(
+        videoId: String,
+        playedSeconds: Int,
+        lengthSeconds: Int?,
+        host: StatsHost = StatsHost.AsGiven,
+    ): ListenReport {
         // Who the account is comes with any signed-in YouTube Music answer; ask once if not yet known.
         if (innerTube.identity?.dataSyncId == null) runCatching { accountInfo() }
         val client = REPORT_CLIENT
         val root = innerTube.post(client, "player", asAccount = true) {
             put("videoId", videoId)
+            // As the music web app asks; without it YouTube can answer UNPLAYABLE and give no stats links.
+            putJsonObject("playbackContext") {
+                putJsonObject("contentPlaybackContext") { put("html5Preference", "HTML5_PREF_WANTS") }
+            }
             put("contentCheckOk", true)
             put("racyCheckOk", true)
+            put("videoCheckOk", true)
         }
         if (Parsers.answeredSignedOut(root)) return ListenReport.SignedOut
-        val playback = Parsers.playbackStatsUrl(root)
-            ?: return ListenReport.NotOffered(Parsers.playabilityStatus(root))
+        // When the signed-in music player still won't hand out stats links (UNPLAYABLE for this
+        // song, region or session), take them from an app client's answer for the same song: the
+        // links name the song and the play, and the signed-in report says whose play it was.
+        val tracking = root.takeIf { Parsers.playbackStatsUrl(it) != null }
+            ?: TRACKING_FALLBACKS.firstNotNullOfOrNull { fallback ->
+                runCatching { playerRoot(fallback, videoId) }.getOrNull()?.takeIf { Parsers.playbackStatsUrl(it) != null }
+            }
+            ?: return ListenReport.NotOffered(Parsers.playabilityStatus(root), Parsers.playabilityReason(root))
+        val playback = Parsers.playbackStatsUrl(tracking)!!
         val cpn = (1..16).map { CPN_ALPHABET.random() }.joinToString("")
         val common = mapOf("ver" to "2", "c" to client.clientName, "cver" to client.clientVersion, "cpn" to cpn)
         val len = lengthSeconds?.takeIf { it > 0 } ?: playedSeconds
         val played = playedSeconds.coerceIn(0, len.coerceAtLeast(0))
-        innerTube.ping(Parsers.statsUrlWith(playback, common + ("cmt" to "$played")), client)
+        innerTube.ping(Parsers.statsUrlWith(host.apply(playback), common + ("cmt" to "$played")), client)
         // The watch-time report is extra: history already counts from the playback report.
-        Parsers.watchtimeStatsUrl(root)?.let { watchtime ->
+        Parsers.watchtimeStatsUrl(tracking)?.let { watchtime ->
             runCatching {
                 innerTube.ping(
                     Parsers.statsUrlWith(
-                        watchtime,
+                        host.apply(watchtime),
                         common + mapOf(
                             "st" to "0", "et" to "$played", "cmt" to "$played", "rt" to "$played",
                             "len" to "$len", "state" to "playing",
@@ -385,6 +429,9 @@ class YouTubeMusic(val innerTube: InnerTube) {
          * May 2025; the rest of the app keeps that one, whose pages the parsers are built for.
          */
         val REPORT_CLIENT = YouTubeClient.WEB_REMIX.copy(clientVersion = "1.20260707.12.00")
+
+        /** App clients whose player answers carry stats links when the music web player gives none. */
+        val TRACKING_FALLBACKS = listOf(YouTubeClient.ANDROID_VR, YouTubeClient.VISIONOS, YouTubeClient.IOS)
         const val LIBRARY_PLAYLISTS = "FEmusic_liked_playlists"
         const val LIBRARY_ALBUMS = "FEmusic_liked_albums"
         const val LIBRARY_SUBSCRIPTIONS = "FEmusic_library_corpus_artists"
