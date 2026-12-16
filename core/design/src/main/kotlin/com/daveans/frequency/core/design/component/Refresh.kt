@@ -332,8 +332,11 @@ internal class LogoPull(private val scope: CoroutineScope) {
     /** Where the lifted logo's place starts, in this box, or NaN when no logo is lifted. */
     val liftedSlotLeft: Float get() = liftedFrom?.left ?: Float.NaN
 
-    /** 0 at rest, 1 once the page has come down to its loading spot: how far the title has slid. */
-    val liftProgress: Float get() = FrequencyMotion.Standard.transform((offset / restPx).coerceIn(0f, 1f))
+    /**
+     * 0 at rest, 1 once the page has come down to its loading spot: how far the title has slid.
+     * Linear in the pull, so the title moves exactly as fast as the finger.
+     */
+    val liftProgress: Float get() = (offset / restPx).coerceIn(0f, 1f)
 
     fun attachHeader(key: Any) {
         headerKey = key
@@ -548,10 +551,12 @@ private fun DrawScope.drawLiftedLogo(
     shadowPx: Float,
 ) {
     if (offset < 0.5f) return
-    val out = FrequencyMotion.Standard.transform((offset / rest).coerceIn(0f, 1f))
+    // Linear in the pull, so the logo moves exactly as fast as the finger moves the page: it
+    // reaches the middle of the space at the loading spot, then stays in the middle of it.
+    val out = (offset / rest).coerceIn(0f, 1f)
     val center = Offset(
         x = lerp(from.center.x, size.width / 2f, out),
-        y = lerp(from.center.y, gapTop + offset / 2f, out),
+        y = lerp(from.center.y, gapTop + rest / 2f, out) + max(0f, offset - rest) / 2f,
     )
     val sizePx = lerp(from.width, liftedPx, out)
     // The shadow: a darker tile, a little lower, fading in as the logo leaves and out as it
