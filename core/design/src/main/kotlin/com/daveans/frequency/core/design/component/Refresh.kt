@@ -84,8 +84,8 @@ import kotlin.math.sin
  * Either way, the pull reaches the point where letting go refreshes with a haptic tick and a
  * small beat. While loading, the logo turns into a wire: its navy tile fades, it grows a little,
  * and a slow cyan-to-green wave flows through the strokes while the wave line breathes. You can
- * keep pulling while it loads, as far as you like, just for the feel of it; letting go springs
- * the page back to its resting spot. When the new content arrives, the logo turns back into the
+ * keep pulling while it loads, just for the feel of it, a little past the release point with
+ * growing resistance; letting go springs the page back to its resting spot. When the new content arrives, the logo turns back into the
  * icon and everything springs back into place. A refresh the screen starts by itself, without a
  * pull, moves nothing. The content stays on screen and updates in place.
  *
@@ -646,8 +646,11 @@ private fun lerp(start: Float, end: Float, fraction: Float): Float = start + (en
 private val PullThreshold = 84.dp
 /** How far the page rests while loading. */
 private val RestHeight = 76.dp
-/** How much further than the threshold the page can be pulled, with more and more resistance. */
-private val MaxOvershoot = 180.dp
+/**
+ * How much further than the threshold the page can be pulled, with more and more resistance:
+ * enough to feel springy, never so much that the page runs away.
+ */
+private val MaxOvershoot = 56.dp
 /** The logo's size above pages that have no header logo. */
 private val MarkSize = 40.dp
 /** How big the header's logo grows once it's lifted out. */
