@@ -8,6 +8,7 @@ import java.io.IOException
 import java.net.URLDecoder
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -375,37 +376,52 @@ class YouTubeMusic(val innerTube: InnerTube) {
         playedSeconds: Int,
         lengthSeconds: Int?,
         host: StatsHost = StatsHost.AsGiven,
+        prefer: String? = null,
+        avoid: Set<String> = emptySet(),
     ): ListenReport {
         // Who the account is comes with any signed-in YouTube Music answer; ask once if not yet known.
         if (innerTube.identity?.dataSyncId == null) runCatching { accountInfo() }
-        val client = REPORT_CLIENT
-        // A slow or dropped answer here still leaves the app clients below to ask.
-        val music = runCatching {
-            innerTube.post(client, "player", asAccount = true) {
-                put("videoId", videoId)
-                // As the music web app asks; without it YouTube can answer UNPLAYABLE and give no stats links.
-                putJsonObject("playbackContext") {
-                    putJsonObject("contentPlaybackContext") { put("html5Preference", "HTML5_PREF_WANTS") }
-                }
-                put("contentCheckOk", true)
-                put("racyCheckOk", true)
-                put("videoCheckOk", true)
+        // The stats links can come from several player answers, since YouTube has answered
+        // UNPLAYABLE, with no links, for some accounts, and has ignored reports made with some
+        // links: the music web player as the account (the web app's way), with the cookie alone,
+        // at the older web version, YouTube's own web player, then app clients (whose links are
+        // sent signed in as the music web app). [prefer] goes first and [avoid] is skipped, so
+        // the caller can steer away from a route whose plays never reached the history.
+        val routes = REPORT_ROUTES.sortedBy { if (it.name == prefer) 0 else 1 }
+            .filter { it.name !in avoid }
+            .ifEmpty { REPORT_ROUTES }
+        var firstAnswer: JsonObject? = null
+        var firstError: Throwable? = null
+        var tracking: JsonObject? = null
+        var route = routes.first()
+        for (candidate in routes) {
+            val answer = runCatching {
+                if (candidate.app) playerRoot(candidate.client, videoId) else musicPlayer(candidate.client, videoId, candidate.asAccount)
+            }
+            val root = answer.getOrNull()
+            if (firstAnswer == null && firstError == null) {
+                firstAnswer = root
+                firstError = answer.exceptionOrNull()
+            }
+            if (root != null && candidate === REPORT_ROUTES.first() && Parsers.answeredSignedOut(root)) return ListenReport.SignedOut
+            if (root != null && Parsers.playbackStatsUrl(root) != null) {
+                tracking = root
+                route = candidate
+                break
             }
         }
-        val root = music.getOrNull()
-        if (root != null && Parsers.answeredSignedOut(root)) return ListenReport.SignedOut
-        // When the signed-in music player won't hand out stats links (UNPLAYABLE for this song,
-        // region or session, or no answer in time), take them from an app client's answer for the
-        // same song: the links name the song and the play, and the signed-in report says whose
-        // play it was.
-        val tracking = root?.takeIf { Parsers.playbackStatsUrl(it) != null }
-            ?: TRACKING_FALLBACKS.firstNotNullOfOrNull { fallback ->
-                runCatching { playerRoot(fallback, videoId) }.getOrNull()?.takeIf { Parsers.playbackStatsUrl(it) != null }
-            }
+        // What the first player asked said, when it gave no stats links: "UNPLAYABLE: Video unavailable".
+        val refused = firstAnswer?.takeIf { Parsers.playbackStatsUrl(it) == null }?.let { root ->
+            listOfNotNull(Parsers.playabilityStatus(root), Parsers.playabilityReason(root)).joinToString(": ").ifEmpty { "no links" }
+        } ?: firstError?.let { it.javaClass.simpleName }
         if (tracking == null) {
-            music.exceptionOrNull()?.let { throw stepFailed("player", it) }
-            return ListenReport.NotOffered(root?.let(Parsers::playabilityStatus), root?.let(Parsers::playabilityReason))
+            if (firstAnswer == null) firstError?.let { throw stepFailed("player", it) }
+            return ListenReport.NotOffered(firstAnswer?.let(Parsers::playabilityStatus), firstAnswer?.let(Parsers::playabilityReason))
         }
+        // App links go up as the signed-in music web app; the others as the client that gave them.
+        val client = if (route.app) REPORT_CLIENT else route.client
+        val asAccount = route.asAccount
+        val via = route.name
         val playback = Parsers.playbackStatsUrl(tracking)!!
         val cpn = (1..16).map { CPN_ALPHABET.random() }.joinToString("")
         val common = mapOf("ver" to "2", "c" to client.clientName, "cver" to client.clientVersion, "cpn" to cpn)
@@ -413,7 +429,7 @@ class YouTubeMusic(val innerTube: InnerTube) {
         val played = playedSeconds.coerceIn(0, len.coerceAtLeast(0))
         val report = Parsers.statsUrlWith(host.apply(playback), common + ("cmt" to "$played"))
         try {
-            innerTube.ping(report, client)
+            innerTube.ping(report, client, asAccount)
         } catch (e: IOException) {
             throw stepFailed("report to ${report.toHttpUrlOrNull()?.host ?: "stats"}", e)
         }
@@ -429,11 +445,27 @@ class YouTubeMusic(val innerTube: InnerTube) {
                         ),
                     ),
                     client,
+                    asAccount,
                 )
             }
         }
-        return ListenReport.Counted
+        return ListenReport.Counted(via, refused)
     }
+
+    /** One place a listen report's stats links can come from (see [reportPlay]). */
+    private class ReportRoute(val name: String, val client: YouTubeClient, val asAccount: Boolean, val app: Boolean = false)
+
+    /** The music web player's answer for [videoId], asked the way the web app does. */
+    private suspend fun musicPlayer(client: YouTubeClient, videoId: String, asAccount: Boolean): JsonObject =
+        innerTube.post(client, "player", asAccount = asAccount) {
+            put("videoId", videoId)
+            putJsonObject("playbackContext") {
+                putJsonObject("contentPlaybackContext") { put("html5Preference", "HTML5_PREF_WANTS") }
+            }
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+            put("videoCheckOk", true)
+        }
 
     /** Names the step that failed, keeping the HTTP code: "player: SocketTimeoutException". */
     private fun stepFailed(step: String, error: Throwable): InnerTubeException {
@@ -452,8 +484,17 @@ class YouTubeMusic(val innerTube: InnerTube) {
          */
         val REPORT_CLIENT = YouTubeClient.WEB_REMIX.copy(clientVersion = "1.20260707.12.00")
 
-        /** App clients whose player answers carry stats links when the music web player gives none. */
-        val TRACKING_FALLBACKS = listOf(YouTubeClient.ANDROID_VR, YouTubeClient.VISIONOS, YouTubeClient.IOS)
+        /** Where a listen report's stats links can come from, in the order they are tried. */
+        val REPORT_ROUTES = listOf(
+            ReportRoute("music", REPORT_CLIENT, asAccount = true),
+            ReportRoute("music, cookie only", REPORT_CLIENT, asAccount = false),
+            ReportRoute("music, older version", YouTubeClient.WEB_REMIX, asAccount = true),
+            // YouTube's own web player, signed in: YouTube Music's history also lists music played on YouTube.
+            ReportRoute("youtube", YouTubeClient.WEB, asAccount = true),
+            ReportRoute("ANDROID_VR links", YouTubeClient.ANDROID_VR, asAccount = true, app = true),
+            ReportRoute("VISIONOS links", YouTubeClient.VISIONOS, asAccount = true, app = true),
+            ReportRoute("IOS links", YouTubeClient.IOS, asAccount = true, app = true),
+        )
         const val LIBRARY_PLAYLISTS = "FEmusic_liked_playlists"
         const val LIBRARY_ALBUMS = "FEmusic_liked_albums"
         const val LIBRARY_SUBSCRIPTIONS = "FEmusic_library_corpus_artists"

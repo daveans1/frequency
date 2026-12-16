@@ -43,15 +43,15 @@ class ListenReportTest {
                     "mainAppWebResponseContext": {"loggedOut": $loggedOut, "datasyncId": "$dataSyncId"}}"""
                 return when {
                     path.endsWith("/account/account_menu") -> MockResponse().setBody("{$context}")
-                    path.endsWith("/player") && musicPlayerDown && "WEB_REMIX" in request.body.clone().readUtf8() ->
+                    path.endsWith("/player") && musicPlayerDown && webClient(request) ->
                         MockResponse().setResponseCode(503)
                     path.startsWith("/api/stats/") && statsDown -> MockResponse().setResponseCode(500)
-                    path.endsWith("/player") && musicPlayerDown && "WEB_REMIX" !in request.body.clone().readUtf8() ->
+                    path.endsWith("/player") && musicPlayerDown && !webClient(request) ->
                         MockResponse().setBody(
                             """{"playabilityStatus": {"status": "OK"}, "playbackTracking": {
                               "videostatsPlaybackUrl": {"baseUrl": "https://s.youtube.com/api/stats/playback?docid=fromapp"}}}""",
                         )
-                    path.endsWith("/player") && musicUnplayable && "WEB_REMIX" in request.body.clone().readUtf8() ->
+                    path.endsWith("/player") && musicUnplayable && webClient(request) ->
                         MockResponse().setBody(
                             """{$context, "playabilityStatus": {"status": "UNPLAYABLE", "reason": "Video unavailable"}}""",
                         )
@@ -97,12 +97,20 @@ class ListenReportTest {
     @After
     fun tearDown() = server.shutdown()
 
+    /** True for the web players (music or YouTube), which carry the sign-in; false for app clients. */
+    private fun webClient(request: RecordedRequest): Boolean {
+        val name = Regex("\"clientName\":\"([A-Z_0-9]+)\"").find(request.body.clone().readUtf8())?.groupValues?.get(1)
+        return name == "WEB_REMIX" || name == "WEB"
+    }
+
+    private fun assertCounted(report: ListenReport) = assertTrue("$report", report is ListenReport.Counted)
+
     private fun recorded(pathPart: String) = synchronized(requests) { requests.filter { pathPart in it.requestUrl!!.encodedPath } }
 
     @Test
     fun `a listen is reported as the signed-in account`() = runTest {
         val result = music.reportPlay("abc", playedSeconds = 31, lengthSeconds = 200)
-        assertEquals(ListenReport.Counted, result)
+        assertTrue(result is ListenReport.Counted)
 
         // The player request names the account: its sync id, brand page and signed-in visitor.
         val player = recorded("/player").single()
@@ -139,7 +147,7 @@ class ListenReportTest {
     @Test
     fun `a personal account sends its own id and no brand page`() = runTest {
         dataSyncId = "USER456||"
-        assertEquals(ListenReport.Counted, music.reportPlay("abc", 40, null))
+        assertCounted(music.reportPlay("abc", 40, null))
         val player = recorded("/player").single()
         val context = Json.parseToJsonElement(player.body.readUtf8()).jsonObject["context"]!!.jsonObject
         assertEquals("USER456", context["user"]!!.jsonObject["onBehalfOfUser"]!!.jsonPrimitive.content)
@@ -189,7 +197,7 @@ class ListenReportTest {
             val context = Json.parseToJsonElement(request.body.readUtf8()).jsonObject["context"]!!.jsonObject
             assertEquals("BRAND789", context["user"]!!.jsonObject["onBehalfOfUser"]!!.jsonPrimitive.content)
         }
-        assertEquals(ListenReport.Counted, music.reportPlay("abc", 40, 100))
+        assertCounted(music.reportPlay("abc", 40, 100))
         assertEquals("BRAND789", recorded("/api/stats/playback").single().getHeader("X-Goog-PageId"))
         assertEquals("1", recorded("/api/stats/playback").single().getHeader("X-Goog-AuthUser"))
     }
@@ -235,14 +243,14 @@ class ListenReportTest {
     @Test
     fun `an unplayable music answer takes the stats links from an app client`() = runTest {
         musicUnplayable = true
-        assertEquals(ListenReport.Counted, music.reportPlay("abc", 40, 100))
+        assertCounted(music.reportPlay("abc", 40, 100))
         val playback = recorded("/api/stats/playback").single()
         assertEquals("fromapp", playback.requestUrl!!.queryParameter("docid"))
         // Still sent as the signed-in music web app.
         assertEquals("WEB_REMIX", playback.requestUrl!!.queryParameter("c"))
         assertTrue(playback.getHeader("Cookie")!!.contains("SAPISID=abc/def"))
         // The app client's player request carries no sign-in.
-        val appPlayer = recorded("/player").first { "WEB_REMIX" !in it.body.clone().readUtf8() }
+        val appPlayer = recorded("/player").first { !webClient(it) }
         assertNull(appPlayer.getHeader("Cookie"))
     }
 
@@ -257,7 +265,7 @@ class ListenReportTest {
     @Test
     fun `a music player that doesn't answer still gets the play reported`() = runTest {
         musicPlayerDown = true
-        assertEquals(ListenReport.Counted, music.reportPlay("abc", 40, 100))
+        assertCounted(music.reportPlay("abc", 40, 100))
         assertEquals("fromapp", recorded("/api/stats/playback").single().requestUrl!!.queryParameter("docid"))
     }
 
@@ -267,6 +275,26 @@ class ListenReportTest {
         val error = runCatching { music.reportPlay("abc", 40, 100) }.exceptionOrNull() as InnerTubeException
         assertEquals("report to s.youtube.com: HTTP 500", error.message)
         assertEquals(500, error.httpCode)
+    }
+
+    @Test
+    fun `the report says where its links came from and what the music player said`() = runTest {
+        musicUnplayable = true
+        assertEquals(
+            ListenReport.Counted("ANDROID_VR links", "UNPLAYABLE: Video unavailable"),
+            music.reportPlay("abc", 40, 100),
+        )
+    }
+
+    @Test
+    fun `a route whose plays never arrived is skipped`() = runTest {
+        music.accountInfo()
+        val report = music.reportPlay("abc", 40, 100, avoid = setOf("music"))
+        assertEquals(ListenReport.Counted("music, cookie only"), report)
+        val player = recorded("/player").single()
+        val context = Json.parseToJsonElement(player.body.readUtf8()).jsonObject["context"]!!.jsonObject
+        assertNull(context["user"])
+        assertNull(recorded("/api/stats/playback").single().getHeader("X-Goog-PageId"))
     }
 
     @Test

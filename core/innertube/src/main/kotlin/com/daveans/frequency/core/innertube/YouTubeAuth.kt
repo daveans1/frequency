@@ -64,8 +64,12 @@ enum class StatsHost {
 
 /** What YouTube Music did with a listen report (see [YouTubeMusic.reportPlay]). */
 sealed interface ListenReport {
-    /** Sent and accepted: the song should show in the account's history. */
-    data object Counted : ListenReport
+    /**
+     * Sent and accepted: the song should show in the account's history. [via] says where the
+     * stats links came from ("music", "music, cookie only", "ANDROID_VR links"); [refused] is what
+     * the music player said the first time when it gave none ("UNPLAYABLE: Video unavailable").
+     */
+    data class Counted(val via: String = "music", val refused: String? = null) : ListenReport
 
     /** YouTube answered the report's player request as signed out, so it can't file the listen. */
     data object SignedOut : ListenReport
