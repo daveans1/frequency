@@ -86,7 +86,8 @@ import kotlin.math.sin
  * and a slow cyan-to-green wave flows through the strokes while the wave line breathes. You can
  * keep pulling while it loads, as far as you like, just for the feel of it; letting go springs
  * the page back to its resting spot. When the new content arrives, the logo turns back into the
- * icon and everything springs back into place. The content stays on screen and updates in place.
+ * icon and everything springs back into place. A refresh the screen starts by itself, without a
+ * pull, moves nothing. The content stays on screen and updates in place.
  *
  * Everything moves in the draw phase, except the space under a header, which is laid out again
  * each frame (nothing is recomposed). With "Remove animations" on, nothing loops or beats.
@@ -133,15 +134,12 @@ fun RefreshBox(
         }
     }
 
-    // While loading, the page rests a little lower; when it's done, it springs back up (after
-    // the finger lets go, if it's still pulling).
+    // Only a pull shows the logo: a refresh the screen starts by itself (Library syncing in the
+    // background) moves nothing, and the title's flow shows it instead. When a pulled refresh is
+    // done, the page springs back up (after the finger lets go, if it's still pulling).
     val showing = refreshing || pull.requested
     LaunchedEffect(showing) {
-        if (showing) {
-            pull.startLoading()
-            snapshotFlow { pull.dragging }.first { !it }
-            pull.animateTo(pull.restPx, SettleSpring)
-        } else if (pull.loading) {
+        if (!showing && pull.loading) {
             val shown = System.currentTimeMillis() - pull.loadingSince
             if (shown < MIN_SHOW_MS) delay(MIN_SHOW_MS - shown)
             pull.loading = false
@@ -428,6 +426,7 @@ internal class LogoPull(private val scope: CoroutineScope) {
                 startLoading()
                 requested = true
                 onRefresh()
+                scope.launch { animateTo(restPx, SettleSpring) }
             }
             else -> {
                 armed = false
