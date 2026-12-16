@@ -1,6 +1,7 @@
 package com.daveans.frequency
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -12,7 +13,12 @@ import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import coil3.request.crossfade
+import coil3.toBitmap
+import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.database.DownloadRepository
 import com.daveans.frequency.core.database.FrequencyDatabase
 import com.daveans.frequency.core.database.LibraryRepository
@@ -311,6 +317,26 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     override fun onNowPlayingChanged(nowPlaying: NowPlaying) = widgetUpdater.publish(nowPlaying)
 
     /**
+     * The notification and lock screen cover, through Coil like every other cover: a sharp copy
+     * first, then the sizes the widget and the mini player already loaded, which are usually in
+     * the cache. Offline, the saved copy answers (see SavedArtworkInterceptor).
+     */
+    override suspend fun loadArtwork(url: String): Bitmap? {
+        val loader = SingletonImageLoader.get(application)
+        val candidates = listOfNotNull(resizeThumbnail(url, NOTIFICATION_COVER_PX), url, resizeThumbnail(url, 120)).distinct()
+        for (candidate in candidates) {
+            val request = ImageRequest.Builder(application)
+                .data(candidate)
+                .size(NOTIFICATION_COVER_PX)
+                .allowHardware(false)
+                .build()
+            val result = loader.execute(request) as? SuccessResult ?: continue
+            return result.image.toBitmap()
+        }
+        return null
+    }
+
+    /**
      * The songs a Quick play tile starts. Offline, every tile plays downloads, since nothing else
      * can play without a connection.
      */
@@ -446,3 +472,6 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
 
 private const val ARTWORK_START_DELAY_MS = 20_000L
 private const val ARTWORK_SETTLE_MS = 3_000L
+
+/** Sharp on the lock screen, small enough to pass to the notification and the media session. */
+private const val NOTIFICATION_COVER_PX = 512

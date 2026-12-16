@@ -25,6 +25,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder.UnshuffledShuffleOrder
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
@@ -151,6 +152,9 @@ class PlaybackService : MediaLibraryService() {
         }
         session = MediaLibrarySession.Builder(this, SessionPlayer(player), LibraryCallback())
             .apply { openApp?.let { setSessionActivity(it) } }
+            // Covers for the notification and lock screen come through the app's image loader,
+            // with its cache and offline copies, instead of a fresh download each time.
+            .setBitmapLoader(CacheBitmapLoader(ArtworkLoader(this, scope) { url -> deps.loadArtwork(url) }))
             .build()
 
         setMediaNotificationProvider(
