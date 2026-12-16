@@ -4,6 +4,7 @@ import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.Comment
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
+import java.io.IOException
 import java.net.URLDecoder
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** What Frequency asks of YouTube Music. Reading needs no account. */
 class YouTubeMusic(val innerTube: InnerTube) {
@@ -377,31 +379,44 @@ class YouTubeMusic(val innerTube: InnerTube) {
         // Who the account is comes with any signed-in YouTube Music answer; ask once if not yet known.
         if (innerTube.identity?.dataSyncId == null) runCatching { accountInfo() }
         val client = REPORT_CLIENT
-        val root = innerTube.post(client, "player", asAccount = true) {
-            put("videoId", videoId)
-            // As the music web app asks; without it YouTube can answer UNPLAYABLE and give no stats links.
-            putJsonObject("playbackContext") {
-                putJsonObject("contentPlaybackContext") { put("html5Preference", "HTML5_PREF_WANTS") }
+        // A slow or dropped answer here still leaves the app clients below to ask.
+        val music = runCatching {
+            innerTube.post(client, "player", asAccount = true) {
+                put("videoId", videoId)
+                // As the music web app asks; without it YouTube can answer UNPLAYABLE and give no stats links.
+                putJsonObject("playbackContext") {
+                    putJsonObject("contentPlaybackContext") { put("html5Preference", "HTML5_PREF_WANTS") }
+                }
+                put("contentCheckOk", true)
+                put("racyCheckOk", true)
+                put("videoCheckOk", true)
             }
-            put("contentCheckOk", true)
-            put("racyCheckOk", true)
-            put("videoCheckOk", true)
         }
-        if (Parsers.answeredSignedOut(root)) return ListenReport.SignedOut
-        // When the signed-in music player still won't hand out stats links (UNPLAYABLE for this
-        // song, region or session), take them from an app client's answer for the same song: the
-        // links name the song and the play, and the signed-in report says whose play it was.
-        val tracking = root.takeIf { Parsers.playbackStatsUrl(it) != null }
+        val root = music.getOrNull()
+        if (root != null && Parsers.answeredSignedOut(root)) return ListenReport.SignedOut
+        // When the signed-in music player won't hand out stats links (UNPLAYABLE for this song,
+        // region or session, or no answer in time), take them from an app client's answer for the
+        // same song: the links name the song and the play, and the signed-in report says whose
+        // play it was.
+        val tracking = root?.takeIf { Parsers.playbackStatsUrl(it) != null }
             ?: TRACKING_FALLBACKS.firstNotNullOfOrNull { fallback ->
                 runCatching { playerRoot(fallback, videoId) }.getOrNull()?.takeIf { Parsers.playbackStatsUrl(it) != null }
             }
-            ?: return ListenReport.NotOffered(Parsers.playabilityStatus(root), Parsers.playabilityReason(root))
+        if (tracking == null) {
+            music.exceptionOrNull()?.let { throw stepFailed("player", it) }
+            return ListenReport.NotOffered(root?.let(Parsers::playabilityStatus), root?.let(Parsers::playabilityReason))
+        }
         val playback = Parsers.playbackStatsUrl(tracking)!!
         val cpn = (1..16).map { CPN_ALPHABET.random() }.joinToString("")
         val common = mapOf("ver" to "2", "c" to client.clientName, "cver" to client.clientVersion, "cpn" to cpn)
         val len = lengthSeconds?.takeIf { it > 0 } ?: playedSeconds
         val played = playedSeconds.coerceIn(0, len.coerceAtLeast(0))
-        innerTube.ping(Parsers.statsUrlWith(host.apply(playback), common + ("cmt" to "$played")), client)
+        val report = Parsers.statsUrlWith(host.apply(playback), common + ("cmt" to "$played"))
+        try {
+            innerTube.ping(report, client)
+        } catch (e: IOException) {
+            throw stepFailed("report to ${report.toHttpUrlOrNull()?.host ?: "stats"}", e)
+        }
         // The watch-time report is extra: history already counts from the playback report.
         Parsers.watchtimeStatsUrl(tracking)?.let { watchtime ->
             runCatching {
@@ -418,6 +433,13 @@ class YouTubeMusic(val innerTube: InnerTube) {
             }
         }
         return ListenReport.Counted
+    }
+
+    /** Names the step that failed, keeping the HTTP code: "player: SocketTimeoutException". */
+    private fun stepFailed(step: String, error: Throwable): InnerTubeException {
+        val code = (error as? InnerTubeException)?.httpCode
+        val what = code?.let { "HTTP $it" } ?: error.javaClass.simpleName
+        return InnerTubeException("$step: $what", code, error)
     }
 
     private companion object {
