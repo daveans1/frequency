@@ -1,6 +1,7 @@
 package com.daveans.frequency.core.design.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -21,13 +22,15 @@ import com.daveans.frequency.core.design.theme.FrequencyTheme
 
 /**
  * The title row of a tab: an optional small brand mark, a big ExtraBold title, then actions
- * (the account photo is always last).
+ * (the account photo is always last). While [loading], the logo's colours flow through the
+ * title, as they do through Home's wordmark.
  */
 @Composable
 fun TabHeader(
     title: String,
     modifier: Modifier = Modifier,
     showMark: Boolean = true,
+    loading: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -38,12 +41,14 @@ fun TabHeader(
             BrandMark(size = 26.dp)
             Spacer(Modifier.width(10.dp))
         }
-        Text(
-            text = title,
-            style = FrequencyTheme.type.display,
-            color = FrequencyTheme.colors.text,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
+        Box(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = FrequencyTheme.type.display,
+                color = FrequencyTheme.colors.text,
+                modifier = Modifier.semantics { heading() }.then(brandFlow(loading)),
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically, content = actions)
     }
 }

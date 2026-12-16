@@ -161,7 +161,14 @@ fun SearchScreen(
         contentPadding = PaddingValues(start = pad, end = pad, bottom = LocalDockClearance.current + 24.dp),
     ) {
         item {
-            TabHeader(title = stringResource(R.string.search_title), modifier = Modifier.padding(top = 8.dp)) {
+            // The title flows while Search loads: Trending and moods at first, then each search.
+            val loading = state.refreshing || state.trending == Trending.Loading || state.moods == Moods.Loading ||
+                (state.submittedQuery != null && state.results == Results.Loading)
+            TabHeader(
+                title = stringResource(R.string.search_title),
+                modifier = Modifier.padding(top = 8.dp),
+                loading = loading,
+            ) {
                 AccountAvatarButton(stringResource(R.string.account_menu), onOpenAccount)
             }
         }
