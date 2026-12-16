@@ -1,5 +1,6 @@
 package com.daveans.frequency.core.player
 
+import android.graphics.Bitmap
 import com.daveans.frequency.core.innertube.AudioQuality
 import com.daveans.frequency.core.innertube.StreamResolver
 import com.daveans.frequency.core.innertube.YouTubeMusic
@@ -45,6 +46,13 @@ interface PlaybackDependencies {
 
     /** The song, play state or like changed; the app redraws its home screen widgets. */
     fun onNowPlayingChanged(nowPlaying: NowPlaying) {}
+
+    /**
+     * The cover at [url] as a software bitmap, small enough to hand to the notification and lock
+     * screen; null when it can't be loaded. The app loads it the way its screens do, so cached
+     * and offline covers show there too.
+     */
+    suspend fun loadArtwork(url: String): Bitmap? = null
 
     /** The songs a Quick play tile starts (liked songs, downloads, Daily Mix); empty when there are none. */
     suspend fun quickPlaySongs(kind: QuickPlay): List<Song> = emptyList()
