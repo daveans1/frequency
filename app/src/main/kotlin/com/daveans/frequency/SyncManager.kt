@@ -8,6 +8,7 @@ import com.daveans.frequency.core.datastore.AccountStore
 import com.daveans.frequency.core.innertube.InnerTubeException
 import com.daveans.frequency.core.innertube.LibraryList
 import com.daveans.frequency.core.innertube.ListenReport
+import com.daveans.frequency.core.innertube.StatsHost
 import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
@@ -83,34 +84,87 @@ class SyncManager(
     /** What happened to the last play sent to YouTube Music history, shown in the account menu. */
     val lastListen: StateFlow<ListenNote?> = _lastListen.asStateFlow()
 
+    /** Where listen reports go; switches to the other host if one doesn't reach the history. */
+    @Volatile
+    private var statsHost = StatsHost.AsGiven
+
     /**
-     * A song played for a while: counts it in the account's YouTube Music history. The outcome is
-     * kept for the account menu and logged. A failure doesn't mark the sign-in expired: the stats
-     * endpoints can refuse for other reasons, and the next sync checks the sign-in anyway.
+     * A song played for a while: counts it in the account's YouTube Music history, then checks the
+     * history to see that it arrived, since YouTube accepts a report the same way whether it files
+     * it or not. If it didn't arrive, the report is sent once more to the other host, and the host
+     * that works is kept. The outcome is kept for the account menu and logged. A failure doesn't
+     * mark the sign-in expired: the stats endpoints can refuse for other reasons, and the next
+     * sync checks the sign-in anyway.
      */
     fun reportListen(song: Song, playedSeconds: Int) {
         if (accounts.account.value == null) return
         scope.launch {
+            val tube = youTube()
             val lengthSeconds = song.durationMs?.let { (it / 1000).toInt() }
-            val result = runCatching { youTube().reportPlay(song.id, playedSeconds, lengthSeconds) }
-            val note = result.fold(
-                onSuccess = { report ->
-                    when (report) {
-                        ListenReport.Counted -> ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.Counted)
-                        ListenReport.SignedOut -> ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.SignedOut)
-                        is ListenReport.NotOffered ->
-                            ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.NotOffered, report.status)
+            val host = statsHost
+            val result = runCatching { tube.reportPlay(song.id, playedSeconds, lengthSeconds, host) }
+            var note = noteFor(song, result)
+            if (note.outcome == ListenNote.Outcome.Counted) {
+                note = when (arrived(tube, song.id)) {
+                    true -> note
+                    null -> note.copy(outcome = ListenNote.Outcome.Unconfirmed, detail = "history unreadable, ${profile(tube)}")
+                    false -> {
+                        val other = if (host == StatsHost.AsGiven) StatsHost.Music else StatsHost.AsGiven
+                        val retry = runCatching { tube.reportPlay(song.id, playedSeconds, lengthSeconds, other) }.getOrNull()
+                        if (retry == ListenReport.Counted && arrived(tube, song.id) == true) {
+                            statsHost = other
+                            note
+                        } else {
+                            note.copy(outcome = ListenNote.Outcome.Unconfirmed, detail = profile(tube))
+                        }
                     }
-                },
-                onFailure = { error ->
-                    val detail = (error as? InnerTubeException)?.httpCode?.let { "HTTP $it" } ?: error.javaClass.simpleName
-                    ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.Failed, detail)
-                },
-            )
+                }
+            }
             _lastListen.value = note
             if (note.outcome != ListenNote.Outcome.Counted) {
                 Log.w(TAG, "Listen not counted: ${note.outcome} ${note.detail.orEmpty()} ${result.exceptionOrNull()?.message.orEmpty()}")
             }
+        }
+    }
+
+    private fun noteFor(song: Song, result: Result<ListenReport>): ListenNote = result.fold(
+        onSuccess = { report ->
+            when (report) {
+                ListenReport.Counted -> ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.Counted)
+                ListenReport.SignedOut -> ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.SignedOut)
+                is ListenReport.NotOffered ->
+                    ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.NotOffered, report.status)
+            }
+        },
+        onFailure = { error ->
+            val detail = (error as? InnerTubeException)?.httpCode?.let { "HTTP $it" } ?: error.javaClass.simpleName
+            ListenNote(song.title, System.currentTimeMillis(), ListenNote.Outcome.Failed, detail)
+        },
+    )
+
+    /**
+     * Whether [videoId] is now at the top of the account's YouTube Music history, checked twice
+     * while YouTube catches up. Null when the history couldn't be read either time.
+     */
+    private suspend fun arrived(tube: YouTubeMusic, videoId: String): Boolean? {
+        var read = false
+        for (wait in HISTORY_CHECKS_MS) {
+            delay(wait)
+            val top = runCatching { tube.recentHistory(HISTORY_TOP) }.getOrNull() ?: continue
+            read = true
+            if (videoId in top) return true
+        }
+        return if (read) false else null
+    }
+
+    /** Which profile the reports spoke for, for the account menu: the account's own, or a channel. */
+    private fun profile(tube: YouTubeMusic): String {
+        val identity = tube.innerTube.identity
+        return when {
+            identity == null -> "profile unknown"
+            identity.isChannel -> "sent as a channel"
+            identity.confirmed -> "sent as your main profile"
+            else -> "sent as your main profile, unconfirmed"
         }
     }
 
@@ -215,6 +269,12 @@ class SyncManager(
         const val TAG = "SyncManager"
         const val FLUSH_DELAY_MS = 3_000L
         const val MAX_ATTEMPTS = 5
+
+        /** When to look for a reported play in the history: YouTube can take a few seconds to list it. */
+        val HISTORY_CHECKS_MS = listOf(8_000L, 20_000L)
+
+        /** A play just reported should be among the newest few entries. */
+        const val HISTORY_TOP = 3
 
         /** Liked songs and Episodes for later show up as playlists but sync separately or not at all. */
         val SPECIAL_PLAYLISTS = setOf("LM", "SE")

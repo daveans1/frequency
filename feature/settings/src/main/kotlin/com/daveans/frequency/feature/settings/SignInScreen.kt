@@ -33,6 +33,9 @@ import com.daveans.frequency.core.design.component.PageHeader
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable data object SignInRoute
 
@@ -44,22 +47,45 @@ data class AccountSummary(
     val expired: Boolean = false,
     /** The last play sent to YouTube Music history since the app started, if any. */
     val lastListen: ListenNote? = null,
+    /** The YouTube profiles this Google account can use; the menu offers a switch when there are several. */
+    val channels: List<ChannelChoice> = emptyList(),
+)
+
+/** One YouTube profile in the account menu's channel switch: the account's own, or a channel it manages. */
+data class ChannelChoice(val key: String, val name: String, val handle: String?, val photoUrl: String?, val current: Boolean)
+
+/**
+ * What the signed-in YouTube Music page says about who is signed in (its ytcfg): which profile or
+ * channel is in use, the visitor id, and which Google account in the cookie.
+ */
+data class SignInPage(
+    val dataSyncId: String?,
+    val delegatedSessionId: String?,
+    val visitorData: String?,
+    val sessionIndex: String?,
 )
 
 /** What happened to the last play sent to YouTube Music history ([detail] says why it failed). */
 data class ListenNote(val title: String, val atMs: Long, val outcome: Outcome, val detail: String? = null) {
-    enum class Outcome { Counted, SignedOut, NotOffered, Failed }
+    /**
+     * Counted: found in the YouTube Music history afterwards. Unconfirmed: YouTube took the
+     * report, but the song didn't show up in the history.
+     */
+    enum class Outcome { Counted, Unconfirmed, SignedOut, NotOffered, Failed }
 }
 
 /** The YouTube Music sign-in, implemented by the app (it owns the encrypted store and InnerTube). */
 interface AccountActions {
     /**
-     * Checks [cookie] with YouTube Music and keeps it if it belongs to a signed-in account.
-     * False when YouTube Music doesn't accept it.
+     * Checks [cookie] with YouTube Music and keeps it if it belongs to a signed-in account, along
+     * with who the signed-in [page] says it is. False when YouTube Music doesn't accept it.
      */
-    suspend fun signIn(cookie: String): Boolean
+    suspend fun signIn(cookie: String, page: SignInPage?): Boolean
 
     suspend fun signOut()
+
+    /** Uses another of the account's YouTube profiles ([ChannelChoice.key]) for history, likes and the library. */
+    fun switchChannel(key: String)
 }
 
 /**
@@ -110,14 +136,18 @@ internal fun SignInScreen(actions: AccountActions, onDone: () -> Unit, onBack: (
                                 val cookie = CookieManager.getInstance().getCookie(MUSIC) ?: return
                                 if (!cookie.contains("SAPISID=")) return
                                 checking = true
-                                scope.launch {
-                                    if (actions.signIn(cookie)) {
-                                        onDone()
-                                    } else {
-                                        failed = true
-                                        checking = false
-                                        CookieManager.getInstance().removeAllCookies(null)
-                                        view.loadUrl(SIGN_IN_URL)
+                                // Which profile or channel the page is signed in as, read from its config.
+                                view.evaluateJavascript(PAGE_IDENTITY_JS) { raw ->
+                                    val page = parseSignInPage(raw)
+                                    scope.launch {
+                                        if (actions.signIn(cookie, page)) {
+                                            onDone()
+                                        } else {
+                                            failed = true
+                                            checking = false
+                                            CookieManager.getInstance().removeAllCookies(null)
+                                            view.loadUrl(SIGN_IN_URL)
+                                        }
                                     }
                                 }
                             }
@@ -137,6 +167,22 @@ internal fun SignInScreen(actions: AccountActions, onDone: () -> Unit, onBack: (
 }
 
 private const val MUSIC = "https://music.youtube.com"
+
+/** Reads who the page is signed in as from YouTube's page config, as one JSON object. */
+private const val PAGE_IDENTITY_JS =
+    "(function(){try{var c=(window.ytcfg&&window.ytcfg.get)?function(k){return window.ytcfg.get(k)}:" +
+        "function(k){return window.yt&&window.yt.config_?window.yt.config_[k]:undefined};" +
+        "if(window.location.origin!=='https://music.youtube.com')return null;" +
+        "return {d:c('DATASYNC_ID')||null,p:c('DELEGATED_SESSION_ID')||null,v:c('VISITOR_DATA')||null," +
+        "s:(c('SESSION_INDEX')==null?null:String(c('SESSION_INDEX')))};}catch(e){return null}})()"
+
+/** The page config read by [PAGE_IDENTITY_JS]; null when the page didn't give one. */
+internal fun parseSignInPage(raw: String?): SignInPage? = runCatching {
+    val o = Json.parseToJsonElement(raw ?: return null) as? JsonObject ?: return null
+    fun field(key: String) = (o[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null }
+    SignInPage(field("d"), field("p"), field("v"), field("s"))
+        .takeIf { it.dataSyncId != null || it.delegatedSessionId != null }
+}.getOrNull()
 
 /** Google's sign-in, sending you back to YouTube Music afterwards. */
 private const val SIGN_IN_URL =

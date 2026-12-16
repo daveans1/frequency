@@ -43,6 +43,8 @@ class ListenReportTest {
                               "videostatsPlaybackUrl": {"baseUrl": "https://s.youtube.com/api/stats/playback?docid=abc&cpn=old"},
                               "videostatsWatchtimeUrl": {"baseUrl": "https://s.youtube.com/api/stats/watchtime?docid=abc"}}}""",
                     )
+                    path.endsWith("/browse") -> MockResponse().setBody("{$context, $HISTORY_PAGE}")
+                    path.endsWith("/account/accounts_list") -> MockResponse().setBody(ACCOUNTS_LIST)
                     path.startsWith("/api/stats/") -> MockResponse().setResponseCode(204)
                     else -> MockResponse().setResponseCode(404)
                 }
@@ -141,5 +143,88 @@ class ListenReportTest {
         music.accountInfo()
         music.innerTube.cookie = YouTubeCookie("SAPISID=other")
         assertNull(music.innerTube.identity)
+    }
+
+    @Test
+    fun `a channel picked on the sign-in page is used for every signed-in request`() = runTest {
+        // The cookie alone speaks for the account's own profile, and the answers say so.
+        dataSyncId = "USER456||"
+        music.innerTube.useIdentity(
+            AccountIdentity("BRAND789||USER456", "PAGE_VISITOR", delegatedPageId = "BRAND789", authUser = "1", confirmed = true),
+        )
+        music.accountInfo()
+        music.recentHistory()
+        // An answer for the own profile doesn't replace the channel the page named.
+        assertEquals("BRAND789", music.innerTube.identity?.pageId)
+        for (request in recorded("/account/account_menu") + recorded("/browse")) {
+            assertEquals("BRAND789", request.getHeader("X-Goog-PageId"))
+            assertEquals("1", request.getHeader("X-Goog-AuthUser"))
+            assertEquals("PAGE_VISITOR", request.getHeader("X-Goog-Visitor-Id"))
+            val context = Json.parseToJsonElement(request.body.readUtf8()).jsonObject["context"]!!.jsonObject
+            assertEquals("BRAND789", context["user"]!!.jsonObject["onBehalfOfUser"]!!.jsonPrimitive.content)
+        }
+        assertEquals(ListenReport.Counted, music.reportPlay("abc", 40, 100))
+        assertEquals("BRAND789", recorded("/api/stats/playback").single().getHeader("X-Goog-PageId"))
+        assertEquals("1", recorded("/api/stats/playback").single().getHeader("X-Goog-AuthUser"))
+    }
+
+    @Test
+    fun `the account list is asked without naming a channel`() = runTest {
+        music.innerTube.useIdentity(AccountIdentity("BRAND789||USER456", null, confirmed = true))
+        val channels = music.channels()
+        val request = recorded("/account/accounts_list").single()
+        assertNull(request.getHeader("X-Goog-PageId"))
+        val context = Json.parseToJsonElement(request.body.readUtf8()).jsonObject["context"]!!.jsonObject
+        assertNull(context["user"])
+
+        assertEquals(listOf("David", "Dave Beats"), channels.map { it.name })
+        val own = channels[0]
+        assertNull(own.pageId)
+        assertEquals("USER456||", own.dataSyncId)
+        assertEquals(false, own.selected)
+        val brand = channels[1]
+        assertEquals("BRAND789", brand.pageId)
+        assertEquals("@davebeats", brand.handle)
+        assertTrue(brand.selected)
+        assertEquals("BRAND789", brand.key)
+    }
+
+    @Test
+    fun `the history check reads the newest songs`() = runTest {
+        assertEquals(listOf("abc", "def", "ghi"), music.recentHistory(3))
+        assertEquals(listOf("abc"), music.recentHistory(1))
+    }
+
+    @Test
+    fun `reports can go to the music host`() = runTest {
+        music.reportPlay("abc", 40, 100, StatsHost.Music)
+        assertEquals("music.youtube.com", recorded("/api/stats/playback").single().getHeader("X-Original-Host"))
+        assertEquals("music.youtube.com", recorded("/api/stats/watchtime").single().getHeader("X-Original-Host"))
+    }
+
+    private companion object {
+        val HISTORY_PAGE = """"contents": {"singleColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content":
+            {"sectionListRenderer": {"contents": [
+              {"musicShelfRenderer": {"title": {"runs": [{"text": "Today"}]}, "contents": [
+                {"musicResponsiveListItemRenderer": {"playlistItemData": {"videoId": "abc"}}},
+                {"musicResponsiveListItemRenderer": {"playlistItemData": {"videoId": "def"}}}]}},
+              {"musicShelfRenderer": {"title": {"runs": [{"text": "Yesterday"}]}, "contents": [
+                {"musicResponsiveListItemRenderer": {"overlay": {"musicItemThumbnailOverlayRenderer": {"content":
+                  {"musicPlayButtonRenderer": {"playNavigationEndpoint": {"watchEndpoint": {"videoId": "ghi"}}}}}}}},
+                {"musicResponsiveListItemRenderer": {"playlistItemData": {"videoId": "jkl"}}}]}}]}}}}]}}"""
+
+        val ACCOUNTS_LIST = """{"actions": [{"getMultiPageMenuAction": {"menu": {"multiPageMenuRenderer": {"sections": [
+            {"accountSectionListRenderer": {"contents": [{"accountItemSectionRenderer": {"contents": [
+              {"accountItem": {"accountName": {"simpleText": "David"}, "isSelected": false,
+                "accountPhoto": {"thumbnails": [{"url": "https://yt3.example/own", "width": 88}]},
+                "serviceEndpoint": {"selectActiveIdentityEndpoint": {"supportedTokens": [
+                  {"accountStateToken": {"hasChannel": true}},
+                  {"datasyncIdToken": {"datasyncIdToken": "USER456||"}}]}}}},
+              {"accountItem": {"accountName": {"simpleText": "Dave Beats"}, "isSelected": true,
+                "channelHandle": {"simpleText": "@davebeats"},
+                "serviceEndpoint": {"selectActiveIdentityEndpoint": {"supportedTokens": [
+                  {"pageIdToken": {"pageId": "BRAND789"}},
+                  {"datasyncIdToken": {"datasyncIdToken": "BRAND789||USER456"}}]}}}},
+              {"compactLinkRenderer": {"title": {"simpleText": "All channels"}}}]}}]}}]}}}}]}"""
     }
 }

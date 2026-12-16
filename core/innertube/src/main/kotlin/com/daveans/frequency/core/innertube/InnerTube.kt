@@ -27,26 +27,46 @@ data class ContentLocale(val hl: String, val gl: String) {
     }
 }
 
-/** An InnerTube call that YouTube answered with an error, or that could not be read. */
 /**
  * The signed-in account as YouTube Music names it. [dataSyncId] is "<id>||" for a personal
  * account and "<page>||<user>" for a brand account (a channel the Google account manages).
+ *
+ * The cookie alone speaks for the Google account's own profile. A channel is only reached by
+ * naming its page on every request, as the music web app does, so [pageId] must be right for plays
+ * and library changes to land on the channel the person uses in YouTube Music.
  */
-data class AccountIdentity(val dataSyncId: String?, val visitorData: String?) {
+data class AccountIdentity(
+    val dataSyncId: String?,
+    val visitorData: String?,
+    /** The channel's page id when it is known directly (the web page's DELEGATED_SESSION_ID, or the account list). */
+    val delegatedPageId: String? = null,
+    /** Which signed-in Google account in the cookie (X-Goog-AuthUser); "0" unless the web page said otherwise. */
+    val authUser: String = "0",
+    /**
+     * True when this came from the signed-in web page or the account list, which say which channel
+     * is in use. False when it was only learned from an API answer, which speaks for the cookie's
+     * default profile.
+     */
+    val confirmed: Boolean = false,
+) {
     /** Sent as context.user.onBehalfOfUser, as the web app and other YouTube Music apps do. */
     val onBehalfOfUser: String?
         get() = dataSyncId?.trim()?.let { id ->
             id.substringBefore("||").trim().ifEmpty { id.substringAfter("||", "").trim() }
-        }?.ifEmpty { null }
+        }?.ifEmpty { null } ?: pageId
 
     /** The brand-account page, sent as X-Goog-PageId; null for a personal account. */
     val pageId: String?
         get() {
+            delegatedPageId?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
             val id = dataSyncId?.trim() ?: return null
             if ("||" !in id) return null
             val page = id.substringBefore("||").trim()
             return page.takeIf { it.isNotEmpty() && id.substringAfter("||").isNotBlank() }
         }
+
+    /** True when requests speak for a channel rather than the Google account's own profile. */
+    val isChannel: Boolean get() = pageId != null
 }
 
 class InnerTubeException(message: String, val httpCode: Int? = null, cause: Throwable? = null) :
@@ -81,18 +101,27 @@ class InnerTube(
     var identity: AccountIdentity? = null
         private set
 
+    /**
+     * Sets who the sign-in speaks for, from the signed-in web page or the account list. Call after
+     * setting [cookie], since a new cookie forgets the identity.
+     */
+    fun useIdentity(value: AccountIdentity?) {
+        identity = value
+    }
+
     internal val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /**
-     * One InnerTube call. With [asAccount] the request also names the signed-in account the way the
-     * music web app does (its visitor id, and the brand-account page when there is one); playback
-     * reports use it, so a listen is filed under the account that played it.
+     * One InnerTube call. With [asAccount] a signed-in request also names the account the way the
+     * music web app does (its visitor id, and the channel's page when there is one), so likes,
+     * library pages and plays all belong to the channel the person uses. Stream lookups turn it
+     * off, keeping the visitor id their tokens were made for.
      */
     suspend fun post(
         client: YouTubeClient,
         endpoint: String,
         query: Map<String, String> = emptyMap(),
-        asAccount: Boolean = false,
+        asAccount: Boolean = true,
         body: JsonObjectBuilder.() -> Unit,
     ): JsonObject = withContext(Dispatchers.IO) {
         val account = identity?.takeIf { asAccount && client.sendsCookie && cookie != null }
@@ -135,7 +164,7 @@ class InnerTube(
                     signedIn?.authorization(client.host)?.let { auth ->
                         header("Cookie", signedIn.raw)
                         header("Authorization", auth)
-                        header("X-Goog-AuthUser", "0")
+                        header("X-Goog-AuthUser", identity?.authUser ?: "0")
                         header("X-Origin", client.host)
                         account?.pageId?.let { header("X-Goog-PageId", it) }
                     }
@@ -169,6 +198,11 @@ class InnerTube(
         val dataSyncId = context.at("mainAppWebResponseContext", "datasyncId").str
         val visitor = context.at("visitorData").str
         val known = identity
+        if (known?.confirmed == true) {
+            // The page or account list said which channel; an answer may only add a missing visitor id.
+            if (known.visitorData == null && visitor != null) identity = known.copy(visitorData = visitor)
+            return
+        }
         if (known != null && (known.dataSyncId != null || dataSyncId == null)) return
         identity = AccountIdentity(dataSyncId = dataSyncId ?: known?.dataSyncId, visitorData = known?.visitorData ?: visitor)
     }
@@ -192,7 +226,7 @@ class InnerTube(
             .header("Referer", "${client.host}/")
             .header("Accept-Language", locale.hl)
             .header("Cache-Control", "no-cache")
-            .header("X-Goog-AuthUser", "0")
+            .header("X-Goog-AuthUser", account?.authUser ?: "0")
             .header("Cookie", signedIn.raw)
             .apply {
                 signedIn.authorization(client.host)?.let { header("Authorization", it) }

@@ -266,7 +266,7 @@ class YouTubeMusic(val innerTube: InnerTube) {
     }
 
     private suspend fun playerRoot(client: YouTubeClient, videoId: String) =
-        innerTube.post(client, "player") {
+        innerTube.post(client, "player", asAccount = false) {
             put("videoId", videoId)
             put("contentCheckOk", true)
             put("racyCheckOk", true)
@@ -279,6 +279,28 @@ class YouTubeMusic(val innerTube: InnerTube) {
     suspend fun accountInfo(): AccountInfo? {
         val root = innerTube.post(YouTubeClient.WEB_REMIX, "account/account_menu") {}
         return Parsers.accountInfo(root)
+    }
+
+    /**
+     * The Google account's YouTube profiles: its own and each channel (brand account) it manages,
+     * from YouTube Music's channel switcher. Asked without naming a channel, so all are listed.
+     */
+    suspend fun channels(): List<YouTubeChannel> {
+        val root = innerTube.post(YouTubeClient.WEB_REMIX, "account/accounts_list", asAccount = false) {
+            put("requestType", "ACCOUNTS_LIST_REQUEST_TYPE_CHANNEL_SWITCHER")
+            put("callCircumstance", "SWITCHING_USERS_FULL")
+        }
+        return Parsers.channels(root)
+    }
+
+    /**
+     * The songs at the top of the account's YouTube Music history (newest first), to check that a
+     * reported play arrived. Null when the page can't be read.
+     */
+    suspend fun recentHistory(limit: Int = 30): List<String>? {
+        val root = browse("FEmusic_history")
+        if (Parsers.answeredSignedOut(root)) return null
+        return Parsers.historyVideoIds(root, limit)
     }
 
     // ---- signed in: the library on YouTube Music ----
@@ -339,9 +361,19 @@ class YouTubeMusic(val innerTube: InnerTube) {
      * back and a watch-time report for the [playedSeconds] heard so far. The reports go to the
      * host YouTube names, as the web app and other YouTube Music apps send them.
      *
+     * [host] picks where the reports go: the host YouTube names (s.youtube.com), or the music web
+     * app's own host, where some YouTube Music apps send them.
+     *
      * Throws when a request fails; otherwise says whether YouTube took the listen, and why not.
+     * YouTube answers a stats report the same way whether it files it or not, so only
+     * [recentHistory] can confirm it arrived.
      */
-    suspend fun reportPlay(videoId: String, playedSeconds: Int, lengthSeconds: Int?): ListenReport {
+    suspend fun reportPlay(
+        videoId: String,
+        playedSeconds: Int,
+        lengthSeconds: Int?,
+        host: StatsHost = StatsHost.AsGiven,
+    ): ListenReport {
         // Who the account is comes with any signed-in YouTube Music answer; ask once if not yet known.
         if (innerTube.identity?.dataSyncId == null) runCatching { accountInfo() }
         val client = REPORT_CLIENT
@@ -357,13 +389,13 @@ class YouTubeMusic(val innerTube: InnerTube) {
         val common = mapOf("ver" to "2", "c" to client.clientName, "cver" to client.clientVersion, "cpn" to cpn)
         val len = lengthSeconds?.takeIf { it > 0 } ?: playedSeconds
         val played = playedSeconds.coerceIn(0, len.coerceAtLeast(0))
-        innerTube.ping(Parsers.statsUrlWith(playback, common + ("cmt" to "$played")), client)
+        innerTube.ping(Parsers.statsUrlWith(host.apply(playback), common + ("cmt" to "$played")), client)
         // The watch-time report is extra: history already counts from the playback report.
         Parsers.watchtimeStatsUrl(root)?.let { watchtime ->
             runCatching {
                 innerTube.ping(
                     Parsers.statsUrlWith(
-                        watchtime,
+                        host.apply(watchtime),
                         common + mapOf(
                             "st" to "0", "et" to "$played", "cmt" to "$played", "rt" to "$played",
                             "len" to "$len", "state" to "playing",

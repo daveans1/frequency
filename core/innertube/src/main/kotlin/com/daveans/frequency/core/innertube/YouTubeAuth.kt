@@ -31,6 +31,37 @@ class YouTubeCookie(val raw: String) {
 /** Who is signed in, from YouTube Music's account menu. */
 data class AccountInfo(val name: String, val handle: String?, val photoUrl: String?)
 
+/** One YouTube profile the Google account can use: its own, or a channel (brand account) it manages. */
+data class YouTubeChannel(
+    val name: String,
+    val handle: String?,
+    val photoUrl: String?,
+    /** The one YouTube Music has active for this sign-in. */
+    val selected: Boolean,
+    /** The channel's page id; null for the Google account's own profile. */
+    val pageId: String?,
+    /** Its data sync id ("<page>||<user>" for a channel, "<user>||" for the account's own profile). */
+    val dataSyncId: String?,
+) {
+    /** A stable key for remembering the choice: the page id, or the data sync id for the own profile. */
+    val key: String? get() = pageId?.takeIf { it.isNotBlank() } ?: dataSyncId?.takeIf { it.isNotBlank() }
+}
+
+/** Where listen reports are sent (see [YouTubeMusic.reportPlay]). */
+enum class StatsHost {
+    /** The host YouTube names in the player answer, usually s.youtube.com. */
+    AsGiven,
+
+    /** music.youtube.com, the music web app's own host. */
+    Music,
+    ;
+
+    internal fun apply(url: String): String = when (this) {
+        AsGiven -> url
+        Music -> if (url.startsWith("https://s.youtube.com/")) "https://music.youtube.com/" + url.removePrefix("https://s.youtube.com/") else url
+    }
+}
+
 /** What YouTube Music did with a listen report (see [YouTubeMusic.reportPlay]). */
 sealed interface ListenReport {
     /** Sent and accepted: the song should show in the account's history. */

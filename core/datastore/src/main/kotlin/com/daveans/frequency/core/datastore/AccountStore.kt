@@ -17,7 +17,10 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** The YouTube Music sign-in kept on this phone. The cookie is the credential; the rest is for display. */
+/**
+ * The YouTube Music sign-in kept on this phone. The cookie is the credential; the identity fields
+ * say which YouTube profile it speaks for; the rest is for display.
+ */
 @Serializable
 data class StoredAccount(
     val cookie: String,
@@ -26,6 +29,19 @@ data class StoredAccount(
     val photoUrl: String? = null,
     /** When the library last synced with YouTube Music; null until the first sync. */
     val lastSyncAt: Long? = null,
+    /** YouTube's data sync id for the profile in use ("<page>||<user>" for a channel). */
+    val dataSyncId: String? = null,
+    /** The channel's page id when a channel (brand account) is in use; null for the account's own profile. */
+    val pageId: String? = null,
+    /** The visitor id of the signed-in web page. */
+    val visitorData: String? = null,
+    /** Which Google account in the cookie (X-Goog-AuthUser). */
+    val authUser: String? = null,
+    /**
+     * True once the profile in use is known, from the sign-in page or YouTube's account list.
+     * Sign-ins from before 0.1.40 have only the cookie, and are looked up on the next start.
+     */
+    val profileKnown: Boolean = false,
 )
 
 /**

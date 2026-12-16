@@ -8,10 +8,13 @@
     <string name="account_sign_in">Sign in</string>
     <string name="account_sign_in_again">Sign in again</string>
     <string name="account_expired">YouTube Music signed you out. Sign in again to keep syncing.</string>
-    <string name="account_listen_counted">Sent to your YouTube Music history: %1$s, %2$s</string>
+    <string name="account_listen_counted">In your YouTube Music history: %1$s, %2$s</string>
+    <string name="account_listen_unconfirmed">Sent %1$s, but it isn\'t in your YouTube Music history (%2$s).</string>
     <string name="account_listen_signed_out">YouTube Music didn\'t count %1$s. Try signing in again.</string>
     <string name="account_listen_not_offered">YouTube Music didn\'t offer to count %1$s (%2$s).</string>
     <string name="account_listen_failed">Couldn\'t send %1$s to your YouTube Music history (%2$s).</string>
+    <string name="account_switch_channel">Switch channel</string>
+    <string name="account_channel_in_use">In use</string>
     <string name="account_sign_out">Sign out</string>
     <string name="account_sign_out_title">Sign out of YouTube Music?</string>
     <string name="account_sign_out_detail">Your library stays on this phone but stops syncing.</string>
