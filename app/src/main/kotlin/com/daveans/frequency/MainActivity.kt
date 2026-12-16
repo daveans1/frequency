@@ -32,6 +32,15 @@ class MainActivity : ComponentActivity() {
         val settings: StateFlow<UserSettings?> = container.settingsRepository.settings
             .stateIn(lifecycleScope, SharingStarted.Eagerly, null)
         splash.setKeepOnScreenCondition { settings.value == null }
+        // The splash fades out instead of vanishing in one cut. With "Remove animations" on, the
+        // fade takes no time and the splash goes at once.
+        splash.setOnExitAnimationListener { provider ->
+            provider.view.animate()
+                .alpha(0f)
+                .setDuration(SPLASH_FADE_MS)
+                .withEndAction { provider.remove() }
+                .start()
+        }
 
         enableEdgeToEdge()
         setContent {
@@ -69,3 +78,5 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+private const val SPLASH_FADE_MS = 150L
