@@ -58,6 +58,7 @@ import com.daveans.frequency.core.design.component.FilledRoundButton
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.RefreshBox
+import com.daveans.frequency.core.design.component.pullHeaderSpace
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.LocalMusicActions
@@ -363,7 +364,8 @@ fun HomeScreen(
         contentPadding = PaddingValues(bottom = LocalDockClearance.current + 24.dp),
     ) {
         item(key = "brand") {
-            Row(Modifier.fillMaxWidth().padding(start = pad, end = 8.dp, top = 8.dp)) {
+            // A pull to refresh opens a space under this row and drops the logo into it.
+            Row(pullHeaderSpace().fillMaxWidth().padding(start = pad, end = 8.dp, top = 8.dp)) {
                 // The wordmark flows while Home's music loads and beats once when it arrives.
                 BrandLockup(
                     Modifier.weight(1f).padding(top = 8.dp),

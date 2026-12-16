@@ -34,11 +34,12 @@ fun TabHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        // Inside a RefreshBox, a pull opens a space under this row for the logo.
+        modifier = pullHeaderSpace().then(modifier).fillMaxWidth().heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showMark) {
-            BrandMark(size = 26.dp)
+            BrandMark(size = 34.dp)
             Spacer(Modifier.width(10.dp))
         }
         Box(Modifier.weight(1f)) {
@@ -46,7 +47,7 @@ fun TabHeader(
                 text = title,
                 style = FrequencyTheme.type.display,
                 color = FrequencyTheme.colors.text,
-                modifier = Modifier.semantics { heading() }.then(brandFlow(loading)),
+                modifier = pullTitleSlide().semantics { heading() }.then(brandFlow(loading)),
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, content = actions)
