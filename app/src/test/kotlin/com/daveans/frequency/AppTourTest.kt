@@ -36,7 +36,7 @@ import org.robolectric.annotation.SQLiteMode
 @Config(sdk = [34], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 @SQLiteMode(SQLiteMode.Mode.LEGACY)
-class AppTourTest {
+open class AppTourTest {
     @get:Rule
     val rule = createEmptyComposeRule()
 
@@ -58,7 +58,7 @@ class AppTourTest {
     fun setUp() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            println("UNCAUGHT on ${thread.name}: " + error.stackTraceToString())
+            println("UNCAUGHT ${System.nanoTime() / 1_000_000} on ${thread.name}: " + error.stackTraceToString())
             previous?.uncaughtException(thread, error)
         }
         goOffline()
@@ -85,6 +85,13 @@ class AppTourTest {
             press(button)
         }
         assertTrue(isShown("For you"))
+        if (!finished()) {
+            println("NOT FINISHED")
+            Thread.getAllStackTraces().filterKeys { "Dispatcher" in it.name || "main" in it.name.lowercase() || "SDK" in it.name }
+                .forEach { (t, st) -> println("${t.name} ${t.state}\n  " + st.take(25).joinToString("\n  ")) }
+            Thread.sleep(2_000)
+            println("LATER: ${finished()}")
+        }
         assertTrue(finished())
 
         activity.close()
@@ -187,3 +194,7 @@ class AppTourTest {
         if (value == null) System.clearProperty(key) else System.setProperty(key, value)
     }
 }
+
+class AppTourAgain1Test : AppTourTest()
+
+class AppTourAgain2Test : AppTourTest()
