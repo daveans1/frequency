@@ -39,9 +39,15 @@ import org.robolectric.annotation.SQLiteMode
 @SQLiteMode(SQLiteMode.Mode.LEGACY)
 class MiniPlayerUndoTest {
     private val service = object : ExternalResource() {
+        private var controller: org.robolectric.android.controller.ServiceController<PlaybackService>? = null
+
+        override fun after() {
+            controller?.destroy()
+        }
+
         override fun before() {
             val app = ApplicationProvider.getApplicationContext<FrequencyApplication>()
-            val playback = Robolectric.buildService(PlaybackService::class.java).create().get()
+            val playback = Robolectric.buildService(PlaybackService::class.java).create().also { controller = it }.get()
             val binder = playback.onBind(Intent(MediaLibraryService.SERVICE_INTERFACE))
             shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, PlaybackService::class.java), binder)
         }
