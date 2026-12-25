@@ -255,6 +255,9 @@ interface LyricsDao {
     @Query("SELECT * FROM lyrics WHERE songId = :songId")
     suspend fun get(songId: String): LyricsEntity?
 
+    @Query("SELECT songId FROM lyrics WHERE (source IS NOT NULL AND fetchedAt > 0) OR (source IS NULL AND fetchedAt > :missesSince)")
+    suspend fun settled(missesSince: Long): List<String>
+
     @Upsert
     suspend fun upsert(entry: LyricsEntity)
 }

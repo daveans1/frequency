@@ -1,6 +1,6 @@
 # Design
 
-_Last updated: 13 December 2026_
+_Last updated: 25 December 2026_
 
 Frequency uses the **Stack** look: heavy type, rounded cards, and album art as the main colour. The app follows the phone's light or dark setting, with a quick switch in the account menu. Light and dark share the same layout and only swap colours, so nothing moves when the theme changes.
 
@@ -108,7 +108,9 @@ Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, 
 Song header, then three quick actions (Add to playlist, Download, Share), then Start radio, Go to album, Go to artist, Sleep timer, Equalizer, Song details (quality and source), Not interested.
 
 ### Comments
-A sheet over the player showing the song's **YouTube comments**: count, sort by Top / Newest / By time, and a small "Comments from: Song · Music video" switch when the song has a linked music video (it changes only the comments shown; the app plays audio only and has no video player). Each comment shows avatar, name, the moment it mentions (if any, tap to jump), age, text, Reply and like. Names are small and grey so the comment itself leads (David, 11 December 2026). The composer has an "At 2:21" toggle (on by default) that starts the comment with that time: the time follows the song until you start typing, then stays put, and shows as a small tag inside the text box, and a one-line note "Posts publicly on YouTube as @handle". Long-press a comment (or its three dots) for Report to YouTube, Hide this person (on this phone), Copy text, and Delete on your own. Anyone can read without signing in; tapping the composer offers "Sign in to YouTube Music to comment".
+A sheet over the player showing the song's **YouTube comments**: count, sort by Top / Newest / By time, and a small "Comments from: Song · Music video" switch as the first row of the list when the song has a linked music video (it scrolls away with the comments and changes only the comments shown; the app plays audio only and has no video player). Each comment shows avatar, name, the moment it mentions (if any, tap to jump), age, text, Reply and like. Names are small and grey so the comment itself leads (David, 11 December 2026). The composer is one line: the text, an "At 2:21" toggle (off by default, lit when on) and Send. When on, the comment starts with that time: it follows the song until you start typing, then stays put. "Posts publicly on YouTube as @handle" shows under the text from the moment the keyboard opens. Long-press a comment (or its three dots) for Report to YouTube, Hide this person (on this phone), Copy text, and Delete on your own. Anyone can read without signing in; the composer is then one line, "Sign in to post, reply and like", with Sign in.
+
+The comments get the screen (David, 25 December 2026): the sheet opens to just under the status bar, with one line above the comments (sort chips and the count, no title) and one below (the composer). Both bars are see-through and the comments scroll behind them: the sheet's colour as a gradient, 98% at the outer edge, about 82% behind the controls, then fading out over 20 dp. It is a gradient, not a blur, so it keeps the "no blur" rule.
 
 ### Library
 Title with New playlist and account photo, filter chips (All, Playlists, Albums, Artists), Liked songs and Downloaded tiles, then recent items with a downloaded marker and a three-dot menu.
@@ -124,7 +126,7 @@ Every page is made of small groups: a short grey label, the rows on one rounded 
 - **Listening:** Playback and audio, Music videos, Downloads and storage
 - **Personalise:** Appearance (theme, colour style, player colour, glow), Home and search (content language and country, hide video-only results), Comments (comment dots, hidden people)
 - **Your data:** Listening history and privacy (pause, clear), Backup and restore (back up now, weekly backup, restore)
-- **Frequency:** About (version, updates, source code, the developer, licences, privacy)
+- **Frequency:** Take the tour, About (version, updates, source code, the developer, licences, privacy)
 
 Planned, not built yet: Accounts (YouTube Music sign-in lives in the account menu for now), Lyrics, Connected apps (Android Auto, Last.fm).
 
@@ -141,11 +143,17 @@ A sheet over the player: the playing song highlighted, "Next in queue" with Shuf
 Full screen on the player's cover tint: small song header, synced lines in big ExtraBold type with the current line larger and full-contrast, tap any line to jump, a compact seek bar and controls at the bottom, and a small "Synced lyrics from LRCLIB" credit. More holds text size and "Report wrong lyrics".
 
 ### Comments: signed out, and turned off
-- **Signed out:** comments read normally; the composer is a single button "Add a comment… Sign in", with "Reading is free. Sign in to YouTube Music to post, reply and like."
+- **Signed out:** comments read normally; the composer is a single line, "Sign in to post, reply and like", with a Sign in button.
 - **Turned off:** "Comments are off for this song" with one action, "Show music video comments" when a linked video has them.
 
-### Welcome (first run)
-Shown once. Logo, "Welcome to Frequency", one line on what the app is, then Theme (System / Light / Dark), Content country (taken from the phone). "Start listening" is the main button; "Sign in to YouTube Music" sits under it as optional; Skip is top right. A small line says the app is free, open source and not affiliated with YouTube or Google. In dark mode the background is brand navy.
+### First-time tour
+The first start after installing takes you through the app in six short cards (David's request, 25 December 2026). The page dims, a cyan ring lights up the thing being explained and a card beside it says what it's for, while the tour opens the tab it talks about:
+1. **Welcome:** the logo, "Welcome to Frequency", and Show me.
+2. **Home, 3. Search, 4. Library:** the tab's icon in the dock.
+5. **Your account:** the photo, top right.
+6. **Now playing:** the mini player when a song is loaded, otherwise a card on its own (a new install has nothing playing yet). It shows the player's four tools with their names: Lyrics, Up next, Comments, More.
+
+Next, or a press on the lit thing, moves on; Back goes to the stop before; Skip ends the tour for good. The rest of the page doesn't react meanwhile, and screen readers read only the card. The card never covers what it explains, and scrolls at very large text sizes. Someone who updates from an earlier version doesn't get the tour; **Settings › Take the tour** runs it any time. The app still loads Home behind the first card.
 
 ### Sign in to YouTube Music
 Opens only when you try to comment or turn on sync. Says everything works without it, lists what signing in adds (library sync, posting comments, history and recommendations), and three plain notes: you sign in on Google's own page and the sign-in stays encrypted on the phone; comments are public on YouTube under your channel name; YouTube can rarely flag accounts used in unofficial apps. Buttons: "Continue to Google sign-in" and "Not now".
@@ -175,16 +183,17 @@ Motion explains where things come from and where they go. It never decorates, an
 
 **Player**
 - The mini player in the dock and the full player are one surface. Dragging the mini player up opens the player in step with your finger; the small cover grows into the big cover card. On release it finishes opening or springs back, based on how far and how fast you moved. Tapping does the same in 320 ms. Dragging down, or Back, closes it the same way.
-- Swiping the mini player down stops playback and clears it.
+- Swiping the mini player down about its own height stops playback and clears it, with a haptic tick at the line. Sliding back up before letting go cancels.
 - **Swipe the cover to skip:** the cover follows your finger sideways and the next cover rises from 92% size behind it. It skips only past about a third of the width or after a fast fling; otherwise it springs back. The gesture locks to one direction after the first few pixels, so a downward drag closes the player and never skips by accident. A light haptic tick confirms the skip. The previous and next buttons play the same card animation.
 - Like: the heart pops (1 → 1.2 → 1) with a haptic tick. Play and pause morph into each other.
 - Seek bar: the thumb grows while you drag it. Comment dots fade in once comments load. A light tick plays when scrubbing passes a comment dot.
+- **Little room left** (an error card, a small phone, a two-line title): the cover gets smaller and stays centred. It never lies over the Song/Video switch or the title. The error card takes the seek bar's place and stays low, with its one button beside the words (under them at very large text sizes), so on most phones the cover keeps its size.
 - Cover tint: the player background fades to the new song's tint over 400 ms.
 - Lyrics: the current line glides to the middle and grows to full size and contrast.
 
 **Lists**
 - **Reorder the queue:** press and drag a song's handle. The row lifts (slightly larger, darker surface), the others slide out of its way, and a haptic tick marks pick-up and each new slot.
-- **Swipe to remove** (queue, playlist, history): the row slides out, the list closes the gap, and an Undo snackbar shows for 5 seconds.
+- **Swipe to remove** (queue, playlist, history): the row slides out, the list closes the gap, and an Undo snackbar shows for 5 seconds. In the queue the row follows only a clearly sideways finger, and goes when let go past 45% of its width, or past 25% with a fast flick; anything less springs back.
 - **Pull to refresh** on Home, Search, Library and album, artist and playlist pages (David's requests, 16 December 2026; feel taken from Telegram and Snapchat):
   - **Tabs with a header (Home, Search, Library):** the header stays at the top and the page below it comes down with your finger, with rubber-band resistance. The logo leaves its place beside the title, grows a little (to 42 dp) with a soft shadow and drops into the middle of the space that opens under the header, while the title slides left into the logo's old place. Both move one-to-one with the pull, never ahead of the finger (David's request, 16 December 2026). The logo turns into the wire (see Loading) gradually along its flight, starting the moment it leaves its place, so it arrives as the wire; on the way back it turns back into the icon the same way (David's request, 25 December 2026).
   - **Pages without one (album, artist, playlist):** the whole page comes down and the logo draws itself in the space above it, the "f" first and then the wave.

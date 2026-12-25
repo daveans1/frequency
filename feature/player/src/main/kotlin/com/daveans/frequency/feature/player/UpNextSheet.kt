@@ -29,11 +29,8 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +59,7 @@ import com.daveans.frequency.core.design.component.FrequencySnackbarHost
 import com.daveans.frequency.core.design.component.dismissMessageOnTapElsewhere
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SectionHeader
+import com.daveans.frequency.core.design.component.SwipeToRemove
 import com.daveans.frequency.core.design.component.SwitchRow
 import com.daveans.frequency.core.design.component.rememberFrequencyMessages
 import com.daveans.frequency.core.design.component.resizeThumbnail
@@ -75,7 +73,7 @@ private val RowHeight = 64.dp
 
 /**
  * Up next: the playing song, then the queue. Drag a song's handle to reorder (a haptic tick at
- * each new slot); swipe a song away to remove it, with Undo for 5 seconds.
+ * each new slot); swipe a song well to the side to remove it, with Undo for 5 seconds.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -180,24 +178,14 @@ fun UpNextSheet(
                             animationSpec = if (from == null) snap() else spring(stiffness = Spring.StiffnessMediumLow),
                             label = "queueShift",
                         )
-                        val dismiss = rememberSwipeToDismissBoxState(
-                            confirmValueChange = { value ->
-                                if (value != SwipeToDismissBoxValue.Settled) {
-                                    connection.remove(queueIndex)
-                                    messages.show(removedLabel.replace("%s", song.title), undoLabel) {
-                                        connection.insert(queueIndex, song)
-                                    }
-                                    true
-                                } else {
-                                    false
+                        SwipeToRemove(
+                            onRemove = {
+                                connection.remove(queueIndex)
+                                messages.show(removedLabel.replace("%s", song.title), undoLabel) {
+                                    connection.insert(queueIndex, song)
                                 }
                             },
-                        )
-                        SwipeToDismissBox(
-                            state = dismiss,
-                            backgroundContent = {},
-                            enableDismissFromStartToEnd = draggingIndex == null,
-                            enableDismissFromEndToStart = draggingIndex == null,
+                            enabled = draggingIndex == null,
                             modifier = Modifier
                                 .zIndex(if (isDragging) 1f else 0f)
                                 .graphicsLayer {

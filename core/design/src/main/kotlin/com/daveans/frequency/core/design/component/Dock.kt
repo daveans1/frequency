@@ -52,6 +52,8 @@ data class DockTab(
     val label: String,
     val icon: ImageVector,
     val selectedIcon: ImageVector,
+    /** What the first-time tour knows this tab as. */
+    val tourAnchor: TourAnchor? = null,
 )
 
 /**
@@ -193,14 +195,20 @@ private fun DockTabItem(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                imageVector = if (selected) tab.selectedIcon else tab.icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(26.dp),
-            )
-            if (showLabel) {
-                Text(tab.label, style = FrequencyTheme.type.caption, color = tint)
+            // The icon and its label together are what the first-time tour lights up.
+            Column(
+                modifier = tab.tourAnchor?.let { tourAnchor(it) } ?: Modifier,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    imageVector = if (selected) tab.selectedIcon else tab.icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(26.dp),
+                )
+                if (showLabel) {
+                    Text(tab.label, style = FrequencyTheme.type.caption, color = tint)
+                }
             }
         }
     }
