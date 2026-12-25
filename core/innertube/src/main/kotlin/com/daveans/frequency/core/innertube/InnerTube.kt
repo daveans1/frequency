@@ -208,6 +208,22 @@ class InnerTube(
     }
 
     /**
+     * A plain GET of one of YouTube's own pages or scripts, as a browser asks for it: no sign-in,
+     * no account. Throws on a failed answer.
+     */
+    suspend fun fetchText(url: String, client: YouTubeClient = YouTubeClient.WEB_REMIX): String = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", client.userAgent)
+            .header("Accept-Language", locale.hl)
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw InnerTubeException("${request.url.encodedPath}: HTTP ${response.code}", response.code)
+            response.body?.string().orEmpty()
+        }
+    }
+
+    /**
      * A signed-in GET to one of YouTube's stats URLs (a playback or watch-time report), with the
      * headers the music web app sends: the sign-in, the account it is for, and the visitor id of
      * the signed-in session. Returns the HTTP status; nothing else is read back.
