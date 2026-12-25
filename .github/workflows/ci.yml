@@ -35,10 +35,6 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest :core:model:test :core:innertube:test --stacktrace
 
-      - name: Print renders
-        if: always()
-        run: base64 -w 900 core/design/build/renders/headers.png | sed 's/^/PNG:/'
-
       - name: Lint
         run: ./gradlew :app:lintDebug --stacktrace
 
