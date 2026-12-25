@@ -326,8 +326,8 @@ private val CardCorner = 20.dp
 enum class CoverStyle { Square, Round, Mosaic }
 
 /**
- * The shared top of album, artist and playlist pages: cover, ExtraBold title, a line of
- * details (or two, split by a line break), then secondary actions as icons on the left and Shuffle and a big round Play on the right.
+ * The shared top of album, artist and playlist pages: cover, ExtraBold title, one line of
+ * details, then secondary actions as icons on the left and Shuffle and a big round Play on the right.
  */
 @Composable
 fun CollectionHeader(
@@ -376,8 +376,7 @@ fun CollectionHeader(
                 style = FrequencyTheme.type.body,
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center,
-                // A second line keeps its place when large text wraps the first.
-                maxLines = if ('\n' in details) 3 else 2,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp),
             )

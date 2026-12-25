@@ -142,7 +142,7 @@ Full screen on the player's cover tint: small song header, synced lines in big E
 
 ### Comments: signed out, and turned off
 - **Signed out:** comments read normally; the composer is a single button "Add a comment… Sign in", with "Reading is free. Sign in to YouTube Music to post, reply and like."
-- **Turned off:** "Comments are turned off for this song" with one action, "Show music video comments" when a linked video has them.
+- **Turned off:** "Comments are off for this song" with one action, "Show music video comments" when a linked video has them.
 
 ### Welcome (first run)
 Shown once. Logo, "Welcome to Frequency", one line on what the app is, then Theme (System / Light / Dark), Content country (taken from the phone). "Start listening" is the main button; "Sign in to YouTube Music" sits under it as optional; Skip is top right. A small line says the app is free, open source and not affiliated with YouTube or Google. In dark mode the background is brand navy.
@@ -244,28 +244,19 @@ These rules apply to every screen, in light and dark.
 - "Reduce motion" in Android's settings turns off the card-stack animation and the cover tint fade.
 - When a cover is missing or still loading, a neutral grey tile with a music note is shown, never an empty hole.
 
-**Wording (David's request, 25 December 2026)**
-- Write like a friend who knows music: warm, plain and short. Talk to "you", and name the music before the machinery ("334 songs and 1 video, ready offline", not "334 songs • 1 videos").
-- Say what something does for the listener, not how it works. No jargon such as "metered".
-- A description under a setting is one short line and adds something its title doesn't say.
-- Counts always read right: "1 video", "2 videos" (use `<plurals>`), and nothing is ever "0 videos".
-- When something fails, say what happened and what to do next, without blame or drama. Never promise what the app can't know.
-- Familiar labels stay familiar: Play, Share, Add to queue.
-- Full sentences end with a full stop in notes and dialogs; labels, setting descriptions of one phrase and short messages don't. The separator is always "•".
-
 **States every screen needs**
 
 | State | What the person sees |
 |---|---|
 | Loading | Grey placeholder shapes in the layout of the real content (no spinners in the middle of the screen) |
-| Empty | A one-line explanation and one action, e.g. Library: "Songs you like will live here" with a "Find music" button |
+| Empty | A one-line explanation and one action, e.g. Library: "Songs you like show up here" with a "Find music" button |
 | Offline | A slim banner "You're offline. Showing downloads." Home shows downloaded music; online-only actions are disabled, not hidden |
 | Error | What went wrong in plain words and a Try again button |
 | Song unavailable | "This song isn't available" and the player moves to the next song |
 | Playback blocked by YouTube | A banner explaining playback is temporarily down and a fix is coming (text comes from the remote config), with downloads still playable |
 | Signed out of YouTube Music | The avatar shows a generic person icon; the account menu shows "Sign in to YouTube Music" at the top; the greeting on Home has no name; comments can be read, and tapping the comment box asks to sign in |
 | No comments yet | The comments icon shows no number; the sheet says "Be the first to comment at 2:21" |
-| Comments turned off | The comments icon is dimmed with no number; the sheet says "Comments are turned off for this song" |
+| Comments turned off | The comments icon is dimmed with no number; the sheet says "Comments are off for this song" |
 | YouTube Music session expired | A banner "Sign in to YouTube Music again to keep syncing", with nothing lost meanwhile |
 
 ## Still to design

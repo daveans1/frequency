@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="search_title">Search</string>
-    <string name="search_hint">What do you want to hear?</string>
+    <string name="search_hint">Songs, albums, artists</string>
     <string name="search_clear_field">Clear search</string>
     <string name="search_recent">Recent searches</string>
     <string name="search_clear_all">Clear all</string>
@@ -21,7 +21,6 @@
     <string name="search_failed">Search didn\'t work. Check your connection.</string>
     <string name="search_try_again">Try again</string>
     <string name="search_no_results">Nothing found</string>
-    <string name="search_no_results_detail">Check the spelling, or try fewer words.</string>
     <string name="search_song_options">Options for %1$s</string>
     <string name="search_fill">Put %1$s in the search field</string>
     <string name="account_menu">Account menu</string>

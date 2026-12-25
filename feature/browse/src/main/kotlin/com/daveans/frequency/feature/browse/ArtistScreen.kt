@@ -126,7 +126,7 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
                                     SeeAllButton(title) {
                                         actions.openShelf(
                                             Shelf(
-                                                title = "$title • ${page.artist.name}",
+                                                title = "$title · ${page.artist.name}",
                                                 items = page.topSongs.map(::SongItem),
                                                 moreBrowseId = moreId,
                                                 moreParams = page.topSongsMoreParams,
