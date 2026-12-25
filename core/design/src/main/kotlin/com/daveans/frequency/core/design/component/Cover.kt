@@ -49,6 +49,9 @@ fun Cover(
     }
 }
 
+/** A small widescreen frame of a video, for rows; every video has one. */
+fun videoThumbnail(videoId: String): String = "https://i.ytimg.com/vi/$videoId/mqdefault.jpg"
+
 /** YouTube thumbnails come in many sizes; ask for one close to what is drawn. */
 fun resizeThumbnail(url: String?, px: Int): String? {
     if (url == null) return null
