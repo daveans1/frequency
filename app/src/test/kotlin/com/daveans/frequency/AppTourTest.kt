@@ -15,8 +15,10 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.daveans.frequency.core.player.PlaybackService
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,7 +38,7 @@ import org.robolectric.annotation.SQLiteMode
 @Config(sdk = [34], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 @SQLiteMode(SQLiteMode.Mode.LEGACY)
-open class AppTourTest {
+class AppTourTest {
     @get:Rule
     val rule = createEmptyComposeRule()
 
@@ -56,11 +58,6 @@ open class AppTourTest {
 
     @Before
     fun setUp() {
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            println("UNCAUGHT ${System.nanoTime() / 1_000_000} on ${thread.name}: " + error.stackTraceToString())
-            previous?.uncaughtException(thread, error)
-        }
         goOffline()
         rule.mainClock.autoAdvance = false
         playback = Robolectric.buildService(PlaybackService::class.java).create()
@@ -71,6 +68,8 @@ open class AppTourTest {
     @After
     fun tearDown() {
         if (::activity.isInitialized) activity.close()
+        // The app's background work would carry on into the next test, without its database.
+        app.container.appScope.cancel()
         playback.destroy()
         goOnline()
     }
@@ -85,14 +84,7 @@ open class AppTourTest {
             press(button)
         }
         assertTrue(isShown("For you"))
-        if (!finished()) {
-            println("NOT FINISHED")
-            Thread.getAllStackTraces().filterKeys { "Dispatcher" in it.name || "main" in it.name.lowercase() || "SDK" in it.name }
-                .forEach { (t, st) -> println("${t.name} ${t.state}\n  " + st.take(25).joinToString("\n  ")) }
-            Thread.sleep(2_000)
-            println("LATER: ${finished()}")
-        }
-        assertTrue(finished())
+        assertTrue(finishes())
 
         activity.close()
         start()
@@ -124,7 +116,7 @@ open class AppTourTest {
         press("Skip")
         assertFalse(isShown("Mixes for you"))
         assertTrue(isShown("For you"))
-        assertTrue(finished())
+        assertTrue(finishes())
     }
 
     @Test
@@ -175,6 +167,11 @@ open class AppTourTest {
 
     private fun finished() = runBlocking { app.container.settingsRepository.settings.first().hasFinishedWelcome }
 
+    /** Ending the tour is saved in the background, which can take a moment on a busy machine. */
+    private fun finishes() = runBlocking {
+        withTimeoutOrNull(5_000) { app.container.settingsRepository.settings.first { it.hasFinishedWelcome } } != null
+    }
+
     private fun settle(ms: Long) {
         // Real threads (the database, the settings file) and the app's clock both move on.
         repeat((ms / 50).toInt()) {
@@ -194,7 +191,3 @@ open class AppTourTest {
         if (value == null) System.clearProperty(key) else System.setProperty(key, value)
     }
 }
-
-class AppTourAgain1Test : AppTourTest()
-
-class AppTourAgain2Test : AppTourTest()

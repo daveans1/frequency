@@ -138,7 +138,7 @@ tasks.withType<Test>().configureEach {
     // From Google's mirror, because Maven Central rate-limits CI (see core/design).
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
     testLogging {
-        events("started", "failed", "standard_out")
+        events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
 }
