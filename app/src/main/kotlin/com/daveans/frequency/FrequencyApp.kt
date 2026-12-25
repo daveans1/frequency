@@ -172,7 +172,7 @@ fun FrequencyApp(
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
     val playerViewModel = viewModel { PlayerViewModel(container.playerConnection, container.libraryRepository) }
     val commentsViewModel = viewModel { CommentsViewModel(container.commentSource, container.youTubeMusic, container.libraryRepository) }
-    val lyricsViewModel = viewModel { LyricsViewModel(container.lyricsCache, container.lrcLib, container.youTubeMusic) }
+    val lyricsViewModel = viewModel { LyricsViewModel(container.lyrics) }
     // Download markers and progress for every screen. The download manager starts only when needed.
     val downloadStates by container.downloadRepository.states().collectAsStateWithLifecycle(initialValue = emptyMap())
     val downloadsActive = downloadStates.values.any { it == DownloadState.Queued || it == DownloadState.Downloading }
