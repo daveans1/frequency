@@ -394,9 +394,14 @@ class YouTubeMusic(val innerTube: InnerTube) {
         var firstError: Throwable? = null
         var tracking: JsonObject? = null
         var route = routes.first()
+        val setup = webPlayerSetup()
         for (candidate in routes) {
             val answer = runCatching {
-                if (candidate.app) playerRoot(candidate.client, videoId) else musicPlayer(candidate.client, videoId, candidate.asAccount)
+                if (candidate.app) {
+                    playerRoot(candidate.client, videoId)
+                } else {
+                    musicPlayer(setup.client(candidate.client), videoId, candidate.asAccount, setup.signatureTimestamp)
+                }
             }
             val root = answer.getOrNull()
             if (firstAnswer == null && firstError == null) {
@@ -419,7 +424,7 @@ class YouTubeMusic(val innerTube: InnerTube) {
             return ListenReport.NotOffered(firstAnswer?.let(Parsers::playabilityStatus), firstAnswer?.let(Parsers::playabilityReason))
         }
         // App links go up as the signed-in music web app; the others as the client that gave them.
-        val client = if (route.app) REPORT_CLIENT else route.client
+        val client = setup.client(if (route.app) REPORT_CLIENT else route.client)
         val asAccount = route.asAccount
         val via = route.name
         val playback = Parsers.playbackStatsUrl(tracking)!!
@@ -455,17 +460,66 @@ class YouTubeMusic(val innerTube: InnerTube) {
     /** One place a listen report's stats links can come from (see [reportPlay]). */
     private class ReportRoute(val name: String, val client: YouTubeClient, val asAccount: Boolean, val app: Boolean = false)
 
-    /** The music web player's answer for [videoId], asked the way the web app does. */
-    private suspend fun musicPlayer(client: YouTubeClient, videoId: String, asAccount: Boolean): JsonObject =
+    /**
+     * The music web player's answer for [videoId], asked the way the web app does, with the
+     * signature timestamp of the current JavaScript player when it is known.
+     */
+    private suspend fun musicPlayer(
+        client: YouTubeClient,
+        videoId: String,
+        asAccount: Boolean,
+        signatureTimestamp: Int?,
+    ): JsonObject =
         innerTube.post(client, "player", asAccount = asAccount) {
             put("videoId", videoId)
             putJsonObject("playbackContext") {
-                putJsonObject("contentPlaybackContext") { put("html5Preference", "HTML5_PREF_WANTS") }
+                putJsonObject("contentPlaybackContext") {
+                    put("html5Preference", "HTML5_PREF_WANTS")
+                    signatureTimestamp?.let { put("signatureTimestamp", it) }
+                }
             }
             put("contentCheckOk", true)
             put("racyCheckOk", true)
             put("videoCheckOk", true)
         }
+
+    /**
+     * What the web player sends that changes as YouTube updates it: the music web app's current
+     * version and the signature timestamp of its JavaScript player. YouTube answers a web player
+     * request without that timestamp UNPLAYABLE, "The page needs to be reloaded", with no stats
+     * links. Read from the music web page and its player script, and kept for a few hours.
+     */
+    private class WebPlayerSetup(
+        val clientVersion: String?,
+        val playerId: String?,
+        val signatureTimestamp: Int?,
+        val atMs: Long,
+    ) {
+        /** [base] at the current version, for the music web client the recent one stands in for. */
+        fun client(base: YouTubeClient): YouTubeClient =
+            if (clientVersion != null && base === REPORT_CLIENT) base.copy(clientVersion = clientVersion) else base
+    }
+
+    @Volatile
+    private var webPlayerSetup: WebPlayerSetup? = null
+
+    private suspend fun webPlayerSetup(): WebPlayerSetup {
+        val now = System.currentTimeMillis()
+        val known = webPlayerSetup
+        known?.takeIf { now - it.atMs < SETUP_MAX_AGE_MS && it.signatureTimestamp != null }?.let { return it }
+        val page = runCatching { innerTube.fetchText(MUSIC_WEB_PAGE, REPORT_CLIENT) }.getOrNull()
+        val playerId = page?.let(Parsers::playerJsId)
+            ?: runCatching { Parsers.playerJsId(innerTube.fetchText(IFRAME_API, YouTubeClient.WEB)) }.getOrNull()
+        // The player script is large, so it is read again only when YouTube moves to a new one.
+        val sts = known?.signatureTimestamp?.takeIf { playerId != null && playerId == known.playerId }
+            ?: playerId?.let { id ->
+                runCatching { Parsers.signatureTimestamp(innerTube.fetchText(playerJsUrl(id), YouTubeClient.WEB)) }.getOrNull()
+            }
+        val setup = WebPlayerSetup(page?.let(Parsers::webClientVersion), playerId, sts, now)
+        // A setup without a timestamp is looked up again on the next report.
+        webPlayerSetup = setup
+        return setup
+    }
 
     /** Names the step that failed, keeping the HTTP code: "player: SocketTimeoutException". */
     private fun stepFailed(step: String, error: Throwable): InnerTubeException {
@@ -483,6 +537,12 @@ class YouTubeMusic(val innerTube: InnerTube) {
          * May 2025; the rest of the app keeps that one, whose pages the parsers are built for.
          */
         val REPORT_CLIENT = YouTubeClient.WEB_REMIX.copy(clientVersion = "1.20260707.12.00")
+
+        const val MUSIC_WEB_PAGE = "https://music.youtube.com/"
+        const val IFRAME_API = "https://www.youtube.com/iframe_api"
+        const val SETUP_MAX_AGE_MS = 6 * 60 * 60 * 1000L
+
+        fun playerJsUrl(id: String) = "https://www.youtube.com/s/player/$id/player_ias.vflset/en_US/base.js"
 
         /** Where a listen report's stats links can come from, in the order they are tried. */
         val REPORT_ROUTES = listOf(

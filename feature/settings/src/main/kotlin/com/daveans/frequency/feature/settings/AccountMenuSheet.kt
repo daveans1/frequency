@@ -146,9 +146,9 @@ fun AccountMenuSheet(
                     }
                 }
             }
-            account?.lastListen?.takeIf { !account.expired }?.let { note ->
+            account?.lastListen?.takeIf { !account.expired }?.let { listenNoteText(it) }?.let { line ->
                 Text(
-                    listenNoteText(note),
+                    line,
                     style = FrequencyTheme.type.caption,
                     color = FrequencyTheme.colors.textSecondary,
                     modifier = Modifier.padding(top = 12.dp),
@@ -248,16 +248,17 @@ private fun ChannelRow(channel: ChannelChoice, onClick: () -> Unit) {
     }
 }
 
-/** One line on the last play sent to YouTube Music history: counted, or why not. */
+/**
+ * One line on the last play sent to YouTube Music history, when there is good news or something
+ * to do. Plays YouTube turned down or left out show nothing: the reasons only puzzled people.
+ */
 @Composable
-private fun listenNoteText(note: ListenNote): String {
+private fun listenNoteText(note: ListenNote): String? {
     val ago = DateUtils.getRelativeTimeSpanString(note.atMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
     return when (note.outcome) {
         ListenNote.Outcome.Counted -> stringResource(R.string.account_listen_counted, note.title, ago)
-        ListenNote.Outcome.Unconfirmed -> stringResource(R.string.account_listen_unconfirmed, note.title, note.detail ?: "?")
+        ListenNote.Outcome.Unconfirmed, ListenNote.Outcome.NotOffered, ListenNote.Outcome.Failed -> null
         ListenNote.Outcome.SignedOut -> stringResource(R.string.account_listen_signed_out, note.title)
-        ListenNote.Outcome.NotOffered -> stringResource(R.string.account_listen_not_offered, note.title, note.detail ?: "?")
-        ListenNote.Outcome.Failed -> stringResource(R.string.account_listen_failed, note.title, note.detail ?: "?")
         ListenNote.Outcome.Saved -> {
             val waiting = note.detail?.toIntOrNull() ?: 1
             pluralStringResource(R.plurals.account_listen_saved, waiting, note.title, waiting)

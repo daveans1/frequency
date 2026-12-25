@@ -31,6 +31,10 @@ class ListenReportTest {
     private var appTracking = true
     private var musicPlayerDown = false
     private var statsDown = false
+
+    /** Whether the music web page and its player script are served; [needsTimestamp] makes web players insist on one. */
+    private var webPage = false
+    private var needsTimestamp = false
     private lateinit var music: YouTubeMusic
 
     @Before
@@ -42,6 +46,13 @@ class ListenReportTest {
                 val context = """"responseContext": {"visitorData": "SIGNED_IN_VISITOR",
                     "mainAppWebResponseContext": {"loggedOut": $loggedOut, "datasyncId": "$dataSyncId"}}"""
                 return when {
+                    path == "/" && webPage -> MockResponse().setBody(MUSIC_PAGE)
+                    path.startsWith("/s/player/") && webPage -> MockResponse().setBody(PLAYER_JS)
+                    path.endsWith("/player") && needsTimestamp && webClient(request) &&
+                        "signatureTimestamp" !in request.body.clone().readUtf8() ->
+                        MockResponse().setBody(
+                            """{$context, "playabilityStatus": {"status": "UNPLAYABLE", "reason": "The page needs to be reloaded."}}""",
+                        )
                     path.endsWith("/account/account_menu") -> MockResponse().setBody("{$context}")
                     path.endsWith("/player") && musicPlayerDown && webClient(request) ->
                         MockResponse().setResponseCode(503)
@@ -298,6 +309,48 @@ class ListenReportTest {
     }
 
     @Test
+    fun `the web player sends the current version and the player's signature timestamp`() = runTest {
+        webPage = true
+        needsTimestamp = true
+        assertEquals(ListenReport.Counted("music", null), music.reportPlay("abc", 40, 100))
+
+        val player = synchronized(requests) { requests.single { it.requestUrl!!.encodedPath.endsWith("/youtubei/v1/player") } }
+        val body = Json.parseToJsonElement(player.body.readUtf8()).jsonObject
+        val playback = body["playbackContext"]!!.jsonObject["contentPlaybackContext"]!!.jsonObject
+        assertEquals("20613", playback["signatureTimestamp"]!!.jsonPrimitive.content)
+        val client = body["context"]!!.jsonObject["client"]!!.jsonObject
+        assertEquals("1.20261215.01.00", client["clientVersion"]!!.jsonPrimitive.content)
+        assertEquals("1.20261215.01.00", recorded("/api/stats/playback").single().requestUrl!!.queryParameter("cver"))
+        assertEquals(
+            "/s/player/9f4cc5e4/player_ias.vflset/en_US/base.js",
+            recorded("/s/player/").single().requestUrl!!.encodedPath,
+        )
+
+        // The next report reuses what was read, rather than fetching the large script again.
+        assertCounted(music.reportPlay("abc", 40, 100))
+        assertEquals(1, recorded("/s/player/").size)
+    }
+
+    @Test
+    fun `without a timestamp the web player's refusal is what the report keeps`() = runTest {
+        needsTimestamp = true
+        appTracking = false
+        musicUnplayable = true
+        val report = music.reportPlay("abc", 40, 100)
+        assertEquals(ListenReport.NotOffered("UNPLAYABLE", "The page needs to be reloaded."), report)
+    }
+
+    @Test
+    fun `player setup is read from the page and script`() {
+        assertEquals("1.20261215.01.00", Parsers.webClientVersion(MUSIC_PAGE))
+        assertEquals("9f4cc5e4", Parsers.playerJsId(MUSIC_PAGE))
+        assertEquals("9f4cc5e4", Parsers.playerJsId("""var a="https:\/\/www.youtube.com\/s\/player\/9f4cc5e4\/www-widgetapi.vflset\/www-widgetapi.js";"""))
+        assertEquals(20613, Parsers.signatureTimestamp(PLAYER_JS))
+        assertEquals(20500, Parsers.signatureTimestamp("x={sts:20500,y:1}"))
+        assertNull(Parsers.signatureTimestamp("signatureTimestamp:123456"))
+    }
+
+    @Test
     fun `reports can go to the music host`() = runTest {
         music.reportPlay("abc", 40, 100, StatsHost.Music)
         assertEquals("music.youtube.com", recorded("/api/stats/playback").single().getHeader("X-Original-Host"))
@@ -305,6 +358,10 @@ class ListenReportTest {
     }
 
     private companion object {
+        val MUSIC_PAGE = """<script>ytcfg.set({"INNERTUBE_CLIENT_NAME":"WEB_REMIX","INNERTUBE_CLIENT_VERSION":"1.20261215.01.00",
+            "PLAYER_JS_URL":"/s/player/9f4cc5e4/player_ias.vflset/en_US/base.js"});</script>"""
+        val PLAYER_JS = """var _yt_player={};(function(g){var cfg={signatureTimestamp:20613,foo:1};})(_yt_player);"""
+
         val HISTORY_PAGE = """"contents": {"singleColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content":
             {"sectionListRenderer": {"contents": [
               {"musicShelfRenderer": {"title": {"runs": [{"text": "Today"}]}, "contents": [

@@ -359,6 +359,24 @@ internal object Parsers {
         (root.at("playabilityStatus", "reason").str ?: root.at("playabilityStatus", "errorScreen").findFirst("reason").text())
             ?.trim()?.ifEmpty { null }
 
+    // ---- web player setup (for listen reports) ----
+
+    private val CLIENT_VERSION = Regex(""""INNERTUBE_CLIENT_VERSION"\s*:\s*"([0-9][0-9.]+)"""")
+    private val PLAYER_ID = Regex("""/s/player/([a-zA-Z0-9_-]+)/""")
+    private val SIGNATURE_TIMESTAMP = Regex("""(?:signatureTimestamp|\bsts)\s*:\s*(\d{5})(?!\d)""")
+
+    /** The music web app's own version, from its page's ytcfg: "1.20261215.01.00". */
+    fun webClientVersion(page: String): String? = CLIENT_VERSION.find(page)?.groupValues?.get(1)
+
+    /** The id of the JavaScript player a page or the iframe API loads. */
+    fun playerJsId(page: String): String? = PLAYER_ID.find(page.replace("\\/", "/"))?.groupValues?.get(1)
+
+    /**
+     * The signature timestamp written into the JavaScript player. The web player sends it with
+     * every player request; without it YouTube answers UNPLAYABLE, "The page needs to be reloaded."
+     */
+    fun signatureTimestamp(playerJs: String): Int? = SIGNATURE_TIMESTAMP.find(playerJs)?.groupValues?.get(1)?.toIntOrNull()
+
     // ---- next (queue, song versions) ----
 
     fun next(root: JsonObject): NextPage {
