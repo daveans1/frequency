@@ -82,6 +82,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.input.pointer.pointerInput
@@ -222,15 +223,23 @@ internal fun PictureInPictureVideo(player: PlayerViewModel, lyrics: LyricsViewMo
             VideoCaptions(
                 lyrics,
                 player,
-                style = FrequencyTheme.type.bodyStrong.copy(fontSize = size.sp, lineHeight = (size * 1.25f).sp),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp),
+                style = FrequencyTheme.type.bodyStrong.copy(fontSize = size.sp, lineHeight = (size * 1.2f).sp),
+                maxLines = smallWindowCaptionLines(state.videoAspect()),
+                boxed = false,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
     }
 }
 
-/** Caption size for a small floating window [widthDp] wide: it grows and shrinks with the window. */
-internal fun smallWindowCaptionSp(widthDp: Float): Float = (widthDp * 0.055f).coerceIn(9f, 18f)
+/**
+ * Caption size for a small floating window [widthDp] wide: it follows the window, and stays small
+ * so the video is what you see.
+ */
+internal fun smallWindowCaptionSp(widthDp: Float): Float = (widthDp * 0.042f).coerceIn(8f, 12f)
+
+/** One line in a small window; an upright video is too narrow for that, and tall enough for two. */
+internal fun smallWindowCaptionLines(aspect: Float): Int = if (aspect < 1f) 2 else 1
 
 /**
  * Hold anywhere on the video to play faster (at [VideoOptions.holdSpeed]) until the finger lifts.
@@ -400,7 +409,8 @@ private fun captionsAvailable(lyrics: LyricsViewModel): Boolean? {
 
 /**
  * The line being sung, over the bottom of the video. Shown only when the lyrics are timed; plain
- * lyrics can't follow the video, so they stay on the lyrics screen.
+ * lyrics can't follow the video, so they stay on the lyrics screen. [boxed] puts a dark box behind
+ * the text; without it a shadow keeps the text readable and the video stays in view.
  */
 @Composable
 internal fun VideoCaptions(
@@ -409,6 +419,7 @@ internal fun VideoCaptions(
     modifier: Modifier = Modifier,
     style: TextStyle = FrequencyTheme.type.bodyStrong,
     maxLines: Int = 2,
+    boxed: Boolean = true,
 ) {
     val state by lyrics.state.collectAsStateWithLifecycle()
     if ((state as? LyricsState.Ready)?.lyrics?.synced.isNullOrEmpty()) return
@@ -416,15 +427,19 @@ internal fun VideoCaptions(
     val text = state.captionAt(position) ?: return
     Text(
         text,
-        style = style,
+        style = if (boxed) style else style.copy(shadow = Shadow(Color.Black, blurRadius = 6f)),
         color = Color.White,
         textAlign = TextAlign.Center,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color.Black.copy(alpha = 0.6f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier = if (boxed) {
+            modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color.Black.copy(alpha = 0.6f))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        } else {
+            modifier
+        },
     )
 }
 
