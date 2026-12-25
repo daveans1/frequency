@@ -35,6 +35,13 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest :core:model:test :core:innertube:test --stacktrace
 
+      - name: Upload renders
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: renders
+          path: core/design/build/renders
+
       - name: Lint
         run: ./gradlew :app:lintDebug --stacktrace
 
