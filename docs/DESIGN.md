@@ -108,7 +108,9 @@ Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, 
 Song header, then three quick actions (Add to playlist, Download, Share), then Start radio, Go to album, Go to artist, Sleep timer, Equalizer, Song details (quality and source), Not interested.
 
 ### Comments
-A sheet over the player showing the song's **YouTube comments**: count, sort by Top / Newest / By time, and a small "Comments from: Song · Music video" switch when the song has a linked music video (it changes only the comments shown; the app plays audio only and has no video player). Each comment shows avatar, name, the moment it mentions (if any, tap to jump), age, text, Reply and like. Names are small and grey so the comment itself leads (David, 11 December 2026). The composer has an "At 2:21" toggle (on by default) that starts the comment with that time: the time follows the song until you start typing, then stays put, and shows as a small tag inside the text box, and a one-line note "Posts publicly on YouTube as @handle". Long-press a comment (or its three dots) for Report to YouTube, Hide this person (on this phone), Copy text, and Delete on your own. Anyone can read without signing in; tapping the composer offers "Sign in to YouTube Music to comment".
+A sheet over the player showing the song's **YouTube comments**: count, sort by Top / Newest / By time, and a small "Comments from: Song · Music video" switch as the first row of the list when the song has a linked music video (it scrolls away with the comments and changes only the comments shown; the app plays audio only and has no video player). Each comment shows avatar, name, the moment it mentions (if any, tap to jump), age, text, Reply and like. Names are small and grey so the comment itself leads (David, 11 December 2026). The composer is one line: the text, an "At 2:21" toggle (off by default, lit when on) and Send. When on, the comment starts with that time: it follows the song until you start typing, then stays put. "Posts publicly on YouTube as @handle" shows under the text from the moment the keyboard opens. Long-press a comment (or its three dots) for Report to YouTube, Hide this person (on this phone), Copy text, and Delete on your own. Anyone can read without signing in; the composer is then one line, "Sign in to post, reply and like", with Sign in.
+
+The comments get the screen (David, 25 December 2026): the sheet opens to just under the status bar, with one line above the comments (sort chips and the count, no title) and one below (the composer). Both bars are see-through and the comments scroll behind them: the sheet's colour as a gradient, 98% at the outer edge, about 82% behind the controls, then fading out over 20 dp. It is a gradient, not a blur, so it keeps the "no blur" rule.
 
 ### Library
 Title with New playlist and account photo, filter chips (All, Playlists, Albums, Artists), Liked songs and Downloaded tiles, then recent items with a downloaded marker and a three-dot menu.
@@ -141,7 +143,7 @@ A sheet over the player: the playing song highlighted, "Next in queue" with Shuf
 Full screen on the player's cover tint: small song header, synced lines in big ExtraBold type with the current line larger and full-contrast, tap any line to jump, a compact seek bar and controls at the bottom, and a small "Synced lyrics from LRCLIB" credit. More holds text size and "Report wrong lyrics".
 
 ### Comments: signed out, and turned off
-- **Signed out:** comments read normally; the composer is a single button "Add a comment… Sign in", with "Reading is free. Sign in to YouTube Music to post, reply and like."
+- **Signed out:** comments read normally; the composer is a single line, "Sign in to post, reply and like", with a Sign in button.
 - **Turned off:** "Comments are off for this song" with one action, "Show music video comments" when a linked video has them.
 
 ### Welcome (first run)
