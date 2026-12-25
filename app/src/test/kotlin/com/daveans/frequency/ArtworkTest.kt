@@ -8,6 +8,7 @@ import coil3.ImageLoader
 import coil3.annotation.ExperimentalCoilApi
 import coil3.disk.DiskCache
 import coil3.disk.directory
+import coil3.imageDecoderEnabled
 import coil3.network.ConnectivityChecker
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ErrorResult
@@ -38,6 +39,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -47,6 +49,7 @@ import java.util.concurrent.TimeUnit
 /** Covers loaded once must show again without a connection, at any size and with Coil's cache gone. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @OptIn(ExperimentalCoilApi::class)
 class ArtworkTest {
     @get:Rule
@@ -203,6 +206,8 @@ class ArtworkTest {
                     ),
                 )
             }
+            // Robolectric can't run ImageDecoder; BitmapFactory reads the same files.
+            .imageDecoderEnabled(false)
             .diskCache { DiskCache.Builder().directory(folder.newFolder()).maxSizeBytes(50L * 1024 * 1024).build() }
             .build()
         loader = made
