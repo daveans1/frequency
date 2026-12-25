@@ -40,9 +40,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.DetailsText
 import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.HeaderStat
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SecondaryButton
 import com.daveans.frequency.core.design.music.CollectionHeader
@@ -136,10 +138,14 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
             CollectionHeader(
                 title = title,
                 source = source,
-                details = if (videos.isEmpty()) {
-                    stringResource(R.string.downloads_details, allDone.size, used, limit)
-                } else {
-                    stringResource(R.string.downloads_details_videos, allDone.size, videos.count { it.state == DownloadState.Done }, used, limit)
+                details = null,
+                stats = buildList {
+                    add(HeaderStat(allDone.size.toString(), pluralStringResource(R.plurals.downloads_stat_songs, allDone.size)))
+                    if (videos.isNotEmpty()) {
+                        val saved = videos.count { it.state == DownloadState.Done }
+                        add(HeaderStat(saved.toString(), pluralStringResource(R.plurals.downloads_stat_videos, saved)))
+                    }
+                    add(HeaderStat(used, stringResource(R.string.downloads_stat_limit, limit)))
                 },
                 coverUrls = allDone.take(4).map { it.song.thumbnailUrl },
                 coverStyle = CoverStyle.Mosaic,
@@ -312,7 +318,7 @@ private fun SavingVideos(unfinished: List<DownloadedVideo>) {
             .background(colors.surface)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Text(
+        DetailsText(
             pluralStringResource(
                 if (paused) R.plurals.downloads_videos_paused else R.plurals.downloads_videos_saving,
                 unfinished.size,
@@ -321,6 +327,7 @@ private fun SavingVideos(unfinished: List<DownloadedVideo>) {
             ),
             style = FrequencyTheme.type.bodyStrong,
             color = colors.text,
+            maxLines = 2,
         )
         LinearProgressIndicator(
             progress = { progress },
@@ -366,13 +373,7 @@ private fun VideoRow(video: DownloadedVideo, onClick: () -> Unit, onMore: () -> 
         )
         Column(Modifier.weight(1f)) {
             Text(video.song.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                "$status • ${video.song.artistsText}",
-                style = FrequencyTheme.type.caption,
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            DetailsText("$status • ${video.song.artistsText}", style = FrequencyTheme.type.caption, color = colors.textSecondary)
         }
         FrequencyIconButton(Icons.Rounded.MoreVert, stringResource(R.string.downloads_more), onMore)
     }
