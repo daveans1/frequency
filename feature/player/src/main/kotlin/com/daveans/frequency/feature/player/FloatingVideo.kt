@@ -6,8 +6,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
+import android.text.TextUtils
 import android.util.TypedValue
 import android.animation.ValueAnimator
 import android.view.Gravity
@@ -23,6 +25,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -34,7 +37,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -45,8 +51,9 @@ private fun Context.canFloatVideo(): Boolean = Settings.canDrawOverlays(this)
  * Frequency's own small video window, for phones without picture-in-picture, made to work like
  * it: it floats over other apps and plays on. A tap shows the controls (play/pause, previous,
  * next, back to the app, close); drag it anywhere and it settles against the nearest side;
- * pinch to make it bigger or smaller. ✕ closes it while the song plays on. It closes by itself
- * when the app comes back or the video stops.
+ * pinch to make it bigger or smaller. The line being sung shows at the bottom, as in the app.
+ * ✕ closes it while the song plays on. It closes by itself when the app comes back or the video
+ * stops.
  *
  * One window for the whole app, so it outlives the screen that opened it.
  */
@@ -81,9 +88,12 @@ internal object FloatingVideo {
 
     val showing: Boolean get() = root != null
 
-    /** Opens the window (if allowed) showing [connection]'s video at [aspect] (width over height). */
+    /**
+     * Opens the window (if allowed) showing [connection]'s video at [aspect] (width over height),
+     * with captions from [lyrics], or none when it is null.
+     */
     @SuppressLint("ClickableViewAccessibility")
-    fun show(activity: ComponentActivity, connection: PlayerConnection, aspect: Float) {
+    fun show(activity: ComponentActivity, connection: PlayerConnection, aspect: Float, lyrics: LyricsViewModel?) {
         val app = activity.applicationContext
         if (showing || !app.canFloatVideo()) return
         val wm = app.getSystemService(WindowManager::class.java) ?: return
@@ -95,6 +105,7 @@ internal object FloatingVideo {
         val (width, height) = bounds.fit(bounds.startWidth)
 
         val video = TextureView(app)
+        val caption = captionView(app, ::dp)
         val controls = Controls(app, ::dp)
         val frame = FrameLayout(app).apply {
             setBackgroundColor(Color.BLACK)
@@ -106,6 +117,16 @@ internal object FloatingVideo {
             elevation = dp(8f)
             keepScreenOn = true
             addView(video, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            val inset = dp(6f).roundToInt()
+            addView(
+                caption,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                    .apply { setMargins(inset, inset, inset, inset) },
+            )
+            // The text follows the window's size when it is pinched.
+            addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+                if (right - left != oldRight - oldLeft) caption.post { caption.textSize = smallWindowCaptionSp((right - left) / metrics.density) }
+            }
             addView(controls.root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val margin = dp(12f).roundToInt()
@@ -138,9 +159,43 @@ internal object FloatingVideo {
         watch = scope.launch {
             // The play/pause button follows the player.
             launch { connection.state.map { it.isPlaying }.distinctUntilChanged().collect { playing -> controls.showPlaying(playing) } }
+            if (lyrics != null) launch { showCaptions(caption, connection, lyrics) }
             // The window goes when the video does: Video switched off, or a song with no video.
             connection.state.map { it.video.playing }.distinctUntilChanged().collect { playing -> if (!playing) hide() }
         }
+    }
+
+    /**
+     * Keeps [caption] on the line being sung. The app's screens stand still while it is in the
+     * background, so the lyrics of each next video are asked for here.
+     */
+    private suspend fun showCaptions(caption: TextView, connection: PlayerConnection, lyrics: LyricsViewModel) = coroutineScope {
+        launch {
+            connection.state
+                .mapNotNull { state -> state.current?.takeIf { state.video.playing }?.let { lyricsSongFor(it, state) } }
+                .distinctUntilChanged { old, new -> old.id == new.id }
+                .collect { lyrics.load(it) }
+        }
+        combine(lyrics.state, connection.positionMs) { state, position -> state.captionAt(position) }
+            .distinctUntilChanged()
+            .collect { line ->
+                caption.text = line
+                caption.visibility = if (line == null) View.GONE else View.VISIBLE
+            }
+    }
+
+    private fun captionView(context: Context, dp: (Float) -> Float) = TextView(context).apply {
+        setTextColor(Color.WHITE)
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        setPadding(dp(8f).roundToInt(), dp(3f).roundToInt(), dp(8f).roundToInt(), dp(3f).roundToInt())
+        background = GradientDrawable().apply {
+            cornerRadius = dp(6f)
+            setColor(Color.argb(153, 0, 0, 0))
+        }
+        visibility = View.GONE
     }
 
     /** Closes the window; the music carries on. */
