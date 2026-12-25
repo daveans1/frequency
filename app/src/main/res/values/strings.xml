@@ -5,6 +5,21 @@
     <string name="tab_search">Search</string>
     <string name="tab_library">Library</string>
     <string name="undo">Undo</string>
+
+    <!-- The first-time tour -->
+    <string name="tour_welcome">Welcome to Frequency</string>
+    <string name="tour_welcome_text">Here\'s a quick look at where everything is.</string>
+    <string name="tour_start">Show me</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_done">Start listening</string>
+    <string name="tour_home_text">Mixes for you, new releases and what you played last. Pull down to refresh.</string>
+    <string name="tour_search_text">Find songs, albums, artists and playlists, or see what\'s trending. Press and hold any song for more options.</string>
+    <string name="tour_library_text">Your liked songs, playlists and downloads. Downloads play offline too.</string>
+    <string name="tour_account">Your account</string>
+    <string name="tour_account_text">Sign in to YouTube Music to sync your library and post comments. History and Settings are here too.</string>
+    <string name="tour_player">Now playing</string>
+    <string name="tour_player_text">The song you play sits just above the tabs. Tap it to open the player, then swipe the cover to skip.</string>
+
     <string name="options_add_to_playlist">Add to playlist</string>
     <string name="options_download">Download</string>
     <string name="options_share">Share</string>

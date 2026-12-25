@@ -46,6 +46,9 @@ internal enum class SettingsArea(val route: Any, vararg val trail: Int) {
     Privacy(PrivacyRoute, R.string.settings_privacy),
     Backup(BackupRoute, R.string.settings_backup),
     About(AboutRoute, R.string.settings_about),
+
+    /** Settings itself, for what runs straight from it. */
+    Main(SettingsRoute, R.string.settings_title),
 }
 
 /**
@@ -112,6 +115,7 @@ internal val SettingsIndex: List<SettingEntry> =
         SettingEntry(SettingsArea.Backup, Keys.BACKUP_NOW, R.string.backup_now, keywords = R.string.search_kw_backup),
         SettingEntry(SettingsArea.Backup, Keys.WEEKLY_BACKUP, R.string.backup_auto, keywords = R.string.search_kw_weekly_backup),
         SettingEntry(SettingsArea.Backup, Keys.RESTORE, R.string.backup_restore, R.string.backup_restore_summary, keywords = R.string.search_kw_restore),
+        SettingEntry(SettingsArea.Main, Keys.TOUR, R.string.settings_tour, R.string.settings_tour_summary, R.string.settings_group_app, R.string.search_kw_tour),
         // About
         SettingEntry(SettingsArea.About, null, R.string.settings_about, R.string.settings_about_summary, keywords = R.string.search_kw_about),
         SettingEntry(SettingsArea.About, Keys.UPDATES, R.string.about_check_updates, section = R.string.about_updates, keywords = R.string.search_kw_updates),
@@ -156,6 +160,7 @@ internal object Keys {
     const val BACKUP_NOW = "backup_now"
     const val RESTORE = "restore"
     const val WEEKLY_BACKUP = "weekly_backup"
+    const val TOUR = "tour"
     const val UPDATES = "updates"
     const val AUTO_UPDATE = "auto_update"
     const val DEVELOPER = "developer"
