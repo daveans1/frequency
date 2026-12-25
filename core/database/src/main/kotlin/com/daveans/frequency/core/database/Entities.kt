@@ -142,6 +142,7 @@ data class LyricsEntity(
     val plain: String? = null,
     /** Where they came from (LRCLIB, LyricFind…), or null when none were found. */
     val source: String? = null,
+    /** 0 when better lyrics may exist because LRCLIB couldn't be asked: they show, and are looked up again. */
     val fetchedAt: Long,
 )
 

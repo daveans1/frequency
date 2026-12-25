@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.util.Log
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -52,12 +53,14 @@ import com.daveans.frequency.core.player.PlaybackDependencies
 import com.daveans.frequency.core.player.PlayerConnection
 import com.daveans.frequency.core.player.QuickPlay
 import com.daveans.frequency.feature.browse.OfflinePages
+import com.daveans.frequency.feature.player.LyricsRepository
 import com.daveans.frequency.feature.settings.AccountActions
 import com.daveans.frequency.feature.settings.SignInPage
 import com.daveans.frequency.widget.WidgetUpdater
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,6 +73,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -146,6 +150,8 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     val lyricsCache: LyricsCache by lazy { LyricsCache(database) }
 
     val lrcLib: LrcLib by lazy { LrcLib(okHttpClient) }
+
+    val lyrics: LyricsRepository by lazy { LyricsRepository(lyricsCache, lrcLib, youTubeMusic) }
 
     /** The download manager. Created on first use, on the main thread. */
     val downloads: Downloads get() = Downloads.get(application)
@@ -494,6 +500,20 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
                     artwork.sync(essential, likes + pages, SingletonImageLoader.get(application), application) { coverFetchNow() }
                 }
         }
+        // Lyrics of downloads are saved with them, on any connection: shortly after a download is
+        // added, and on start or when the connection comes back for any still missing.
+        appScope.launch {
+            delay(LYRICS_START_DELAY_MS)
+            // An extra in the background: if the database can't be read, it must not take the app
+            // down. The next start tries again.
+            try {
+                saveLyricsOfDownloads()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Frequency", "Saving lyrics of downloads stopped", e)
+            }
+        }
         // Liked songs download by themselves when the setting is on (checked on start and on each like).
         mainScope.launch {
             combine(
@@ -505,10 +525,29 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
                 .collect { missing -> if (missing.isNotEmpty()) downloads.add(missing) }
         }
     }
+
+    private suspend fun saveLyricsOfDownloads() {
+        val offlineLyrics = OfflineLyrics(lyrics)
+        // Only what is downloaded matters here, not each step of its progress.
+        val songs = downloadRepository.all().map { list -> list.map { it.song } }
+            .distinctUntilChangedBy { list -> list.map { it.id } }
+        // The download manager is made on the main thread.
+        val videos = withContext(Dispatchers.Main) { downloads.videos }.map { it.values.toList() }
+            .distinctUntilChangedBy { list -> list.mapTo(HashSet()) { it.videoId } }
+        val connected = connection.map { it != CoverFetch.None }.distinctUntilChanged()
+        combine(songs, videos, connected) { saved, savedVideos, online -> Triple(saved, savedVideos, online) }
+            .collectLatest { (saved, savedVideos, online) ->
+                if (!online) return@collectLatest
+                delay(LYRICS_SETTLE_MS)
+                offlineLyrics.keepUp(saved, savedVideos) { isOnline(application) }
+            }
+    }
 }
 
 private const val ARTWORK_START_DELAY_MS = 20_000L
 private const val ARTWORK_SETTLE_MS = 3_000L
+private const val LYRICS_START_DELAY_MS = 10_000L
+private const val LYRICS_SETTLE_MS = 2_000L
 
 /** Sharp on the lock screen, small enough to pass to the notification and the media session. */
 private const val NOTIFICATION_COVER_PX = 512

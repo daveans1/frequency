@@ -15,8 +15,10 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.daveans.frequency.core.player.PlaybackService
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,6 +68,8 @@ class AppTourTest {
     @After
     fun tearDown() {
         if (::activity.isInitialized) activity.close()
+        // The app's background work would carry on into the next test, without its database.
+        app.container.appScope.cancel()
         playback.destroy()
         goOnline()
     }
@@ -80,7 +84,7 @@ class AppTourTest {
             press(button)
         }
         assertTrue(isShown("For you"))
-        assertTrue(finished())
+        assertTrue(finishes())
 
         activity.close()
         start()
@@ -112,7 +116,7 @@ class AppTourTest {
         press("Skip")
         assertFalse(isShown("Mixes for you"))
         assertTrue(isShown("For you"))
-        assertTrue(finished())
+        assertTrue(finishes())
     }
 
     @Test
@@ -162,6 +166,11 @@ class AppTourTest {
     private fun isShown(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun finished() = runBlocking { app.container.settingsRepository.settings.first().hasFinishedWelcome }
+
+    /** Ending the tour is saved in the background, which can take a moment on a busy machine. */
+    private fun finishes() = runBlocking {
+        withTimeoutOrNull(5_000) { app.container.settingsRepository.settings.first { it.hasFinishedWelcome } } != null
+    }
 
     private fun settle(ms: Long) {
         // Real threads (the database, the settings file) and the app's clock both move on.
