@@ -239,6 +239,7 @@ These rules apply to every screen, in light and dark.
 
 **Text and colour**
 - Body text contrast at least 4.5:1; large titles at least 3:1. The player's cover tint is clamped (very light in light mode, very dark in dark mode) so text on it always passes, whatever the cover.
+- **Details lines (David's request, 25 December 2026):** facts under a title ("Album, Adele, 2011") are parted by a short thin line, never a dot. Strings still join them with " • "; `DetailsText` draws the line. Under a page's title the numbers and the maker are SemiBold in the text colour. Downloads, which is all counts, shows them as figures side by side: a big number over a small label (`HeaderStats`).
 - Song titles wrap to two lines and then end with "…". No scrolling marquee text; it is hard to read and distracting.
 - Layouts are checked at 200% text size: titles wrap, rows grow taller, nothing clips.
 - "Reduce motion" in Android's settings turns off the card-stack animation and the cover tint fade.

@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.DetailsDivider
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
@@ -536,7 +537,8 @@ private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCal
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Text(" • ${comment.publishedText}", style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1)
+                DetailsDivider(9.dp, Modifier.padding(horizontal = 7.dp))
+                Text(comment.publishedText, style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1)
             }
             comment.momentMs?.let { ms ->
                 val time = formatTime(ms)

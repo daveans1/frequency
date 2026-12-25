@@ -52,6 +52,7 @@ import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.AccountAvatarButton
 import com.daveans.frequency.core.design.component.BrandLockup
 import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.DetailsText
 import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FilledRoundButton
@@ -553,7 +554,7 @@ private fun MixCard(item: PlaylistItem, onOpen: () -> Unit, onPlay: () -> Unit, 
         )
         Column(Modifier.weight(1f)) {
             Text(item.title, style = FrequencyTheme.type.section, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(itemSubtitle(item), style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            DetailsText(itemSubtitle(item), style = FrequencyTheme.type.caption, color = colors.textSecondary)
         }
         FilledRoundButton(
             icon = Icons.Rounded.PlayArrow,
