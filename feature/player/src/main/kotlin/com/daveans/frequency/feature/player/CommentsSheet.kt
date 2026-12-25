@@ -414,7 +414,7 @@ private fun Modifier.seeThroughBar(color: Color, atTop: Boolean): Modifier = thi
         val fade = BarFade.toPx()
         val whole = size.height + fade
         // From the outer edge inwards: nearly solid, see-through behind the controls, then gone.
-        val stops = listOf(0f to 0.96f, 0.6f to 0.84f, 1f to 0f)
+        val stops = listOf(0f to 0.98f, 0.3f to 0.95f, 0.6f to 0.82f, 1f to 0f)
         val brush = if (atTop) {
             Brush.verticalGradient(*stops.map { (at, alpha) -> at to color.copy(alpha = alpha) }.toTypedArray(), startY = 0f, endY = whole)
         } else {

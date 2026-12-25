@@ -88,21 +88,8 @@ class CommentsSheetTest {
         rule.onNode(isToggleable()).assertIsOn()
     }
 
-    @Test
-    fun `render for a look`() {
-        var dark by mutableStateOf(true)
-        show { dark }
-        save("dark-top")
-        rule.runOnIdle { runBlocking { list.scrollToItem(3, 60) } }
-        save("dark-scrolled")
-        rule.onNode(isToggleable()).performClick()
-        rule.onNode(hasSetTextAction()).performTextInput("This part gets me every single time")
-        dark = false
-        save("light-writing")
-    }
-
-    private fun show(dark: () -> Boolean = { true }) {
-        rule.setContent { FrequencyTheme(darkTheme = dark()) { CommentsFrame(onDismiss = {}) { Page() } } }
+    private fun show() {
+        rule.setContent { FrequencyTheme(darkTheme = true) { CommentsFrame(onDismiss = {}) { Page() } } }
         rule.waitForIdle()
     }
 
@@ -146,12 +133,5 @@ class CommentsSheetTest {
             root.draw(Canvas(bitmap))
         }
         return bitmap
-    }
-
-    private fun save(name: String) {
-        rule.waitForIdle()
-        java.io.File("build/renders").apply { mkdirs() }.resolve("$name.png").outputStream().use {
-            picture().compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
     }
 }
