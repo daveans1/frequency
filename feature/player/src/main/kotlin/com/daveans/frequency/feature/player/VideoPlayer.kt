@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ArrowDropUp
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.FastForward
@@ -88,9 +89,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -148,11 +151,11 @@ private fun Context.supportsPictureInPicture(): Boolean =
  * system has already moved the app into the small window, that second ask changes nothing.
  */
 @Composable
-internal fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float, connection: PlayerConnection) {
+internal fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float, connection: PlayerConnection, lyrics: LyricsViewModel, captions: Boolean) {
     val context = LocalContext.current
     val activity = context.findActivity() as? ComponentActivity ?: return
     if (!context.supportsPictureInPicture()) {
-        FloatingVideoOnLeave(activity, enabled, aspect, connection)
+        FloatingVideoOnLeave(activity, enabled, aspect, connection, lyrics, captions)
         return
     }
     DisposableEffect(activity, enabled, aspect) {
@@ -180,9 +183,16 @@ internal fun PictureInPictureOnLeave(enabled: Boolean, aspect: Float, connection
  * Frequency's own floating window instead, if "Display over other apps" is allowed.
  */
 @Composable
-private fun FloatingVideoOnLeave(activity: ComponentActivity, enabled: Boolean, aspect: Float, connection: PlayerConnection) {
-    DisposableEffect(activity, enabled, aspect) {
-        val onLeave = Runnable { if (enabled) FloatingVideo.show(activity, connection, aspect) }
+private fun FloatingVideoOnLeave(
+    activity: ComponentActivity,
+    enabled: Boolean,
+    aspect: Float,
+    connection: PlayerConnection,
+    lyrics: LyricsViewModel,
+    captions: Boolean,
+) {
+    DisposableEffect(activity, enabled, aspect, lyrics, captions) {
+        val onLeave = Runnable { if (enabled) FloatingVideo.show(activity, connection, aspect, lyrics.takeIf { captions }) }
         activity.addOnUserLeaveHintListener(onLeave)
         onDispose { activity.removeOnUserLeaveHintListener(onLeave) }
     }
@@ -201,14 +211,26 @@ internal fun rememberIsInPictureInPicture(): Boolean {
     return inPip
 }
 
-/** The video alone, filling the picture-in-picture window. */
+/** The video, with its captions when they are on, filling the picture-in-picture window. */
 @Composable
-internal fun PictureInPictureVideo(connection: PlayerConnection, state: PlaybackState) {
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        VideoSurface(connection, state.isPlaying, Modifier.fillMaxSize().aspectRatio(state.videoAspect()))
+internal fun PictureInPictureVideo(player: PlayerViewModel, lyrics: LyricsViewModel, state: PlaybackState, captions: Boolean) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        VideoSurface(player.connection, state.isPlaying, Modifier.fillMaxSize().aspectRatio(state.videoAspect()))
         VideoLoading(state, size = LoadingSize.Tiny)
+        if (captions) {
+            val size = smallWindowCaptionSp(maxWidth.value)
+            VideoCaptions(
+                lyrics,
+                player,
+                style = FrequencyTheme.type.bodyStrong.copy(fontSize = size.sp, lineHeight = (size * 1.25f).sp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp),
+            )
+        }
     }
 }
+
+/** Caption size for a small floating window [widthDp] wide: it grows and shrinks with the window. */
+internal fun smallWindowCaptionSp(widthDp: Float): Float = (widthDp * 0.055f).coerceIn(9f, 18f)
 
 /**
  * Hold anywhere on the video to play faster (at [VideoOptions.holdSpeed]) until the finger lifts.
@@ -264,11 +286,13 @@ internal fun formatSpeed(speed: Float): String =
 /**
  * The song to find lyrics for. A music video often has an intro, so its timing differs from the
  * studio song: while a video plays, lyrics are looked up for the video itself, matched by its own
- * length, so the captions (and the lyrics screen) line up with what is heard.
+ * length, so the captions (and the lyrics screen) line up with what is heard. That also holds
+ * when the picture was switched off and the video's sound plays on.
  */
 internal fun lyricsSongFor(song: Song, state: PlaybackState): Song {
     val videoId = state.video.videoId
-    if (!state.video.playing || videoId == null || !state.durationKnown) return song
+    val videoHeard = state.video.playing || state.video.soundOnly
+    if (!videoHeard || videoId == null || !state.durationKnown) return song
     return song.copy(id = videoId, album = null, durationMs = state.durationMs)
 }
 
@@ -341,7 +365,6 @@ internal fun InlineVideo(
             VideoCaptions(
                 lyrics,
                 player,
-                large = false,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(start = 56.dp, end = 56.dp, bottom = 10.dp),
             )
         }
@@ -380,23 +403,35 @@ private fun captionsAvailable(lyrics: LyricsViewModel): Boolean? {
  * lyrics can't follow the video, so they stay on the lyrics screen.
  */
 @Composable
-internal fun VideoCaptions(lyrics: LyricsViewModel, player: PlayerViewModel, large: Boolean, modifier: Modifier = Modifier) {
+internal fun VideoCaptions(
+    lyrics: LyricsViewModel,
+    player: PlayerViewModel,
+    modifier: Modifier = Modifier,
+    style: TextStyle = FrequencyTheme.type.bodyStrong,
+    maxLines: Int = 2,
+) {
     val state by lyrics.state.collectAsStateWithLifecycle()
-    val lines = (state as? LyricsState.Ready)?.lyrics?.synced?.takeIf { it.isNotEmpty() } ?: return
+    if ((state as? LyricsState.Ready)?.lyrics?.synced.isNullOrEmpty()) return
     val position by player.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
-    val text = lines.getOrNull(Lrc.currentIndex(lines, position))?.text?.takeIf { it.isNotBlank() } ?: return
+    val text = state.captionAt(position) ?: return
     Text(
         text,
-        style = if (large) FrequencyTheme.type.title else FrequencyTheme.type.bodyStrong,
+        style = style,
         color = Color.White,
         textAlign = TextAlign.Center,
-        maxLines = if (large) 3 else 2,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(Color.Black.copy(alpha = 0.6f))
             .padding(horizontal = 10.dp, vertical = 4.dp),
     )
+}
+
+/** The timed line being sung at [positionMs], or null when there is none (or the lyrics aren't timed). */
+internal fun LyricsState.captionAt(positionMs: Long): String? {
+    val lines = (this as? LyricsState.Ready)?.lyrics?.synced ?: return null
+    return lines.getOrNull(Lrc.currentIndex(lines, positionMs))?.text?.takeIf { it.isNotBlank() }
 }
 
 /** Captions on or off, and the picture quality: the same menu on the small video and in fullscreen. */
@@ -452,39 +487,38 @@ private fun VideoOptionsMenu(expanded: Boolean, onDismiss: () -> Unit, options: 
 
 /**
  * "Speed while held" on one line, with the chosen speed at its side. It is rarely changed, so the
- * other speeds wait in a small menu of their own that a tap on the line opens.
+ * speeds stay folded away until a tap on the line opens them right below it, in the same menu. (A
+ * menu of their own would be placed by the window it opens from, far from the line.)
  */
 @Composable
-private fun HoldSpeedItem(options: VideoOptions, onDismiss: () -> Unit) {
+internal fun HoldSpeedItem(options: VideoOptions, onDismiss: () -> Unit) {
     val colors = FrequencyTheme.colors
     var picking by remember { mutableStateOf(false) }
+    val open = picking && !options.gesturesLocked
     DropdownMenuItem(
         text = { Text(stringResource(R.string.video_hold_speed)) },
         leadingIcon = { Icon(Icons.Rounded.Speed, contentDescription = null) },
         trailingIcon = {
-            Box {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(formatSpeed(options.holdSpeed), style = FrequencyTheme.type.bodyStrong)
-                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = colors.textSecondary)
-                }
-                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
-                    VIDEO_HOLD_SPEEDS.forEach { speed ->
-                        DropdownMenuItem(
-                            text = { Text(formatSpeed(speed)) },
-                            trailingIcon = { if (speed == options.holdSpeed) Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.video_quality_chosen)) },
-                            onClick = {
-                                picking = false
-                                onDismiss()
-                                if (speed != options.holdSpeed) options.onHoldSpeedChange(speed)
-                            },
-                        )
-                    }
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(formatSpeed(options.holdSpeed), style = FrequencyTheme.type.bodyStrong)
+                Icon(if (open) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown, contentDescription = null, tint = colors.textSecondary)
             }
         },
         enabled = !options.gesturesLocked,
-        onClick = { picking = true },
+        onClick = { picking = !picking },
     )
+    if (!open) return
+    VIDEO_HOLD_SPEEDS.forEach { speed ->
+        DropdownMenuItem(
+            // In line with the label above, past its icon.
+            text = { Text(formatSpeed(speed), modifier = Modifier.padding(start = 36.dp)) },
+            trailingIcon = { if (speed == options.holdSpeed) Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.video_quality_chosen)) },
+            onClick = {
+                onDismiss()
+                if (speed != options.holdSpeed) options.onHoldSpeedChange(speed)
+            },
+        )
+    }
 }
 
 /**
@@ -634,7 +668,8 @@ internal fun FullscreenVideo(
                 VideoCaptions(
                     lyrics,
                     viewModel,
-                    large = true,
+                    style = FrequencyTheme.type.title,
+                    maxLines = 3,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(start = 48.dp, end = 48.dp, bottom = bottom),
                 )
             }

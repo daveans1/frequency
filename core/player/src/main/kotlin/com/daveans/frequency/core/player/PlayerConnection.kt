@@ -67,6 +67,8 @@ data class VideoState(
     val wanted: Boolean = false,
     /** The song is playing as its video right now. */
     val playing: Boolean = false,
+    /** Switched from video to song while playing: the video's sound goes on, without its picture. */
+    val soundOnly: Boolean = false,
     /** The video wouldn't play, so the song plays instead. */
     val failed: Boolean = false,
     /** The video couldn't load for want of a connection; the song plays, and the video comes back online. */
@@ -446,6 +448,7 @@ class PlayerConnection(private val context: Context) {
                     videoId = c.sessionExtras.getString(PlaybackService.EXTRA_VIDEO_ID),
                     wanted = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_WANTED),
                     playing = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_PLAYING),
+                    soundOnly = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_SOUND_ONLY),
                     failed = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_FAILED),
                     offline = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_OFFLINE),
                     waitingForWifi = c.sessionExtras.getBoolean(PlaybackService.EXTRA_VIDEO_WAITING_FOR_WIFI),

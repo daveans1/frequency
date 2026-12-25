@@ -119,6 +119,9 @@ class PlaybackService : MediaLibraryService() {
     /** Someone is looking at the video (Now playing is open), so the picture is worth loading. */
     private var videoShown = false
 
+    /** What the screens were last told about [soundOnly]. */
+    private var publishedSoundOnly = false
+
     override fun onCreate() {
         super.onCreate()
         deps = (application as PlaybackDependencies.Provider).playbackDependencies
@@ -659,6 +662,8 @@ class PlaybackService : MediaLibraryService() {
 
     /** Everything screens read from the session: the error, the sleep timer and the audio session. */
     private fun publishExtras() {
+        val soundOnly = soundOnly()
+        publishedSoundOnly = soundOnly
         session.setSessionExtras(
             Bundle().apply {
                 errorKind?.let { putString(EXTRA_ERROR, it) }
@@ -674,11 +679,11 @@ class PlaybackService : MediaLibraryService() {
                 val savedVideo = item?.let(::savedVideoOf)
                 (item?.musicVideoId() ?: savedVideo?.videoId)?.let { putString(EXTRA_VIDEO_ID, it) }
                 if (playVideos) putBoolean(EXTRA_VIDEO_WANTED, true)
-                if (playingVideo != null) putBoolean(EXTRA_VIDEO_PLAYING, true)
+                if (playingVideo != null) putBoolean(if (soundOnly) EXTRA_VIDEO_SOUND_ONLY else EXTRA_VIDEO_PLAYING, true)
                 if (playVideos && songId != null && songId in videoFailed) putBoolean(EXTRA_VIDEO_FAILED, true)
                 if (playVideos && songId != null && songId in videoOffline) putBoolean(EXTRA_VIDEO_OFFLINE, true)
                 if (playVideos && waitingForWifi() && savedVideo == null) putBoolean(EXTRA_VIDEO_WAITING_FOR_WIFI, true)
-                video?.let {
+                video?.takeUnless { soundOnly }?.let {
                     putInt(EXTRA_VIDEO_HEIGHT, it.video.height)
                     putString(EXTRA_VIDEO_MIME, it.video.mimeType)
                     putInt(EXTRA_VIDEO_BITRATE, it.video.bitrate)
@@ -759,12 +764,27 @@ class PlaybackService : MediaLibraryService() {
         if (count == 0) return
         val current = player.currentMediaItemIndex.coerceIn(0, count - 1)
         val items = queueItems()
-        val wanted = items.map(::playModeFor)
+        val wanted = items.mapIndexed { i, item -> if (i == current) playingModeFor(item) else playModeFor(item) }
         fun changed(range: IntRange) = range.any { wanted[it].localConfiguration?.uri != items[it].localConfiguration?.uri }
         // Whole ranges at once: one queue change rather than one per song.
         if (changed(current + 1 until count)) player.replaceMediaItems(current + 1, count, wanted.subList(current + 1, count))
         if (changed(0 until current)) player.replaceMediaItems(0, current, wanted.subList(0, current))
         if (changed(current..current)) switchCurrent(wanted[current])
+        updatePicture()
+        if (soundOnly() != publishedSoundOnly) publishExtras()
+    }
+
+    /**
+     * [playModeFor] for the item playing now. Going from its video to the song keeps the video's
+     * sound and only drops the picture: the song is another stream, and loading it would pause
+     * the music. The queue's other songs switch over, so the next one plays as a song.
+     */
+    private fun playingModeFor(item: MediaItem): MediaItem = playingItemAfterSwitch(item, playModeFor(item))
+
+    /** The playing item goes on with its video's sound though it should play as a song. */
+    private fun soundOnly(): Boolean {
+        val item = player.currentMediaItem ?: return false
+        return item.isPlayingVideo && !playModeFor(item).isPlayingVideo
     }
 
     /**
@@ -805,9 +825,11 @@ class PlaybackService : MediaLibraryService() {
                 for (j in 0 until player.mediaItemCount) {
                     val queued = player.getMediaItemAt(j)
                     if (queued.mediaId != songId || queued.videoLookedUp) continue
-                    val updated = playModeFor(queued.withLookedUpVideo(video.getOrNull()))
+                    val isCurrent = j == player.currentMediaItemIndex
+                    val known = queued.withLookedUpVideo(video.getOrNull())
+                    val updated = if (isCurrent) playingModeFor(known) else playModeFor(known)
                     val newLink = updated.localConfiguration?.uri != queued.localConfiguration?.uri
-                    if (j == player.currentMediaItemIndex && newLink) switchCurrent(updated) else player.replaceMediaItem(j, updated)
+                    if (isCurrent && newLink) switchCurrent(updated) else player.replaceMediaItem(j, updated)
                 }
                 if (player.currentMediaItem?.mediaId == songId) publishExtras()
             }
@@ -816,10 +838,16 @@ class PlaybackService : MediaLibraryService() {
 
     /** Loads the picture only while it is on screen; otherwise the video's sound plays on alone. */
     private fun setVideoShown(shown: Boolean) {
-        if (videoShown == shown) return
         videoShown = shown
+        updatePicture()
+    }
+
+    /** Switching the picture off leaves the sound's stream and its buffer alone, so nothing pauses. */
+    private fun updatePicture() {
+        val off = !videoShown || soundOnly()
+        if (off == (C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes)) return
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !shown)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, off)
             .build()
     }
 
@@ -1102,6 +1130,7 @@ class PlaybackService : MediaLibraryService() {
         const val EXTRA_VIDEO_ID = "frequency.videoId"
         const val EXTRA_VIDEO_WANTED = "frequency.videoWanted"
         const val EXTRA_VIDEO_PLAYING = "frequency.videoPlaying"
+        const val EXTRA_VIDEO_SOUND_ONLY = "frequency.videoSoundOnly"
         const val EXTRA_VIDEO_FAILED = "frequency.videoFailed"
         const val EXTRA_VIDEO_OFFLINE = "frequency.videoOffline"
         const val EXTRA_VIDEO_WAITING_FOR_WIFI = "frequency.videoWaitingForWifi"
