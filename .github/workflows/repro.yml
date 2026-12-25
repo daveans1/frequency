@@ -1,0 +1,24 @@
+name: Repro
+on:
+  push:
+    branches: ['claude/project-thread-tfyhv4']
+permissions:
+  contents: read
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+      - run: ./gradlew :core:design:testDebugUnitTest :app:testDebugUnitTest --tests '*SwipeToRemoveTest' --tests '*MiniPlayerUndoTest' --continue -i 2>&1 | grep -vE "^(Task|Caching|Build cache|file or dir|Resolve|Transform|Skipping)" > out.txt; grep -nE "^e: |FAILED|PASSED|STATE|MESSAGE|SHOT|Error|Exception" out.txt | head -150; tail -40 out.txt
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: repro
+          path: |
+            out.txt
+            app/build/shots
+            **/build/test-results

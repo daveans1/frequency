@@ -29,6 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -65,6 +68,8 @@ fun MiniPlayer(
     val openLabel = stringResource(R.string.player_open)
     val actions = LocalMusicActions.current
     val stoppedLabel = stringResource(R.string.mini_player_stopped)
+    val haptics = LocalHapticFeedback.current
+    val swipeAwayPx = with(LocalDensity.current) { SWIPE_AWAY.toPx() }
 
     Column(
         modifier
@@ -72,7 +77,7 @@ fun MiniPlayer(
             .clipToBounds()
             .graphicsLayer {
                 val pulled = downDrag.coerceAtLeast(0f)
-                val swipeFade = if (pulled > SWIPE_AWAY_PX) 0.35f else 1f - 0.5f * (pulled / SWIPE_AWAY_PX)
+                val swipeFade = if (pulled > swipeAwayPx) 0.35f else 1f - 0.5f * (pulled / swipeAwayPx)
                 alpha = (1f - sheet.fraction * 2f).coerceIn(0f, 1f) * swipeFade
                 translationY = pulled * 0.5f
             }
@@ -85,6 +90,10 @@ fun MiniPlayer(
                         // Pulling down, or sliding back up after pulling down: undo the pull first.
                         delta > 0f || downDrag > 0f -> {
                             val next = downDrag + delta
+                            // A tick on crossing the line, either way: letting go now clears, or no longer does.
+                            if ((next > swipeAwayPx) != (downDrag > swipeAwayPx)) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                             downDrag = next.coerceAtLeast(0f)
                             // Whatever goes past the starting point starts opening the player.
                             if (next < 0f) sheet.dragBy(next)
@@ -95,7 +104,7 @@ fun MiniPlayer(
                 onDragStopped = { velocity ->
                     val pulled = downDrag
                     when {
-                        pulled > SWIPE_AWAY_PX -> {
+                        pulled > swipeAwayPx -> {
                             val connection = viewModel.connection
                             val cleared = connection.stopAndClear()
                             downDrag = 0f
@@ -158,4 +167,5 @@ fun MiniPlayer(
     }
 }
 
-private const val SWIPE_AWAY_PX = 120f
+/** How far down the mini player is pulled before letting go clears it: about its own height. */
+private val SWIPE_AWAY = 60.dp
