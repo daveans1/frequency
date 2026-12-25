@@ -96,6 +96,14 @@ internal fun MediaItem.playingAs(videoId: String?, maxHeight: Int): MediaItem {
     return buildUpon().setUri(uri).setCustomCacheKey(mediaId).build()
 }
 
+/**
+ * What the item playing now ([playing]) becomes when the switch, the settings or the network want
+ * it as [wanted]. From video to song it stays as it is, so its sound goes on without a gap; any
+ * other change needs a new link.
+ */
+internal fun playingItemAfterSwitch(playing: MediaItem, wanted: MediaItem): MediaItem =
+    if (playing.isPlayingVideo && !wanted.isPlayingVideo) playing else wanted
+
 fun Song.toMediaItem(): MediaItem {
     val extras = Bundle().apply {
         putStringArray(EXTRA_ARTIST_IDS, artists.map { it.id.orEmpty() }.toTypedArray())

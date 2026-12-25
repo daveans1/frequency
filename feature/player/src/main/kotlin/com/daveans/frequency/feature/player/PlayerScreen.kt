@@ -151,11 +151,17 @@ fun PlayerOverlay(
     LaunchedEffect(lyricsSong.id, state.video.playing) { if (state.video.playing) lyrics.load(lyricsSong) }
 
     // Leaving the app while a video is on screen and playing keeps it going in a small window.
-    PictureInPictureOnLeave(enabled = videoOptions.pictureInPicture && state.video.playing && state.isPlaying, aspect = state.videoAspect(), connection = viewModel.connection)
+    PictureInPictureOnLeave(
+        enabled = videoOptions.pictureInPicture && state.video.playing && state.isPlaying,
+        aspect = state.videoAspect(),
+        connection = viewModel.connection,
+        lyrics = lyrics,
+        captions = videoOptions.captions,
+    )
     if (rememberIsInPictureInPicture()) {
-        // The small window shows the video alone. Its ✕ stops the activity, which drops the
+        // The small window shows only the video and its captions. Its ✕ stops the activity, which drops the
         // picture, and the song plays on.
-        PictureInPictureVideo(viewModel.connection, state)
+        PictureInPictureVideo(viewModel, lyrics, state, captions = videoOptions.captions)
         return
     }
 
