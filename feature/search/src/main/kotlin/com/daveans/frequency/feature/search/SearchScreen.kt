@@ -64,6 +64,7 @@ import androidx.navigation.compose.composable
 import com.daveans.frequency.core.database.SearchHistoryRepository
 import com.daveans.frequency.core.design.component.AccountAvatarButton
 import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.DetailsText
 import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FilledRoundButton
@@ -377,7 +378,7 @@ private fun TopResultCard(item: BrowseItem, onOpen: () -> Unit, onPlay: (() -> U
             )
             Column(Modifier.weight(1f)) {
                 Text(item.title, style = FrequencyTheme.type.section, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(itemSubtitle(item), style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DetailsText(itemSubtitle(item), style = FrequencyTheme.type.caption, color = colors.textSecondary)
             }
             if (onPlay != null) {
                 FilledRoundButton(Icons.Rounded.PlayArrow, stringResource(R.string.search_play), onPlay, size = 48.dp, iconSize = 24.dp)

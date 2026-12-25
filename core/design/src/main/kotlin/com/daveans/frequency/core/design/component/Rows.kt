@@ -56,7 +56,7 @@ fun SongRow(
         cover()
         Column(Modifier.weight(1f)) {
             Text(title, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = FrequencyTheme.type.label.copy(fontWeight = null), color = FrequencyTheme.colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            DetailsText(subtitle, style = FrequencyTheme.type.label.copy(fontWeight = null), color = FrequencyTheme.colors.textSecondary)
         }
         FrequencyIconButton(icon = Icons.Rounded.MoreVert, contentDescription = moreDescription, onClick = onMore)
     }
@@ -178,7 +178,7 @@ private fun RowText(title: String, summary: String?, modifier: Modifier) {
     Column(modifier) {
         Text(title, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.text)
         if (summary != null) {
-            Text(summary, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
+            DetailsText(summary, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary, maxLines = Int.MAX_VALUE)
         }
     }
 }

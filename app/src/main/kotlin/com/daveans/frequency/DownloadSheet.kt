@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.DetailsText
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SegmentedChoice
@@ -327,7 +328,7 @@ private fun ManySongs(
             )
         } else {
             val found = videoIds.orEmpty().size
-            Text(
+            DetailsText(
                 if (found == 0) {
                     stringResource(R.string.download_bulk_no_videos)
                 } else {
@@ -340,6 +341,7 @@ private fun ManySongs(
                 },
                 style = FrequencyTheme.type.body,
                 color = colors.text,
+                maxLines = Int.MAX_VALUE,
             )
             if (found > 0) {
                 Text(
@@ -459,8 +461,8 @@ private fun ChoiceRow(
     ) {
         Icon(icon, contentDescription = null, tint = if (quiet) colors.textSecondary else colors.text)
         Column(Modifier.weight(1f)) {
-            Text(title, style = FrequencyTheme.type.bodyStrong, color = if (quiet) colors.textSecondary else colors.text)
-            Text(summary, style = FrequencyTheme.type.caption, color = colors.textSecondary)
+            DetailsText(title, style = FrequencyTheme.type.bodyStrong, color = if (quiet) colors.textSecondary else colors.text, maxLines = 2)
+            DetailsText(summary, style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = Int.MAX_VALUE)
         }
         if (enabled) Icon(Icons.Rounded.Download, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
     }
