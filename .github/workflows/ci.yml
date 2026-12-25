@@ -35,12 +35,9 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest :core:model:test :core:innertube:test --stacktrace
 
-      - name: Upload renders
+      - name: Print renders
         if: always()
-        uses: actions/upload-artifact@v5
-        with:
-          name: renders
-          path: core/design/build/renders
+        run: base64 -w 900 core/design/build/renders/headers.png | sed 's/^/PNG:/'
 
       - name: Lint
         run: ./gradlew :app:lintDebug --stacktrace
