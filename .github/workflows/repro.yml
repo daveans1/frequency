@@ -13,7 +13,10 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v5
-      - run: ./gradlew :core:design:testDebugUnitTest :app:testDebugUnitTest --tests '*SwipeToRemoveTest' --tests '*MiniPlayerUndoTest' --continue -i 2>&1 | grep -vE "^(Task|Caching|Build cache|file or dir|Resolve|Transform|Skipping)" > out.txt; grep -nE "^e: |FAILED|PASSED|STATE|MESSAGE|SHOT|Error|Exception" out.txt | head -150; tail -40 out.txt
+      - run: |
+          ./gradlew :core:design:testDebugUnitTest :app:testDebugUnitTest --tests '*SwipeToRemoveTest' --tests '*MiniPlayerUndoTest' --continue -i 2>&1 | grep -vE "^(Task|Caching|Build cache|file or dir|Resolve|Transform|Skipping)" > out.txt
+          grep -nE "^e: |FAILED|PASSED|STATE|MESSAGE|SHOT|Error|Exception" out.txt | head -150
+          tail -40 out.txt
       - uses: actions/upload-artifact@v5
         if: always()
         with:
