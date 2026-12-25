@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.util.Log
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -59,6 +60,7 @@ import com.daveans.frequency.widget.WidgetUpdater
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -502,19 +504,15 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
         // added, and on start or when the connection comes back for any still missing.
         appScope.launch {
             delay(LYRICS_START_DELAY_MS)
-            val offlineLyrics = OfflineLyrics(lyrics)
-            // Only what is downloaded matters here, not each step of its progress.
-            val songs = downloadRepository.all().map { list -> list.map { it.song } }
-                .distinctUntilChangedBy { list -> list.map { it.id } }
-            val videos = withContext(Dispatchers.Main) { downloads.videos }.map { it.values.toList() }
-                .distinctUntilChangedBy { list -> list.mapTo(HashSet()) { it.videoId } }
-            val connected = connection.map { it != CoverFetch.None }.distinctUntilChanged()
-            combine(songs, videos, connected) { saved, savedVideos, online -> Triple(saved, savedVideos, online) }
-                .collectLatest { (saved, savedVideos, online) ->
-                    if (!online) return@collectLatest
-                    delay(LYRICS_SETTLE_MS)
-                    offlineLyrics.keepUp(saved, savedVideos) { isOnline(application) }
-                }
+            // An extra in the background: if the database can't be read, it must not take the app
+            // down. The next start tries again.
+            try {
+                saveLyricsOfDownloads()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Frequency", "Saving lyrics of downloads stopped", e)
+            }
         }
         // Liked songs download by themselves when the setting is on (checked on start and on each like).
         mainScope.launch {
@@ -526,6 +524,23 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
                 .distinctUntilChanged()
                 .collect { missing -> if (missing.isNotEmpty()) downloads.add(missing) }
         }
+    }
+
+    private suspend fun saveLyricsOfDownloads() {
+        val offlineLyrics = OfflineLyrics(lyrics)
+        // Only what is downloaded matters here, not each step of its progress.
+        val songs = downloadRepository.all().map { list -> list.map { it.song } }
+            .distinctUntilChangedBy { list -> list.map { it.id } }
+        // The download manager is made on the main thread.
+        val videos = withContext(Dispatchers.Main) { downloads.videos }.map { it.values.toList() }
+            .distinctUntilChangedBy { list -> list.mapTo(HashSet()) { it.videoId } }
+        val connected = connection.map { it != CoverFetch.None }.distinctUntilChanged()
+        combine(songs, videos, connected) { saved, savedVideos, online -> Triple(saved, savedVideos, online) }
+            .collectLatest { (saved, savedVideos, online) ->
+                if (!online) return@collectLatest
+                delay(LYRICS_SETTLE_MS)
+                offlineLyrics.keepUp(saved, savedVideos) { isOnline(application) }
+            }
     }
 }
 
