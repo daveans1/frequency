@@ -175,7 +175,7 @@ Motion explains where things come from and where they go. It never decorates, an
 
 **Player**
 - The mini player in the dock and the full player are one surface. Dragging the mini player up opens the player in step with your finger; the small cover grows into the big cover card. On release it finishes opening or springs back, based on how far and how fast you moved. Tapping does the same in 320 ms. Dragging down, or Back, closes it the same way.
-- Swiping the mini player down stops playback and clears it.
+- Swiping the mini player down about its own height stops playback and clears it, with a haptic tick at the line. Sliding back up before letting go cancels.
 - **Swipe the cover to skip:** the cover follows your finger sideways and the next cover rises from 92% size behind it. It skips only past about a third of the width or after a fast fling; otherwise it springs back. The gesture locks to one direction after the first few pixels, so a downward drag closes the player and never skips by accident. A light haptic tick confirms the skip. The previous and next buttons play the same card animation.
 - Like: the heart pops (1 → 1.2 → 1) with a haptic tick. Play and pause morph into each other.
 - Seek bar: the thumb grows while you drag it. Comment dots fade in once comments load. A light tick plays when scrubbing passes a comment dot.
@@ -184,7 +184,7 @@ Motion explains where things come from and where they go. It never decorates, an
 
 **Lists**
 - **Reorder the queue:** press and drag a song's handle. The row lifts (slightly larger, darker surface), the others slide out of its way, and a haptic tick marks pick-up and each new slot.
-- **Swipe to remove** (queue, playlist, history): the row slides out, the list closes the gap, and an Undo snackbar shows for 5 seconds.
+- **Swipe to remove** (queue, playlist, history): the row slides out, the list closes the gap, and an Undo snackbar shows for 5 seconds. In the queue the row follows only a clearly sideways finger, and goes when let go past 45% of its width, or past 25% with a fast flick; anything less springs back.
 - **Pull to refresh** on Home, Search, Library and album, artist and playlist pages (David's requests, 16 December 2026; feel taken from Telegram and Snapchat):
   - **Tabs with a header (Home, Search, Library):** the header stays at the top and the page below it comes down with your finger, with rubber-band resistance. The logo leaves its place beside the title, grows a little (to 42 dp) with a soft shadow and drops into the middle of the space that opens under the header, while the title slides left into the logo's old place. Both move one-to-one with the pull, never ahead of the finger (David's request, 16 December 2026).
   - **Pages without one (album, artist, playlist):** the whole page comes down and the logo draws itself in the space above it, the "f" first and then the wave.
