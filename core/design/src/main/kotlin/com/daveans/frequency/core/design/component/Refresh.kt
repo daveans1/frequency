@@ -538,7 +538,9 @@ private fun DrawScope.drawPullLogo(
 /**
  * Draws the header's logo lifted out of its place [from]: as the space opens under the header
  * (starting at [gapTop]), it leaves the header and drops into the middle of the space, growing a
- * little, with a soft shadow. As the space closes it goes back into its place.
+ * little. It turns into the wire gradually along the way, from the moment it takes off: the tile
+ * fades and the strokes thin step by step, so it arrives as the wire. As the space closes it
+ * turns back into the icon the same way on its way into its place.
  */
 private fun DrawScope.drawLiftedLogo(
     logo: LogoPaths,
@@ -559,11 +561,12 @@ private fun DrawScope.drawLiftedLogo(
         y = lerp(from.center.y, gapTop + rest / 2f, out) + max(0f, offset - rest) / 2f,
     )
     val sizePx = lerp(from.width, liftedPx, out)
-    // The shadow: a darker tile, a little lower, fading in as the logo leaves and out as it
-    // becomes a wire.
+    // How far it has become the wire: along with the flight, and fully while loading.
+    val wire = max(style.morph, out)
+    // The shadow: a darker tile, a little lower, under the tile while it's still there.
     val shadowSize = sizePx * style.beat
     val half = shadowSize / 2f
-    val shadowAlpha = 0.28f * out * (1f - style.morph)
+    val shadowAlpha = 0.28f * out * (1f - wire)
     if (shadowAlpha > 0.01f) {
         drawRoundRect(
             color = Color.Black,
@@ -573,7 +576,7 @@ private fun DrawScope.drawLiftedLogo(
             alpha = shadowAlpha,
         )
     }
-    drawLogo(logo, center, sizePx, drawn = 1f, alpha = 1f, style = style)
+    drawLogo(logo, center, sizePx, drawn = 1f, alpha = 1f, style = LogoStyle(style.beat, style.cycle, wire))
 }
 
 /**

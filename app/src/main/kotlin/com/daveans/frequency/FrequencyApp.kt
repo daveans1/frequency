@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -67,10 +68,14 @@ import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.Dock
 import com.daveans.frequency.core.design.component.DockTab
 import com.daveans.frequency.core.design.component.FrequencySnackbarHost
+import com.daveans.frequency.core.design.component.LocalTourAnchors
+import com.daveans.frequency.core.design.component.TourAnchor
+import com.daveans.frequency.core.design.component.TourAnchors
 import com.daveans.frequency.core.design.component.dismissMessageOnTapElsewhere
 import com.daveans.frequency.core.design.component.rememberMessageArea
 import com.daveans.frequency.core.design.component.LocalAccountPhoto
 import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.design.component.tourAnchor
 import com.daveans.frequency.core.design.music.DownloadsView
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
@@ -139,7 +144,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class TopLevel(val route: Any, val matches: (NavDestination) -> Boolean) {
+internal enum class TopLevel(val route: Any, val matches: (NavDestination) -> Boolean) {
     Home(HomeRoute, { it.hasRoute<HomeRoute>() }),
     Search(SearchRoute, { it.hasRoute<SearchRoute>() }),
     Library(LibraryRoute, { it.hasRoute<LibraryRoute>() }),
@@ -151,6 +156,8 @@ fun FrequencyApp(
     settings: UserSettings,
     appInfoVersionName: String,
     appInfoVersionCode: Int,
+    /** The first start after installing, not after an update: the tour introduces the app. */
+    newInstall: Boolean = false,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -165,6 +172,21 @@ fun FrequencyApp(
         lastTab = tab
         navController.navigateToTab(tab)
     }
+    var tourStep by rememberSaveable {
+        mutableStateOf(if (newInstall && !settings.hasFinishedWelcome) TourStep.Welcome else null)
+    }
+    val tourAnchors = remember { TourAnchors() }
+    fun showTourStep(step: TourStep) {
+        tourStep = step
+        if (navController.currentDestination.isTab(step.tab)) return
+        lastTab = step.tab
+        // Unlike a tap on the dock, this doesn't bring back pages that were open on the tab: the
+        // tour shows the tab itself.
+        navController.navigate(step.tab.route) {
+            popUpTo(navController.graph.findStartDestination().id)
+            launchSingleTop = true
+        }
+    }
     var showAccountMenu by rememberSaveable { mutableStateOf(false) }
     var showUpNext by rememberSaveable { mutableStateOf(false) }
     var showComments by rememberSaveable { mutableStateOf(false) }
@@ -172,7 +194,7 @@ fun FrequencyApp(
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
     val playerViewModel = viewModel { PlayerViewModel(container.playerConnection, container.libraryRepository) }
     val commentsViewModel = viewModel { CommentsViewModel(container.commentSource, container.youTubeMusic, container.libraryRepository) }
-    val lyricsViewModel = viewModel { LyricsViewModel(container.lyricsCache, container.lrcLib, container.youTubeMusic) }
+    val lyricsViewModel = viewModel { LyricsViewModel(container.lyrics) }
     // Download markers and progress for every screen. The download manager starts only when needed.
     val downloadStates by container.downloadRepository.states().collectAsStateWithLifecycle(initialValue = emptyMap())
     val downloadsActive = downloadStates.values.any { it == DownloadState.Queued || it == DownloadState.Downloading }
@@ -336,10 +358,12 @@ fun FrequencyApp(
         LocalDownloads provides downloadsView,
         LocalNowPlayingGlow provides nowPlayingGlow,
         LocalAccountPhoto provides account?.photoUrl,
+        LocalTourAnchors provides tourAnchors.takeIf { tourStep != null },
     ) {
         CoverAccent(coverAccentSeed) {
             Box(
-                Modifier
+                // During the tour, screen readers read only its card.
+                (if (tourStep != null) Modifier.clearAndSetSemantics { } else Modifier)
                     .fillMaxSize()
                     .dismissMessageOnTapElsewhere(snackbar, messageArea)
                     .background(FrequencyTheme.colors.background),
@@ -401,6 +425,7 @@ fun FrequencyApp(
                             library = container.libraryRepository,
                             appInfo = appInfo,
                             extras = settingsExtras,
+                            onTakeTour = { showTourStep(TourStep.Welcome) },
                         )
                     }
                 }
@@ -424,15 +449,15 @@ fun FrequencyApp(
                         Spacer(Modifier.height(20.dp))
                     Dock(
                         tabs = listOf(
-                            DockTab(stringResource(R.string.tab_home), Icons.Outlined.Home, Icons.Filled.Home),
-                            DockTab(stringResource(R.string.tab_search), Icons.Outlined.Search, Icons.Filled.Search),
-                            DockTab(stringResource(R.string.tab_library), Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic),
+                            DockTab(stringResource(R.string.tab_home), Icons.Outlined.Home, Icons.Filled.Home, TourAnchor.Home),
+                            DockTab(stringResource(R.string.tab_search), Icons.Outlined.Search, Icons.Filled.Search, TourAnchor.Search),
+                            DockTab(stringResource(R.string.tab_library), Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic, TourAnchor.Library),
                         ),
                         selectedIndex = (currentTab ?: lastTab).ordinal,
                         onSelect = { index -> selectTab(TopLevel.entries[index]) },
                         // The mini player only appears once something has played.
                         miniPlayer = if (playback.current != null) {
-                            { MiniPlayer(viewModel = playerViewModel, sheet = playerSheet) }
+                            { MiniPlayer(viewModel = playerViewModel, sheet = playerSheet, modifier = tourAnchor(TourAnchor.MiniPlayer)) }
                         } else {
                             null
                         },
@@ -479,6 +504,17 @@ fun FrequencyApp(
                     area = messageArea,
                 )
             }
+
+            // Over the whole app, dock and all.
+            AppTour(
+                step = tourStep,
+                anchors = tourAnchors,
+                onStep = ::showTourStep,
+                onFinish = {
+                    tourStep = null
+                    container.appScope.launch { container.settingsRepository.setHasFinishedWelcome(true) }
+                },
+            )
 
             if (showUpNext) {
                 UpNextSheet(

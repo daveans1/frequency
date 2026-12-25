@@ -69,4 +69,7 @@ class LyricsCache(db: FrequencyDatabase) {
     suspend fun get(songId: String): LyricsEntity? = dao.get(songId)
 
     suspend fun put(entry: LyricsEntity) = dao.upsert(entry)
+
+    /** Songs that needn't be asked for: lyrics are saved, or there were none when asked after [missesSince]. */
+    suspend fun settled(missesSince: Long): Set<String> = dao.settled(missesSince).toHashSet()
 }

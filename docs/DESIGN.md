@@ -1,6 +1,6 @@
 # Design
 
-_Last updated: 13 December 2026_
+_Last updated: 25 December 2026_
 
 Frequency uses the **Stack** look: heavy type, rounded cards, and album art as the main colour. The app follows the phone's light or dark setting, with a quick switch in the account menu. Light and dark share the same layout and only swap colours, so nothing moves when the theme changes.
 
@@ -126,7 +126,7 @@ Every page is made of small groups: a short grey label, the rows on one rounded 
 - **Listening:** Playback and audio, Music videos, Downloads and storage
 - **Personalise:** Appearance (theme, colour style, player colour, glow), Home and search (content language and country, hide video-only results), Comments (comment dots, hidden people)
 - **Your data:** Listening history and privacy (pause, clear), Backup and restore (back up now, weekly backup, restore)
-- **Frequency:** About (version, updates, source code, the developer, licences, privacy)
+- **Frequency:** Take the tour, About (version, updates, source code, the developer, licences, privacy)
 
 Planned, not built yet: Accounts (YouTube Music sign-in lives in the account menu for now), Lyrics, Connected apps (Android Auto, Last.fm).
 
@@ -146,8 +146,14 @@ Full screen on the player's cover tint: small song header, synced lines in big E
 - **Signed out:** comments read normally; the composer is a single line, "Sign in to post, reply and like", with a Sign in button.
 - **Turned off:** "Comments are off for this song" with one action, "Show music video comments" when a linked video has them.
 
-### Welcome (first run)
-Shown once. Logo, "Welcome to Frequency", one line on what the app is, then Theme (System / Light / Dark), Content country (taken from the phone). "Start listening" is the main button; "Sign in to YouTube Music" sits under it as optional; Skip is top right. A small line says the app is free, open source and not affiliated with YouTube or Google. In dark mode the background is brand navy.
+### First-time tour
+The first start after installing takes you through the app in six short cards (David's request, 25 December 2026). The page dims, a cyan ring lights up the thing being explained and a card beside it says what it's for, while the tour opens the tab it talks about:
+1. **Welcome:** the logo, "Welcome to Frequency", and Show me.
+2. **Home, 3. Search, 4. Library:** the tab's icon in the dock.
+5. **Your account:** the photo, top right.
+6. **Now playing:** the mini player when a song is loaded, otherwise a card on its own (a new install has nothing playing yet). It shows the player's four tools with their names: Lyrics, Up next, Comments, More.
+
+Next, or a press on the lit thing, moves on; Back goes to the stop before; Skip ends the tour for good. The rest of the page doesn't react meanwhile, and screen readers read only the card. The card never covers what it explains, and scrolls at very large text sizes. Someone who updates from an earlier version doesn't get the tour; **Settings › Take the tour** runs it any time. The app still loads Home behind the first card.
 
 ### Sign in to YouTube Music
 Opens only when you try to comment or turn on sync. Says everything works without it, lists what signing in adds (library sync, posting comments, history and recommendations), and three plain notes: you sign in on Google's own page and the sign-in stays encrypted on the phone; comments are public on YouTube under your channel name; YouTube can rarely flag accounts used in unofficial apps. Buttons: "Continue to Google sign-in" and "Not now".
@@ -189,7 +195,7 @@ Motion explains where things come from and where they go. It never decorates, an
 - **Reorder the queue:** press and drag a song's handle. The row lifts (slightly larger, darker surface), the others slide out of its way, and a haptic tick marks pick-up and each new slot.
 - **Swipe to remove** (queue, playlist, history): the row slides out, the list closes the gap, and an Undo snackbar shows for 5 seconds. In the queue the row follows only a clearly sideways finger, and goes when let go past 45% of its width, or past 25% with a fast flick; anything less springs back.
 - **Pull to refresh** on Home, Search, Library and album, artist and playlist pages (David's requests, 16 December 2026; feel taken from Telegram and Snapchat):
-  - **Tabs with a header (Home, Search, Library):** the header stays at the top and the page below it comes down with your finger, with rubber-band resistance. The logo leaves its place beside the title, grows a little (to 42 dp) with a soft shadow and drops into the middle of the space that opens under the header, while the title slides left into the logo's old place. Both move one-to-one with the pull, never ahead of the finger (David's request, 16 December 2026).
+  - **Tabs with a header (Home, Search, Library):** the header stays at the top and the page below it comes down with your finger, with rubber-band resistance. The logo leaves its place beside the title, grows a little (to 42 dp) with a soft shadow and drops into the middle of the space that opens under the header, while the title slides left into the logo's old place. Both move one-to-one with the pull, never ahead of the finger (David's request, 16 December 2026). The logo turns into the wire (see Loading) gradually along its flight, starting the moment it leaves its place, so it arrives as the wire; on the way back it turns back into the icon the same way (David's request, 25 December 2026).
   - **Pages without one (album, artist, playlist):** the whole page comes down and the logo draws itself in the space above it, the "f" first and then the wave.
   - **Release point (84 dp):** a haptic tick and a small beat. Let go there and the page springs to its loading spot, 76 dp down. Let go earlier and it springs back.
   - **Loading:** the logo turns into a wire over 0.4 s. The navy tile fades, the logo grows by 30 %, and the strokes thin and dim. A cyan-white-green band flows through them left to right every 1.6 s while the wave line gently breathes. It shows for at least 0.9 s so it never just flickers. When the new data arrives it turns back into the icon, the page springs back up and the logo settles into its place.

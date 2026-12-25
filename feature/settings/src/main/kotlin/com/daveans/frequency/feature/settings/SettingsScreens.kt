@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
@@ -85,6 +86,7 @@ fun NavGraphBuilder.settingsGraph(
     library: LibraryRepository,
     appInfo: AppInfo,
     extras: SettingsExtras,
+    onTakeTour: () -> Unit,
 ) {
     val back: () -> Unit = { navController.popBackStack() }
     listeningGraph(settingsRepository, extras, back)
@@ -108,7 +110,7 @@ fun NavGraphBuilder.settingsGraph(
             if (query.isNotBlank()) {
                 settingsSearchResults(query, results, onOpen = { entry ->
                     focusManager.clearFocus()
-                    navController.openSetting(entry)
+                    if (entry.key == Keys.TOUR) onTakeTour() else navController.openSetting(entry)
                 })
                 return@SettingsPage
             }
@@ -163,6 +165,7 @@ fun NavGraphBuilder.settingsGraph(
                 row { PageRow(R.string.settings_backup, R.string.settings_backup_summary, Icons.Rounded.Backup) { navController.navigate(BackupRoute) } }
             }
             settingsGroup(R.string.settings_group_app) {
+                row { PageRow(R.string.settings_tour, R.string.settings_tour_summary, Icons.Rounded.Explore, onTakeTour) }
                 row {
                     NavigationRow(
                         title = stringResource(R.string.settings_about),

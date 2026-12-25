@@ -66,6 +66,8 @@
     <string name="about_updates">Updates</string>
     <string name="about_more">More</string>
     <string name="history_clear_summary">Delete your history on this phone</string>
+    <string name="settings_tour">Take the tour</string>
+    <string name="settings_tour_summary">A quick look at where everything is</string>
     <string name="settings_about">About</string>
     <string name="settings_about_summary">Version, source code, licences</string>
 
@@ -260,6 +262,7 @@
     <string name="search_kw_restore">import load transfer new phone</string>
     <string name="search_kw_weekly_backup">automatic scheduled google drive</string>
     <string name="search_kw_privacy">history incognito private data</string>
+    <string name="search_kw_tour">help guide how to welcome introduction tutorial tips</string>
     <string name="search_kw_about">version info information</string>
     <string name="search_kw_updates">new version upgrade latest release</string>
     <string name="search_kw_licences">licenses open source credits gpl</string>
