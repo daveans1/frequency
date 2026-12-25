@@ -56,6 +56,11 @@ class AppTourTest {
 
     @Before
     fun setUp() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            println("UNCAUGHT on ${thread.name}: " + error.stackTraceToString())
+            previous?.uncaughtException(thread, error)
+        }
         goOffline()
         rule.mainClock.autoAdvance = false
         playback = Robolectric.buildService(PlaybackService::class.java).create()
