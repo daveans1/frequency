@@ -27,8 +27,8 @@ android {
 
     defaultConfig {
         applicationId = "com.daveans.frequency"
-        versionCode = 47
-        versionName = "0.1.46"
+        versionCode = 51
+        versionName = "0.1.50"
     }
 
     signingConfigs {
@@ -86,9 +86,6 @@ android {
         includeInBundle = false
     }
 
-    // Robolectric runs the whole app screen in tests, with real resources.
-    testOptions.unitTests.isIncludeAndroidResources = true
-
     lint {
         checkDependencies = true
         abortOnError = true
@@ -128,19 +125,4 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.androidx.test.ext.junit)
-    testImplementation(platform(libs.androidx.compose.bom))
-    testImplementation(libs.androidx.compose.ui.test.junit4)
-}
-
-tasks.withType<Test>().configureEach {
-    // Google's mirror of Maven Central, which rate-limits CI runners (see core/design).
-    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
-    systemProperty("robolectric.pixelCopyRenderMode", "hardware")
-    maxHeapSize = "2g"
-    testLogging {
-        events("failed")
-        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-    }
 }
