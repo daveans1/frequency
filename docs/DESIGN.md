@@ -108,7 +108,9 @@ Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, 
 Song header, then three quick actions (Add to playlist, Download, Share), then Start radio, Go to album, Go to artist, Sleep timer, Equalizer, Song details (quality and source), Not interested.
 
 ### Comments
-A sheet over the player showing the song's **YouTube comments**: count, sort by Top / Newest / By time, and a small "Comments from: Song · Music video" switch when the song has a linked music video (it changes only the comments shown; the app plays audio only and has no video player). Each comment shows avatar, name, the moment it mentions (if any, tap to jump), age, text, Reply and like. Names are small and grey so the comment itself leads (David, 11 December 2026). The composer has an "At 2:21" toggle (on by default) that starts the comment with that time: the time follows the song until you start typing, then stays put, and shows as a small tag inside the text box, and a one-line note "Posts publicly on YouTube as @handle". Long-press a comment (or its three dots) for Report to YouTube, Hide this person (on this phone), Copy text, and Delete on your own. Anyone can read without signing in; tapping the composer offers "Sign in to YouTube Music to comment".
+A sheet over the player showing the song's **YouTube comments**: count, sort by Top / Newest / By time, and a small "Comments from: Song · Music video" switch as the first row of the list when the song has a linked music video (it scrolls away with the comments and changes only the comments shown; the app plays audio only and has no video player). Each comment shows avatar, name, the moment it mentions (if any, tap to jump), age, text, Reply and like. Names are small and grey so the comment itself leads (David, 11 December 2026). The composer is one line: the text, an "At 2:21" toggle (off by default, lit when on) and Send. When on, the comment starts with that time: it follows the song until you start typing, then stays put. "Posts publicly on YouTube as @handle" shows under the text from the moment the keyboard opens. Long-press a comment (or its three dots) for Report to YouTube, Hide this person (on this phone), Copy text, and Delete on your own. Anyone can read without signing in; the composer is then one line, "Sign in to post, reply and like", with Sign in.
+
+The comments get the screen (David, 25 December 2026): the sheet opens to just under the status bar, with one line above the comments (sort chips and the count, no title) and one below (the composer). Both bars are see-through and the comments scroll behind them: the sheet's colour as a gradient, 98% at the outer edge, about 82% behind the controls, then fading out over 20 dp. It is a gradient, not a blur, so it keeps the "no blur" rule.
 
 ### Library
 Title with New playlist and account photo, filter chips (All, Playlists, Albums, Artists), Liked songs and Downloaded tiles, then recent items with a downloaded marker and a three-dot menu.
@@ -141,7 +143,7 @@ A sheet over the player: the playing song highlighted, "Next in queue" with Shuf
 Full screen on the player's cover tint: small song header, synced lines in big ExtraBold type with the current line larger and full-contrast, tap any line to jump, a compact seek bar and controls at the bottom, and a small "Synced lyrics from LRCLIB" credit. More holds text size and "Report wrong lyrics".
 
 ### Comments: signed out, and turned off
-- **Signed out:** comments read normally; the composer is a single button "Add a comment… Sign in", with "Reading is free. Sign in to YouTube Music to post, reply and like."
+- **Signed out:** comments read normally; the composer is a single line, "Sign in to post, reply and like", with a Sign in button.
 - **Turned off:** "Comments are off for this song" with one action, "Show music video comments" when a linked video has them.
 
 ### Welcome (first run)
@@ -175,7 +177,7 @@ Motion explains where things come from and where they go. It never decorates, an
 
 **Player**
 - The mini player in the dock and the full player are one surface. Dragging the mini player up opens the player in step with your finger; the small cover grows into the big cover card. On release it finishes opening or springs back, based on how far and how fast you moved. Tapping does the same in 320 ms. Dragging down, or Back, closes it the same way.
-- Swiping the mini player down stops playback and clears it.
+- Swiping the mini player down about its own height stops playback and clears it, with a haptic tick at the line. Sliding back up before letting go cancels.
 - **Swipe the cover to skip:** the cover follows your finger sideways and the next cover rises from 92% size behind it. It skips only past about a third of the width or after a fast fling; otherwise it springs back. The gesture locks to one direction after the first few pixels, so a downward drag closes the player and never skips by accident. A light haptic tick confirms the skip. The previous and next buttons play the same card animation.
 - Like: the heart pops (1 → 1.2 → 1) with a haptic tick. Play and pause morph into each other.
 - Seek bar: the thumb grows while you drag it. Comment dots fade in once comments load. A light tick plays when scrubbing passes a comment dot.
@@ -185,7 +187,7 @@ Motion explains where things come from and where they go. It never decorates, an
 
 **Lists**
 - **Reorder the queue:** press and drag a song's handle. The row lifts (slightly larger, darker surface), the others slide out of its way, and a haptic tick marks pick-up and each new slot.
-- **Swipe to remove** (queue, playlist, history): the row slides out, the list closes the gap, and an Undo snackbar shows for 5 seconds.
+- **Swipe to remove** (queue, playlist, history): the row slides out, the list closes the gap, and an Undo snackbar shows for 5 seconds. In the queue the row follows only a clearly sideways finger, and goes when let go past 45% of its width, or past 25% with a fast flick; anything less springs back.
 - **Pull to refresh** on Home, Search, Library and album, artist and playlist pages (David's requests, 16 December 2026; feel taken from Telegram and Snapchat):
   - **Tabs with a header (Home, Search, Library):** the header stays at the top and the page below it comes down with your finger, with rubber-band resistance. The logo leaves its place beside the title, grows a little (to 42 dp) with a soft shadow and drops into the middle of the space that opens under the header, while the title slides left into the logo's old place. Both move one-to-one with the pull, never ahead of the finger (David's request, 16 December 2026).
   - **Pages without one (album, artist, playlist):** the whole page comes down and the logo draws itself in the space above it, the "f" first and then the wave.
@@ -240,6 +242,7 @@ These rules apply to every screen, in light and dark.
 
 **Text and colour**
 - Body text contrast at least 4.5:1; large titles at least 3:1. The player's cover tint is clamped (very light in light mode, very dark in dark mode) so text on it always passes, whatever the cover.
+- **Details lines (David's request, 25 December 2026):** facts under a title ("Album, Adele, 2011") are parted by a short thin line, never a dot. Strings still join them with " • "; `DetailsText` draws the line. Under a page's title the numbers and the maker are SemiBold in the text colour. Downloads, which is all counts, shows them as figures side by side: a big number over a small label (`HeaderStats`).
 - Song titles wrap to two lines and then end with "…". No scrolling marquee text; it is hard to read and distracting.
 - Layouts are checked at 200% text size: titles wrap, rows grow taller, nothing clips.
 - "Reduce motion" in Android's settings turns off the card-stack animation and the cover tint fade.
