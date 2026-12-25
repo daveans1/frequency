@@ -19,6 +19,7 @@ import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.toBitmap
 import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.design.component.videoThumbnail
 import com.daveans.frequency.core.database.DownloadRepository
 import com.daveans.frequency.core.database.FrequencyDatabase
 import com.daveans.frequency.core.database.LibraryRepository
@@ -100,7 +101,14 @@ class FrequencyApplication : Application(), PlaybackDependencies.Provider, Singl
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components {
-                add(SavedArtworkInterceptor(context) { container.artwork })
+                add(
+                    SavedArtworkInterceptor(
+                        store = { container.artwork },
+                        loader = { SingletonImageLoader.get(context) },
+                        scope = container.appScope,
+                        online = { isOnline(context) },
+                    ),
+                )
                 add(OkHttpNetworkFetcherFactory(callFactory = { container.okHttpClient }))
             }
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
@@ -133,7 +141,7 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     val downloadRepository: DownloadRepository by lazy { DownloadRepository(database) }
     val offlinePages: OfflinePages by lazy { OfflinePages(application.filesDir.resolve("offline-pages")) }
 
-    val artwork: ArtworkStore by lazy { ArtworkStore(application) }
+    val artwork: ArtworkStore by lazy { ArtworkStore(application.filesDir) }
 
     val lyricsCache: LyricsCache by lazy { LyricsCache(database) }
 
@@ -399,6 +407,16 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
         downloadWrites.trySend { downloadRepository.remove(songId) }
     }
 
+    /** What the connection allows; when it changes, covers that couldn't be fetched are tried again. */
+    private val connection = MutableStateFlow(CoverFetch.None)
+
+    /** With "Wi-Fi only" on, mobile data still brings small covers (a few kilobytes each) for what's kept. */
+    private fun coverFetchNow(): CoverFetch = when {
+        !isOnline(application) -> CoverFetch.None
+        settings.value.downloadWifiOnly && !isUnmetered(application) -> CoverFetch.Light
+        else -> CoverFetch.Full
+    }
+
     /**
      * Keeps running parts in step with settings: content language and country for YouTube,
      * the Wi-Fi only rule for downloads, and "auto-download liked songs".
@@ -410,7 +428,17 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
         runCatching {
             connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) syncManager.sendSavedListens()
+                    val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    if (validated) syncManager.sendSavedListens()
+                    connection.value = when {
+                        !validated -> CoverFetch.None
+                        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) -> CoverFetch.Full
+                        else -> CoverFetch.Light
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    connection.value = CoverFetch.None
                 }
             })
         }
@@ -429,32 +457,41 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
             }
         }
         // Covers of everything kept on the phone are saved so they show offline: on start, and
-        // again a few seconds after the downloads or the library change.
+        // again a few seconds after the downloads, the library or the connection change.
         appScope.launch {
             delay(ARTWORK_START_DELAY_MS)
-            combine(
+            val library = combine(
                 downloadRepository.done(),
-                libraryRepository.likedSongs(),
                 libraryRepository.playlists(),
                 libraryRepository.savedAlbums(),
                 libraryRepository.savedArtists(),
-            ) { done, liked, local, albums, artists ->
+                libraryRepository.savedPlaylists(),
+            ) { done, local, albums, artists, playlists ->
                 buildSet {
                     done.forEach { it.thumbnailUrl?.let(::add) }
-                    liked.forEach { it.thumbnailUrl?.let(::add) }
                     local.forEach { it.thumbnailUrl?.let(::add) }
                     albums.forEach { it.thumbnailUrl?.let(::add) }
                     artists.forEach { it.thumbnailUrl?.let(::add) }
+                    playlists.forEach { it.playlist.thumbnailUrl?.let(::add) }
                 }
             }
-                .combine(libraryRepository.savedPlaylists()) { covers, saved -> covers + saved.mapNotNull { it.playlist.thumbnailUrl } }
+            val photos = combine(accountStore.account, channels) { account, channels ->
+                (channels.mapNotNull { it.photoUrl } + listOfNotNull(account?.photoUrl)).toSet()
+            }
+            // The download manager is made on the main thread.
+            val videos = withContext(Dispatchers.Main) { downloads.videos }
+                .map { saved -> saved.keys.mapTo(HashSet()) { videoThumbnail(it) } as Set<String> }
                 .distinctUntilChanged()
-                .collectLatest { covers ->
+            val liked = libraryRepository.likedSongs().map { songs -> songs.mapNotNullTo(HashSet()) { it.thumbnailUrl } as Set<String> }
+            val allowed = combine(connection, settings.map { it.downloadWifiOnly }) { network, wifiOnly -> network to wifiOnly }.distinctUntilChanged()
+            combine(library, photos, videos, liked) { covers, faces, frames, likes -> (faces + frames + covers) to likes }
+                .combine(allowed) { covers, network -> covers to network }
+                .distinctUntilChanged()
+                .collectLatest { (covers, _) ->
+                    val (essential, likes) = covers
                     delay(ARTWORK_SETTLE_MS)
                     val pages = withContext(Dispatchers.IO) { offlinePages.thumbnails() }
-                    artwork.sync(covers + pages) {
-                        isOnline(application) && (!settings.value.downloadWifiOnly || isUnmetered(application))
-                    }
+                    artwork.sync(essential, likes + pages, SingletonImageLoader.get(application), application) { coverFetchNow() }
                 }
         }
         // Liked songs download by themselves when the setting is on (checked on start and on each like).

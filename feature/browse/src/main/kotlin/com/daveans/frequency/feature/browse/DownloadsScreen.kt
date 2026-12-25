@@ -45,6 +45,7 @@ import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SecondaryButton
+import com.daveans.frequency.core.design.component.videoThumbnail
 import com.daveans.frequency.core.design.music.CollectionHeader
 import com.daveans.frequency.core.design.music.CoverStyle
 import com.daveans.frequency.core.design.music.LocalDownloads
@@ -359,7 +360,7 @@ private fun VideoRow(video: DownloadedVideo, onClick: () -> Unit, onMore: () -> 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Cover(
-            "https://i.ytimg.com/vi/${video.videoId}/mqdefault.jpg",
+            videoThumbnail(video.videoId),
             modifier = Modifier.width(96.dp).height(54.dp),
             size = null,
             fallbackUrl = video.song.thumbnailUrl,
