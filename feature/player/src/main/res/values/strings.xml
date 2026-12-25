@@ -25,7 +25,7 @@
     <string name="player_try_another">Try another method</string>
     <string name="player_unavailable">This song isn\'t available</string>
     <string name="player_network_title">Connection problem</string>
-    <string name="player_network_detail">Can\'t reach YouTube. Resumes when you\'re back online. Downloads still play.</string>
+    <string name="player_network_detail">Resumes when you\'re back online. Downloads still play.</string>
     <string name="player_error_other">Something went wrong (%1$s)</string>
     <string name="player_try_again">Try again</string>
     <string name="up_next_title">Up next</string>

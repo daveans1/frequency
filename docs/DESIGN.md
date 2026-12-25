@@ -181,6 +181,7 @@ Motion explains where things come from and where they go. It never decorates, an
 - **Swipe the cover to skip:** the cover follows your finger sideways and the next cover rises from 92% size behind it. It skips only past about a third of the width or after a fast fling; otherwise it springs back. The gesture locks to one direction after the first few pixels, so a downward drag closes the player and never skips by accident. A light haptic tick confirms the skip. The previous and next buttons play the same card animation.
 - Like: the heart pops (1 → 1.2 → 1) with a haptic tick. Play and pause morph into each other.
 - Seek bar: the thumb grows while you drag it. Comment dots fade in once comments load. A light tick plays when scrubbing passes a comment dot.
+- **Little room left** (an error card, a small phone, a two-line title): the cover gets smaller and stays centred. It never lies over the Song/Video switch or the title. The error card takes the seek bar's place and stays low, with its one button beside the words (under them at very large text sizes), so on most phones the cover keeps its size.
 - Cover tint: the player background fades to the new song's tint over 400 ms.
 - Lyrics: the current line glides to the middle and grows to full size and contrast.
 
