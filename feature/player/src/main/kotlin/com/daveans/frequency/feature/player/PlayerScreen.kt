@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -79,7 +78,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -91,6 +92,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -497,7 +499,7 @@ private fun CoverStack(
 
     // A playing video takes its own shape (usually 16:9) instead of the square cover.
     val aspect = if (showVideo) state.videoAspect() else 1f
-    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(aspect)) {
+    BoxWithConstraints(modifier.fitAspect(aspect)) {
         val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val dragFraction = (abs(offset.value) / widthPx).coerceIn(0f, 1f)
         if (nextSong != null && !reduceMotion) {
@@ -549,6 +551,18 @@ private fun CoverStack(
             )
         }
     }
+}
+
+/**
+ * The largest box of this shape (width / height) that fits the room there is. Unlike `aspectRatio`
+ * it never grows past the height, so with little room left the cover gets smaller instead of
+ * lying over the Song/Video switch and the title.
+ */
+internal fun Modifier.fitAspect(aspect: Float): Modifier = layout { measurable, constraints ->
+    val byHeight = if (constraints.hasBoundedHeight) constraints.maxHeight * aspect else Float.POSITIVE_INFINITY
+    val width = minOf(constraints.maxWidth.toFloat(), byHeight)
+    val placeable = measurable.measure(Constraints.fixed(width.roundToInt(), (width / aspect).roundToInt()))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** The corner of [FrequencyShapes.Card], for the glow to follow. */
@@ -713,43 +727,58 @@ private fun LikeButton(liked: Boolean, onToggle: () -> Unit) {
     }
 }
 
+/** Takes the seek bar's place when the song can't play. Kept low, so the cover keeps its size. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ErrorCard(error: PlaybackError, onRetry: () -> Unit, onTryAnother: () -> Unit, onSkip: () -> Unit) {
-    val colors = FrequencyTheme.colors
+internal fun ErrorCard(error: PlaybackError, onRetry: () -> Unit, onTryAnother: () -> Unit, onSkip: () -> Unit) {
+    val tryAgain = stringResource(R.string.player_try_again)
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp)
+            .padding(top = 12.dp, bottom = 4.dp)
             .clip(FrequencyShapes.Card)
-            .background(colors.surface)
-            .padding(16.dp),
+            .background(FrequencyTheme.colors.surface)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         when (error) {
             PlaybackError.Blocked -> {
-                Text(stringResource(R.string.player_blocked_title), style = FrequencyTheme.type.bodyStrong, color = colors.text)
-                Text(stringResource(R.string.player_blocked_detail), style = FrequencyTheme.type.caption, color = colors.textSecondary)
+                ErrorText(stringResource(R.string.player_blocked_title), stringResource(R.string.player_blocked_detail))
                 // Buttons move to a second line on narrow screens instead of squeezing their text.
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryButton(stringResource(R.string.player_try_another), onTryAnother)
-                    SecondaryButton(stringResource(R.string.player_try_again), onRetry)
+                    SecondaryButton(tryAgain, onRetry)
                 }
             }
-            PlaybackError.Unavailable -> {
-                Text(stringResource(R.string.player_unavailable), style = FrequencyTheme.type.bodyStrong, color = colors.text)
-                SecondaryButton(stringResource(R.string.player_next), onSkip)
-            }
-            PlaybackError.Offline -> {
-                Text(stringResource(R.string.player_network_title), style = FrequencyTheme.type.bodyStrong, color = colors.text)
-                Text(stringResource(R.string.player_network_detail), style = FrequencyTheme.type.caption, color = colors.textSecondary)
-                SecondaryButton(stringResource(R.string.player_try_again), onRetry)
-            }
-            is PlaybackError.Other -> {
-                Text(stringResource(R.string.player_error_other, error.detail), style = FrequencyTheme.type.bodyStrong, color = colors.text)
-                SecondaryButton(stringResource(R.string.player_try_again), onRetry)
-            }
+            PlaybackError.Unavailable ->
+                ErrorWithButton(stringResource(R.string.player_unavailable), null, stringResource(R.string.player_next), onSkip)
+            PlaybackError.Offline ->
+                ErrorWithButton(stringResource(R.string.player_network_title), stringResource(R.string.player_network_detail), tryAgain, onRetry)
+            is PlaybackError.Other ->
+                ErrorWithButton(stringResource(R.string.player_error_other, error.detail), null, tryAgain, onRetry)
         }
+    }
+}
+
+/** The words with their one button beside them, or under them when the phone's text is very large. */
+@Composable
+private fun ErrorWithButton(title: String, detail: String?, button: String, onClick: () -> Unit) {
+    if (LocalDensity.current.fontScale > 1.3f) {
+        ErrorText(title, detail)
+        SecondaryButton(button, onClick)
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            ErrorText(title, detail, Modifier.weight(1f))
+            SecondaryButton(button, onClick)
+        }
+    }
+}
+
+@Composable
+private fun ErrorText(title: String, detail: String?, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.text)
+        if (detail != null) Text(detail, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
     }
 }
 
