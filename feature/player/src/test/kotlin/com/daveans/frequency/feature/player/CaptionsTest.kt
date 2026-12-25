@@ -31,10 +31,12 @@ class CaptionsTest {
     }
 
     @Test
-    fun `caption size follows the window`() {
-        assertEquals(9f, smallWindowCaptionSp(100f), 0.01f)
-        assertEquals(13.2f, smallWindowCaptionSp(240f), 0.01f)
-        assertEquals(18f, smallWindowCaptionSp(600f), 0.01f)
+    fun `captions stay small in a small window`() {
+        assertEquals(8f, smallWindowCaptionSp(100f), 0.01f)
+        assertEquals(10.08f, smallWindowCaptionSp(240f), 0.01f)
+        assertEquals(12f, smallWindowCaptionSp(600f), 0.01f)
+        assertEquals(1, smallWindowCaptionLines(16f / 9f))
+        assertEquals(2, smallWindowCaptionLines(9f / 16f))
     }
 
     @Test
