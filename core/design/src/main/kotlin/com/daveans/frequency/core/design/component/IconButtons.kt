@@ -89,7 +89,7 @@ fun AccountAvatarButton(
     IconButton(onClick = onClick, modifier = modifier.size(FrequencyDimens.MinTouchTarget)) {
         val photo = LocalAccountPhoto.current
         Box(
-            modifier = Modifier
+            modifier = tourAnchor(TourAnchor.Account)
                 .size(34.dp)
                 .clip(CircleShape)
                 .background(FrequencyTheme.colors.surface)

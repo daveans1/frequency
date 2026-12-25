@@ -86,7 +86,7 @@ android {
         includeInBundle = false
     }
 
-    // Robolectric runs the saved-cover tests with real image files.
+    // Robolectric runs the saved-cover tests with real image files, and the tour in the real app.
     testOptions.unitTests.isIncludeAndroidResources = true
 
     lint {
@@ -130,6 +130,8 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 }
 
 tasks.withType<Test>().configureEach {

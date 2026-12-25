@@ -67,7 +67,18 @@ class MainActivity : ComponentActivity() {
                 settings = userSettings,
                 appInfoVersionName = BuildConfig.VERSION_NAME,
                 appInfoVersionCode = BuildConfig.VERSION_CODE,
+                newInstall = newInstall,
             )
         }
+    }
+
+    /**
+     * Installed and never updated since. Someone who already used the app before it had a tour
+     * got here through an update, and isn't interrupted by it.
+     */
+    private val newInstall: Boolean by lazy {
+        runCatching { packageManager.getPackageInfo(packageName, 0) }
+            .map { it.firstInstallTime == it.lastUpdateTime }
+            .getOrDefault(false)
     }
 }
