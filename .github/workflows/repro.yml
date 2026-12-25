@@ -18,7 +18,7 @@ jobs:
           echo "=====BEGIN"
           grep -vE "permission|checkKotlin|^:" out.txt | grep -nE "^e: |FAILED|PASSED|^BUILD|AssertionError|Exception:" | head -60
           grep -hE "tests=" -r --include=*.xml */*/build/test-results app/build/test-results | grep "<testsuite " | cut -c1-200
-          for f in $(ls app/build/test-results/*/*MiniPlayerUndo*.xml); do head -c 60000 $f; done
+          for f in $(ls app/build/test-results/*/*MiniPlayerUndo*.xml); do grep -E 'SCENARIO|<testcase|<failure' $f; done
           tail -30 out.txt
       - uses: actions/upload-artifact@v5
         if: always()

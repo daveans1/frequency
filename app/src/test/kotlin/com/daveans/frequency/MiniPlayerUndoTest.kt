@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.daveans.frequency.core.model.ArtistRef
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.player.PlaybackService
+import com.daveans.frequency.feature.settings.AppUpdate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -91,5 +92,60 @@ class MiniPlayerUndoTest {
         rule.onNodeWithText("Undo").performClick()
         settle(1_000)
         assertEquals(songs.map { it.id }, connection.state.value.queue.map { it.id })
+    }
+
+    private val container get() = ApplicationProvider.getApplicationContext<FrequencyApplication>().container
+
+    private fun swipe(steps: Int = 20, dy: Float = 10f, cancelled: Boolean = false) =
+        rule.onAllNodesWithText("Song 1").onFirst().performTouchInput {
+            down(center)
+            repeat(steps) { moveBy(androidx.compose.ui.geometry.Offset(0f, dy), 16) }
+            if (cancelled) cancel() else up()
+        }
+
+    private fun report(name: String) {
+        val seen = StringBuilder()
+        repeat(16) {
+            settle(300)
+            seen.append(if (rule.onAllNodesWithText("Undo").fetchSemanticsNodes().isEmpty()) '-' else 'U')
+        }
+        println("SCENARIO $name: undo each 300ms=$seen queue=${container.playerConnection.state.value.queue.size}")
+    }
+
+    private fun banner(n: Int) {
+        val flow = UpdateManager::class.java.getDeclaredField("_announcements").apply { isAccessible = true }.get(container.updateManager)
+        @Suppress("UNCHECKED_CAST")
+        (flow as kotlinx.coroutines.flow.MutableSharedFlow<AppUpdate>).tryEmit(AppUpdate("0.2.$n", null, "https://example.com/a.apk", "https://example.com", 1L))
+        settle(300)
+    }
+
+    @Test fun plain() { swipe(); report("plain") }
+
+    @Test fun flick() { swipe(3, 70f); report("flick") }
+
+    @Test fun cancelled() { swipe(cancelled = true); report("touch cancelled by the system") }
+
+    @Test fun oneBanner() { banner(1); swipe(); report("update banner showing") }
+
+    @Test fun twoBanners() { banner(1); banner(2); swipe(); report("two banners waiting") }
+
+    @Test fun library() {
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Library")).performClick()
+        settle(1_000)
+        swipe()
+        report("library tab")
+    }
+
+    @Test fun touchSoonAfter() {
+        swipe()
+        settle(900)
+        rule.onNodeWithText("For you").performTouchInput { down(center); up() }
+        report("touch elsewhere 0.9s later")
+    }
+
+    @Test fun oneSong() {
+        container.playerConnection.play(songs.take(1)); settle(1_000)
+        swipe()
+        report("one song")
     }
 }
