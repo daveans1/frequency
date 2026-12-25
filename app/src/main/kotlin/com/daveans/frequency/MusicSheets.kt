@@ -132,7 +132,7 @@ fun SongOptionsSheet(
                 Column(Modifier.weight(1f)) {
                     Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        listOfNotNull(song.artistsText.takeIf { it.isNotBlank() }, song.album?.title).joinToString(" · "),
+                        listOfNotNull(song.artistsText.takeIf { it.isNotBlank() }, song.album?.title).joinToString(" • "),
                         style = FrequencyTheme.type.caption,
                         color = colors.textSecondary,
                         maxLines = 1,
@@ -379,7 +379,7 @@ fun ItemOptionsSheet(
 @Composable
 fun SongInfoSheet(
     song: Song,
-    /** "Opus · 160 kbps" when this is the song playing, else null. */
+    /** "Opus • 160 kbps" when this is the song playing, else null. */
     audio: String?,
     onDismiss: () -> Unit,
     facts: suspend (Song) -> SongFacts? = { null },

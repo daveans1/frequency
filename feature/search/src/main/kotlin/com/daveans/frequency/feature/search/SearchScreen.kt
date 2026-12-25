@@ -322,7 +322,11 @@ private fun LazyListScope.results(
             }
             if (results.top == null && results.items.isEmpty()) {
                 item {
-                    EmptyState(message = stringResource(R.string.search_no_results), modifier = Modifier.padding(top = 8.dp))
+                    EmptyState(
+                        message = stringResource(R.string.search_no_results),
+                        detail = stringResource(R.string.search_no_results_detail),
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                 }
             }
             results.top?.let { top ->

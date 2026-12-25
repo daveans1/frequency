@@ -4,7 +4,7 @@
     <string name="downloads_channel_description">Download progress</string>
     <string name="widget_channel">Widget</string>
     <string name="widget_starting">Starting Frequency…</string>
-    <string name="widget_nothing_to_play">Open Frequency to find music</string>
+    <string name="widget_nothing_to_play">Open Frequency to find something to play</string>
     <string name="notification_like">Like</string>
     <string name="notification_unlike">Remove like</string>
     <string name="notification_repeat_off">Repeat is off</string>

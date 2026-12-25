@@ -106,7 +106,6 @@ internal fun DownloadAllButton(songs: List<Song>) {
 @Composable
 internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFindMusic: () -> Unit) {
     val actions = LocalMusicActions.current
-    val context = LocalContext.current
     val list by deps.downloads.all().collectAsStateWithLifecycle(initialValue = null)
     val bytes by deps.downloads.bytesUsed().collectAsStateWithLifecycle(initialValue = 0L)
     val limitMb by deps.downloadLimitMb.collectAsStateWithLifecycle()
@@ -131,16 +130,15 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
         val doneVideos = shownVideos.filter { it.state == DownloadState.Done }.map { it.song }
         val videoBytes = videos.sumOf { it.bytes }
         item(key = "header") {
-            val used = android.text.format.Formatter.formatShortFileSize(context, bytes + videoBytes)
-            val limit = android.text.format.Formatter.formatShortFileSize(context, limitMb * 1024 * 1024)
             CollectionHeader(
                 title = title,
                 source = source,
-                details = if (videos.isEmpty()) {
-                    stringResource(R.string.downloads_details, allDone.size, used, limit)
-                } else {
-                    stringResource(R.string.downloads_details_videos, allDone.size, videos.count { it.state == DownloadState.Done }, used, limit)
-                },
+                details = downloadsDetails(
+                    songs = allDone.size,
+                    videos = videos.count { it.state == DownloadState.Done },
+                    usedBytes = bytes + videoBytes,
+                    limitBytes = limitMb * 1024 * 1024,
+                ),
                 coverUrls = allDone.take(4).map { it.song.thumbnailUrl },
                 coverStyle = CoverStyle.Mosaic,
                 onPlay = if (onVideos) {
@@ -235,6 +233,30 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
             DownloadsNote()
         }
     }
+}
+
+/**
+ * The lines under the Downloads title: "334 songs and 1 video, ready offline", then
+ * "1.3 GB of 11 GB used". A kind with nothing saved is left out rather than counted as 0.
+ */
+@Composable
+private fun downloadsDetails(songs: Int, videos: Int, usedBytes: Long, limitBytes: Long): String {
+    val context = LocalContext.current
+    val songCount = pluralStringResource(R.plurals.browse_song_count, songs, songs)
+    val videoCount = pluralStringResource(R.plurals.downloads_video_count, videos, videos)
+    val saved = when {
+        songs > 0 && videos > 0 -> stringResource(R.string.downloads_ready_both, songCount, videoCount)
+        songs > 0 -> stringResource(R.string.downloads_ready, songCount)
+        videos > 0 -> stringResource(R.string.downloads_ready, videoCount)
+        else -> null
+    }
+    val limit = android.text.format.Formatter.formatShortFileSize(context, limitBytes)
+    val space = if (usedBytes > 0) {
+        stringResource(R.string.downloads_space_used, android.text.format.Formatter.formatShortFileSize(context, usedBytes), limit)
+    } else {
+        stringResource(R.string.downloads_space_empty, limit)
+    }
+    return listOfNotNull(saved, space).joinToString("\n")
 }
 
 @Composable
