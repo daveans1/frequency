@@ -2,10 +2,7 @@ package com.daveans.frequency
 
 import android.content.ComponentName
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.Looper
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -20,7 +17,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.daveans.frequency.core.model.ArtistRef
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.player.PlaybackService
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -33,11 +29,13 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.SQLiteMode
 
 /** The real app screen, with the real playback service: pulling the mini player down shows Undo. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "w400dp-h800dp-xhdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@SQLiteMode(SQLiteMode.Mode.LEGACY)
 class MiniPlayerUndoTest {
     private val service = object : ExternalResource() {
         override fun before() {
@@ -63,15 +61,6 @@ class MiniPlayerUndoTest {
         }
     }
 
-    private fun shot(name: String) {
-        runCatching {
-            val image = rule.onAllNodesWithTagRoot().captureToImage().asAndroidBitmap()
-            File("build/shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }.onFailure { println("SHOT $name failed: $it") }
-    }
-
-    private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTagRoot() = onRoot()
-
     @Before
     fun play() {
         rule.mainClock.autoAdvance = false
@@ -86,7 +75,6 @@ class MiniPlayerUndoTest {
     fun `pulling the mini player down shows Undo, and Undo brings the queue back`() {
         val app = ApplicationProvider.getApplicationContext<FrequencyApplication>()
         val connection = app.container.playerConnection
-        shot("1-before")
         println("TREE before:\n" + rule.onRoot().printToString())
         rule.onAllNodesWithText("Song 1").onFirst().performTouchInput {
             down(center)
@@ -95,7 +83,6 @@ class MiniPlayerUndoTest {
         }
         for (step in 1..6) {
             settle(if (step == 1) 100 else 300)
-            shot("2-after-$step")
             println("MESSAGE step $step: " + rule.onAllNodesWithText("Undo").fetchSemanticsNodes().size)
         }
         println("STATE after swipe: ${connection.state.value.queue.size}")
@@ -103,7 +90,6 @@ class MiniPlayerUndoTest {
         assertTrue(connection.state.value.queue.isEmpty())
         rule.onNodeWithText("Undo").performClick()
         settle(1_000)
-        shot("3-undone")
         assertEquals(songs.map { it.id }, connection.state.value.queue.map { it.id })
     }
 }
