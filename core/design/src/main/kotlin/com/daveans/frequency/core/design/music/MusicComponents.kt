@@ -46,8 +46,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.R
 import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.DetailsText
 import com.daveans.frequency.core.design.component.FilledRoundButton
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.HeaderStat
+import com.daveans.frequency.core.design.component.HeaderStats
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SongRow
@@ -183,7 +186,7 @@ fun BrowseItemRow(
         )
         Column(Modifier.weight(1f)) {
             Text(item.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            DetailsText(subtitle, style = FrequencyTheme.type.caption, color = colors.textSecondary)
         }
         if (onMore != null) {
             FrequencyIconButton(
@@ -229,13 +232,7 @@ fun ItemTile(
             overflow = TextOverflow.Ellipsis,
             textAlign = if (round) TextAlign.Center else TextAlign.Start,
         )
-        Text(
-            itemSubtitle(item),
-            style = FrequencyTheme.type.caption,
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        DetailsText(itemSubtitle(item), style = FrequencyTheme.type.caption, color = colors.textSecondary)
     }
 }
 
@@ -339,6 +336,8 @@ fun CollectionHeader(
     onShuffle: (() -> Unit)?,
     modifier: Modifier = Modifier,
     emptyIcon: ImageVector? = null,
+    /** Figures to show under the title, for a page that is all counts (Downloads). */
+    stats: List<HeaderStat> = emptyList(),
     /** What this page plays; its cover glows while music started from it plays. */
     source: QueueSource? = null,
     secondaryActions: @Composable RowScope.() -> Unit = {},
@@ -371,16 +370,17 @@ fun CollectionHeader(
             modifier = Modifier.semantics { heading() },
         )
         if (!details.isNullOrBlank()) {
-            Text(
+            DetailsText(
                 details,
                 style = FrequencyTheme.type.body,
                 color = colors.textSecondary,
+                strong = colors.text,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = 6.dp),
             )
         }
+        if (stats.isNotEmpty()) HeaderStats(stats, Modifier.padding(top = 12.dp))
         Row(
             Modifier.fillMaxWidth().padding(top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

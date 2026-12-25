@@ -86,6 +86,9 @@ android {
         includeInBundle = false
     }
 
+    // Robolectric runs the saved-cover tests with real image files.
+    testOptions.unitTests.isIncludeAndroidResources = true
+
     lint {
         checkDependencies = true
         abortOnError = true
@@ -125,4 +128,15 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.ext.junit)
+}
+
+tasks.withType<Test>().configureEach {
+    // From Google's mirror, because Maven Central rate-limits CI (see core/design).
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }

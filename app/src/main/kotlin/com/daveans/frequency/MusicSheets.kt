@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.database.LocalPlaylist
 import com.daveans.frequency.core.design.component.Cover
+import com.daveans.frequency.core.design.component.DetailsText
 import com.daveans.frequency.core.design.component.NavigationRow
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.SongOptionExtra
@@ -131,12 +132,10 @@ fun SongOptionsSheet(
                 Cover(resizeThumbnail(song.thumbnailUrl, 160), size = 56.dp)
                 Column(Modifier.weight(1f)) {
                     Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        listOfNotNull(song.artistsText.takeIf { it.isNotBlank() }, song.album?.title).joinToString(" · "),
+                    DetailsText(
+                        listOfNotNull(song.artistsText.takeIf { it.isNotBlank() }, song.album?.title).joinToString(" • "),
                         style = FrequencyTheme.type.caption,
                         color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -321,7 +320,7 @@ fun ItemOptionsSheet(
                 )
                 Column(Modifier.weight(1f)) {
                     Text(item.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(itemSubtitle(item), style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    DetailsText(itemSubtitle(item), style = FrequencyTheme.type.caption, color = colors.textSecondary)
                 }
             }
             val quick = listOfNotNull(
@@ -467,11 +466,12 @@ private fun formatPlays(count: Long): String = NumberFormat.getIntegerInstance()
 private fun InfoRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = FrequencyTheme.type.body, color = FrequencyTheme.colors.textSecondary, modifier = Modifier.padding(end = 16.dp))
-        Text(
+        DetailsText(
             value,
             style = FrequencyTheme.type.bodyStrong,
             color = FrequencyTheme.colors.text,
             textAlign = TextAlign.End,
+            maxLines = Int.MAX_VALUE,
             modifier = Modifier.weight(1f),
         )
     }

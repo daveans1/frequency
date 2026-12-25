@@ -612,9 +612,11 @@ private fun ToolTile(
 internal fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: List<Long>) {
     val colors = FrequencyTheme.colors
     val position by viewModel.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
+    // Until the song has loaded its length may be unknown: the bar stays empty and can't be moved.
+    val known = state.durationMs > 0
     val duration = state.durationMs.coerceAtLeast(1L)
     var dragging by remember { mutableStateOf<Float?>(null) }
-    val fraction = dragging ?: (position.toFloat() / duration).coerceIn(0f, 1f)
+    val fraction = if (!known) 0f else dragging ?: (position.toFloat() / duration).coerceIn(0f, 1f)
     val thumb by animateFloatAsState(if (dragging != null) 16f else 10f, label = "thumb")
     val label = stringResource(R.string.player_seek)
 
@@ -626,18 +628,18 @@ internal fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: 
                 .semantics {
                     contentDescription = label
                     progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-                    setProgress { target ->
+                    if (known) setProgress { target ->
                         viewModel.connection.seekTo((target * duration).toLong())
                         true
                     }
                 }
                 .pointerInput(duration) {
-                    detectTapGestures { pos ->
+                    if (known) detectTapGestures { pos ->
                         viewModel.connection.seekTo((pos.x / size.width * duration).toLong())
                     }
                 }
                 .pointerInput(duration) {
-                    detectHorizontalDragGestures(
+                    if (known) detectHorizontalDragGestures(
                         onDragStart = { pos -> dragging = (pos.x / size.width).coerceIn(0f, 1f) },
                         onDragEnd = {
                             dragging?.let { viewModel.connection.seekTo((it * duration).toLong()) }
@@ -670,9 +672,9 @@ internal fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: 
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            val shown = (fraction * duration).toLong()
+            val shown = if (known) (fraction * duration).toLong() else position
             Text(formatTime(shown), style = FrequencyTheme.type.caption, color = colors.textSecondary, modifier = Modifier.weight(1f))
-            Text("-" + formatTime((duration - shown).coerceAtLeast(0)), style = FrequencyTheme.type.caption, color = colors.textSecondary)
+            Text(if (known) "-" + formatTime((duration - shown).coerceAtLeast(0)) else "-:--", style = FrequencyTheme.type.caption, color = colors.textSecondary)
         }
     }
 }

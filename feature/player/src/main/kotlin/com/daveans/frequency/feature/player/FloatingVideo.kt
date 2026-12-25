@@ -105,7 +105,7 @@ internal object FloatingVideo {
         val (width, height) = bounds.fit(bounds.startWidth)
 
         val video = TextureView(app)
-        val caption = captionView(app, ::dp)
+        val caption = captionView(app, smallWindowCaptionLines(ratio), ::dp)
         val controls = Controls(app, ::dp)
         val frame = FrameLayout(app).apply {
             setBackgroundColor(Color.BLACK)
@@ -117,11 +117,12 @@ internal object FloatingVideo {
             elevation = dp(8f)
             keepScreenOn = true
             addView(video, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            val inset = dp(6f).roundToInt()
+            val side = dp(8f).roundToInt()
+            val edge = dp(3f).roundToInt()
             addView(
                 caption,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-                    .apply { setMargins(inset, inset, inset, inset) },
+                    .apply { setMargins(side, edge, side, edge) },
             )
             // The text follows the window's size when it is pinched.
             addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
@@ -184,17 +185,14 @@ internal object FloatingVideo {
             }
     }
 
-    private fun captionView(context: Context, dp: (Float) -> Float) = TextView(context).apply {
+    private fun captionView(context: Context, lines: Int, dp: (Float) -> Float) = TextView(context).apply {
         setTextColor(Color.WHITE)
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        maxLines = 2
+        maxLines = lines
         ellipsize = TextUtils.TruncateAt.END
-        setPadding(dp(8f).roundToInt(), dp(3f).roundToInt(), dp(8f).roundToInt(), dp(3f).roundToInt())
-        background = GradientDrawable().apply {
-            cornerRadius = dp(6f)
-            setColor(Color.argb(153, 0, 0, 0))
-        }
+        // A shadow instead of a box keeps the text readable and the video in view.
+        setShadowLayer(dp(2f), 0f, 0f, Color.BLACK)
         visibility = View.GONE
     }
 
