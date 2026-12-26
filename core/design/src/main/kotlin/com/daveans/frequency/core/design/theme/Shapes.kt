@@ -16,15 +16,20 @@ object FrequencyShapes {
 object FrequencyDimens {
     val ScreenPadding = 20.dp
     val MinTouchTarget = 48.dp
-    val DockCornerRadius = 24.dp
+    /** The mini player's card: its cover's corner and the room around that. */
+    val DockCornerRadius = 22.dp
     val DockTabsHeight = 64.dp
-    val DockMargin = 12.dp
+    /** Beside the mini player's card. */
+    val DockMargin = 10.dp
 
-    /** Space under every scrolling list so the last row is never hidden behind the dock. */
-    val DockClearance = DockTabsHeight + DockMargin * 2
+    /** Between the mini player's card and the tab bar. */
+    val MiniPlayerGap = 8.dp
 
-    /** Extra height the dock gains when the mini player is in it. */
-    val MiniPlayerHeight = 62.dp
+    /** Space under every scrolling list so the last row is never hidden behind the tab bar. */
+    val DockClearance = DockTabsHeight + MiniPlayerGap
+
+    /** What the mini player adds to that: its card and the gap under it. */
+    val MiniPlayerHeight = 66.dp + MiniPlayerGap
 }
 
 /**

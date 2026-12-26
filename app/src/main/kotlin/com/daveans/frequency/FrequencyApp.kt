@@ -13,13 +13,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -45,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -481,21 +476,11 @@ fun FrequencyApp(
 
                 AnimatedVisibility(
                     visible = currentTab != null || destination.isBrowsePage() || destination.isSettingsPage(),
-                    enter = fadeIn(FrequencyMotion.enter()) + slideInVertically(FrequencyMotion.enter()) { it / 2 },
+                    enter = fadeIn(FrequencyMotion.enter()) + slideInVertically(FrequencyMotion.enter()) { it },
                     exit = fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT)) +
-                        slideOutVertically(FrequencyMotion.exit(FrequencyMotion.SHORT)) { it / 2 },
+                        slideOutVertically(FrequencyMotion.exit(FrequencyMotion.SHORT)) { it },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    // A fade behind the floating dock, so pages scrolling under it don't show through
-                    // the gaps around and below it.
-                    val fade = FrequencyTheme.colors.background
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(Brush.verticalGradient(0f to fade.copy(alpha = 0f), 0.3f to fade.copy(alpha = 0.9f), 0.55f to fade))
-                            .navigationBarsPadding(),
-                    ) {
-                        Spacer(Modifier.height(20.dp))
                     Dock(
                         tabs = listOf(
                             DockTab(stringResource(R.string.tab_home), Icons.Outlined.Home, Icons.Filled.Home, TourAnchor.Home),
@@ -512,8 +497,10 @@ fun FrequencyApp(
                         },
                         aura = auraColors,
                         auraActive = settings.glowWhilePlaying && playback.isPlaying && playback.current != null,
+                        // The mini player's card becomes the full player's.
+                        cardModifier = playerSheet.cardPlace(),
+                        expansion = { playerSheet.fraction },
                     )
-                    }
                 }
 
                 PlayerOverlay(
