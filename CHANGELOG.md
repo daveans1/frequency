@@ -1,0 +1,198 @@
+# Changelog
+
+What each version brings, for the people who use Frequency. The app shows these lines under
+Settings › About when there's an update, and each GitHub release uses its version's lines.
+
+To add a version, put it at the top as `## ` and the version number. Under it, write one line per
+change, starting `- New: `, `- Improved: ` or `- Fixed: `:
+
+- Say what's different for the person using the app, not how it was built.
+- One plain sentence, under 120 characters, with no links, names or code.
+- Leave out changes nobody would notice.
+
+## 0.1.61
+- Improved: What's new is easier to read, and covers every version since the one you have.
+
+## 0.1.60
+- New: Go to artist lets you pick which one when a song has several.
+- Improved: Release dates show the day and month.
+
+## 0.1.59
+- Fixed: The search field in Downloads, playlists and Liked songs no longer hides behind the keyboard.
+- Improved: The download sheet is clearer about how much space your downloads already use.
+
+## 0.1.58
+- Fixed: The cover no longer stays tilted after a small swipe.
+- Improved: An ordinary flick on the cover changes the song.
+
+## 0.1.57
+- New: Lyrics pass faintly behind the header and the controls.
+- Improved: Comments open at half the screen, and fill it when you scroll up.
+- Improved: Replies line up under the comment they answer.
+
+## 0.1.56
+- Fixed: More of your plays reach your YouTube Music history.
+- Improved: The account menu no longer lists plays that didn't count.
+
+## 0.1.55
+- Improved: Pull to refresh turns the logo into a flowing line as you pull.
+
+## 0.1.54
+- New: Downloads keep their lyrics, so you can sing along offline.
+- Fixed: Songs no longer go a week without lyrics because of one failed search.
+
+## 0.1.53
+- New: A short tour shows you around. Take it any time from Settings.
+
+## 0.1.52
+- Fixed: The cover no longer sits on top of the song's title when a song can't play.
+
+## 0.1.51
+- Improved: Comments fill the screen, behind see-through bars.
+
+## 0.1.50
+- Fixed: Songs no longer leave the queue by accident when you scroll.
+- Improved: The mini player takes a longer swipe down to clear, so it stays until you mean it.
+
+## 0.1.49
+- Improved: Lyrics in the small video window are smaller, so they no longer cover the video.
+
+## 0.1.48
+- Improved: Downloads shows your songs, videos and space used as clear figures.
+- Improved: Thin lines replace the dots between details across the app.
+
+## 0.1.47
+- Fixed: Covers you've seen before still show when you're offline.
+- Fixed: The seek bar no longer looks full before a song has loaded.
+
+## 0.1.46
+- New: Lyrics show in the small video window.
+- Improved: Switching from video to song no longer pauses the music.
+- Improved: Hold speeds open right under their line in the video menu.
+
+## 0.1.45
+- Fixed: Covers on the lock screen no longer go blank.
+
+## 0.1.44
+- Fixed: Plays that YouTube Music ignored are sent again another way.
+
+## 0.1.43
+- New: Songs you play offline are added to your YouTube Music history once you're back online.
+- Fixed: Plays are no longer lost on a slow connection.
+
+## 0.1.42
+- Improved: The logo follows your finger exactly when you pull to refresh.
+
+## 0.1.41
+- Improved: The page title stays in place when you pull to refresh.
+
+## 0.1.40
+- Fixed: Plays show in your YouTube Music history when you use it as a channel.
+
+## 0.1.39
+- New: Pull to refresh with the Frequency logo.
+- Improved: The Search and Library titles flow with colour while they load.
+
+## 0.1.38
+- Fixed: The launch screen no longer covers Home.
+
+## 0.1.37
+- New: An animated launch, with a beating logo and a flowing title.
+
+## 0.1.36
+- Improved: Updates download on weak networks, and carry on where they stopped.
+
+## 0.1.35
+- New: Pick from three colour styles: Tide, Cover colour and Soft mono.
+- Improved: Shorter, clearer text across the app.
+
+## 0.1.33
+- New: A floating video window for phones without picture-in-picture.
+- Fixed: Undo always shows after you clear the queue.
+
+## 0.1.31
+- Fixed: Plays go to the YouTube Music account you signed in with.
+
+## 0.1.30
+- New: See a song's credits and release date in Details.
+- New: Trending songs on Search.
+- New: Search inside Settings, which is also better organised.
+- Improved: Picture-in-picture works on more phones.
+- Improved: The cover glows on Now playing.
+
+## 0.1.26
+- Improved: Messages at the bottom of the screen are smaller, and you can swipe them away.
+
+## 0.1.25
+- New: Download music videos.
+- New: The mini player stays with you in Settings.
+
+## 0.1.23
+- Improved: A video tells you when it's waiting for the network.
+
+## 0.1.22
+- New: Picture-in-picture, video gestures and pinch to fill the screen.
+
+## 0.1.21
+- New: Captions and a quality menu for music videos.
+
+## 0.1.20
+- New: Watch music videos: switch between Song and Video, or go fullscreen.
+- New: Undo after you clear the queue.
+
+## 0.1.18
+- New: Start a mix from any song.
+
+## 0.1.17
+- New: Cancel an update while it downloads.
+
+## 0.1.16
+- New: See play counts in a song's details.
+- Improved: Back returns you to where you came from.
+- Fixed: Swiping down on lyrics no longer closes the player.
+
+## 0.1.15
+- New: Recommended for you and more shelves on Home.
+- Improved: See all shows the whole list.
+- Improved: You can change your mind while swiping the mini player away.
+
+## 0.1.13
+- New: The playing song glows, along with its album or playlist.
+
+## 0.1.12
+- New: The bar at the bottom glows while music plays.
+- Improved: The bar at the bottom is light in light mode.
+- Fixed: Plays are added to your YouTube Music history.
+
+## 0.1.11
+- Fixed: The app no longer closes when you turn on shuffle.
+
+## 0.1.10
+- New: Press and hold a song, album or playlist anywhere for its options.
+- Improved: Lyrics glide from line to line.
+- Improved: Comments are easier to read, with smaller names.
+
+## 0.1.9
+- New: Covers show offline.
+- Improved: The highlight behind the tabs slides as you switch.
+- Fixed: Details works for downloaded songs.
+
+## 0.1.8
+- Fixed: Tapping a widget no longer closes the app.
+
+## 0.1.7
+- New: Two home screen widgets: Now playing and Quick play.
+
+## 0.1.6
+- New: If the app ever closes unexpectedly, you can share a report about it.
+- Fixed: More on Recaps opens the right page.
+
+## 0.1.5
+- Improved: Simpler mood and genre cards on Search.
+
+## 0.1.4
+- New: Open downloaded albums and playlists without internet.
+- New: Find a song inside Liked songs, playlists and Downloads.
+
+## 0.1.3
+- Fixed: Shuffle no longer skips songs, and Up next shows the order they'll play in.

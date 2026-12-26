@@ -207,6 +207,11 @@
     <string name="about_update_paused_slow">Paused at %1$d%%. Network too slow.</string>
     <string name="about_update_ready">Version %1$s is downloaded</string>
     <string name="about_update_whats_new">What\'s new</string>
+    <string name="about_update_whats_new_since">What\'s new since %1$s</string>
+    <string name="about_update_notes_new">New</string>
+    <string name="about_update_notes_improved">Improved</string>
+    <string name="about_update_notes_fixed">Fixed</string>
+    <string name="about_update_notes_all">Show all %1$d changes</string>
     <string name="about_update_download">Update to %1$s</string>
     <string name="about_update_cancel">Cancel download</string>
     <string name="about_update_install">Install %1$s</string>

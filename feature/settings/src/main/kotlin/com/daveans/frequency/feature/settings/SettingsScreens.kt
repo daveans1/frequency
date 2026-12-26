@@ -568,20 +568,7 @@ private fun UpdateProgress(state: UpdateState, updates: UpdateActions) {
             )
         }
         if (update != null) {
-            update.notes?.let { notes ->
-                Text(
-                    stringResource(R.string.about_update_whats_new),
-                    style = FrequencyTheme.type.label,
-                    color = colors.text,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                Text(
-                    notes.take(1_500),
-                    style = FrequencyTheme.type.caption,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
+            WhatsNew(update, Modifier.padding(top = 8.dp))
             PrimaryButton(
                 when (state) {
                     is UpdateState.Ready -> stringResource(R.string.about_update_install, update.versionName)

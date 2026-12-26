@@ -28,7 +28,22 @@ internal val Credits = listOf(
 )
 
 /** A newer Frequency on GitHub Releases. */
-data class AppUpdate(val versionName: String, val notes: String?, val apkUrl: String, val pageUrl: String, val sizeBytes: Long?)
+data class AppUpdate(
+    val versionName: String,
+    /** Newest version first. */
+    val notes: List<ReleaseNote>,
+    val apkUrl: String,
+    val pageUrl: String,
+    val sizeBytes: Long?,
+    /** The installed version when [notes] cover everything since it; null when they're only this release's. */
+    val notesSince: String? = null,
+)
+
+/** One change, in a sentence for people who use the app (CHANGELOG.md). */
+data class ReleaseNote(val kind: ReleaseNoteKind, val text: String)
+
+/** In the order What's new lists them. The names are the ones CHANGELOG.md uses. */
+enum class ReleaseNoteKind { New, Improved, Fixed }
 
 /** Why a check or a download stopped, so the message can say what actually went wrong. */
 enum class UpdateError {
