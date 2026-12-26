@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,9 +45,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,72 +106,113 @@ internal fun LyricsContent(
     song: Song,
     onClose: () -> Unit,
 ) {
-    val colors = FrequencyTheme.colors
     LaunchedEffect(song.id) { lyrics.load(song) }
     val lyricsState by lyrics.state.collectAsStateWithLifecycle()
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            FrequencyIconButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.lyrics_close), onClose)
-            Cover(resizeThumbnail(song.thumbnailUrl, 120), Modifier.padding(start = 4.dp), size = 40.dp, shape = FrequencyShapes.Small)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.artistsText, style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    LyricsPage(
+        header = { LyricsHeader(song, onClose) },
+        controls = {
+            SeekBar(player, state, moments = emptyList())
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FrequencyIconButton(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), player.connection::previous, iconSize = 44.dp, buttonSize = 64.dp)
+                PlayPauseButton(isPlaying = state.isPlaying, onClick = player.connection::togglePlay)
+                FrequencyIconButton(Icons.Rounded.SkipNext, stringResource(R.string.player_next), player.connection::next, enabled = state.hasNext, iconSize = 44.dp, buttonSize = 64.dp)
             }
-        }
-
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (val s = lyricsState) {
-                LyricsState.Loading -> Column(Modifier.padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    repeat(6) { i -> Placeholder(Modifier.fillMaxWidth(if (i % 2 == 0) 0.85f else 0.6f).height(28.dp)) }
-                }
-                LyricsState.None -> Message(stringResource(R.string.lyrics_none), null)
-                LyricsState.Offline -> Message(stringResource(R.string.lyrics_offline)) {
-                    QuietButton(stringResource(R.string.lyrics_try_again), { lyrics.load(song, force = true) })
-                }
-                // The source sits below the lines, not over them.
-                is LyricsState.Ready -> Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        val lines = s.lyrics.synced
-                        if (lines != null) {
-                            SyncedLines(lines, player, onSeek = { player.connection.seekTo(it) })
-                        } else {
-                            PlainLyrics(s.lyrics.plain.orEmpty())
-                        }
-                    }
-                    Text(
-                        stringResource(R.string.lyrics_source, s.lyrics.source),
-                        style = FrequencyTheme.type.caption,
-                        color = colors.textSecondary,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
-                    )
+        },
+    ) { bars ->
+        when (val s = lyricsState) {
+            LyricsState.Loading -> Column(Modifier.padding(bars).padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                repeat(6) { i -> Placeholder(Modifier.fillMaxWidth(if (i % 2 == 0) 0.85f else 0.6f).height(28.dp)) }
+            }
+            LyricsState.None -> Message(stringResource(R.string.lyrics_none), bars, null)
+            LyricsState.Offline -> Message(stringResource(R.string.lyrics_offline), bars) {
+                QuietButton(stringResource(R.string.lyrics_try_again), { lyrics.load(song, force = true) })
+            }
+            is LyricsState.Ready -> {
+                val lines = s.lyrics.synced
+                if (lines != null) {
+                    val position by player.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
+                    SyncedLines(lines, Lrc.currentIndex(lines, position), s.lyrics.source, bars, onSeek = { player.connection.seekTo(it) })
+                } else {
+                    PlainLyrics(s.lyrics.plain.orEmpty(), s.lyrics.source, bars)
                 }
             }
         }
+    }
+}
 
-        SeekBar(player, state, moments = emptyList())
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FrequencyIconButton(Icons.Rounded.SkipPrevious, stringResource(R.string.player_previous), player.connection::previous, iconSize = 44.dp, buttonSize = 64.dp)
-            PlayPauseButton(isPlaying = state.isPlaying, onClick = player.connection::togglePlay)
-            FrequencyIconButton(Icons.Rounded.SkipNext, stringResource(R.string.player_next), player.connection::next, enabled = state.hasNext, iconSize = 44.dp, buttonSize = 64.dp)
+/** How far lines take to go from full strength to faint, just before a bar. */
+private val LyricsFade = 28.dp
+
+/**
+ * The lyrics fill the screen and pass behind the header and the controls, as the comments do
+ * behind their bars. There is no single colour to fade into over the blurred cover, so here the
+ * lines themselves go faint behind the bars and the cover shows through untouched.
+ */
+@Composable
+internal fun LyricsPage(
+    header: @Composable () -> Unit,
+    controls: @Composable ColumnScope.() -> Unit,
+    lyrics: @Composable (bars: PaddingValues) -> Unit,
+) {
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = FrequencyTheme.colors.text,
+        contentWindowInsets = WindowInsets(0),
+        // An empty pointer input keeps a tap between the controls from reaching the line behind.
+        topBar = { Box(Modifier.pointerInput(Unit) {}.statusBarsPadding().padding(horizontal = 20.dp)) { header() } },
+        bottomBar = {
+            Column(Modifier.pointerInput(Unit) {}.navigationBarsPadding().padding(horizontal = 20.dp), content = controls)
+        },
+    ) { bars ->
+        Box(Modifier.fillMaxSize().faintBehind(bars).padding(horizontal = 20.dp)) { lyrics(bars) }
+    }
+}
+
+private fun Modifier.faintBehind(bars: PaddingValues): Modifier = this
+    // The fade cuts into the lines only, not the backdrop, so they're drawn on their own first.
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val top = bars.calculateTopPadding().toPx() / size.height
+        val bottom = 1f - bars.calculateBottomPadding().toPx() / size.height
+        val fade = LyricsFade.toPx() / size.height
+        if (top + fade < bottom - fade) {
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.03f),
+                    top to Color.Black.copy(alpha = 0.16f),
+                    top + fade to Color.Black,
+                    bottom - fade to Color.Black,
+                    bottom to Color.Black.copy(alpha = 0.16f),
+                    1f to Color.Black.copy(alpha = 0.05f),
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+@Composable
+internal fun LyricsHeader(song: Song, onClose: () -> Unit) {
+    val colors = FrequencyTheme.colors
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        FrequencyIconButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.lyrics_close), onClose)
+        Cover(resizeThumbnail(song.thumbnailUrl, 120), Modifier.padding(start = 4.dp), size = 40.dp, shape = FrequencyShapes.Small)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.artistsText, style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun Message(text: String, action: (@Composable () -> Unit)?) {
+private fun Message(text: String, bars: PaddingValues, action: (@Composable () -> Unit)?) {
     Column(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().padding(bars),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -174,23 +224,37 @@ private fun Message(text: String, action: (@Composable () -> Unit)?) {
     }
 }
 
+/** Where the lyrics come from, after the last line so it never sits over one. */
 @Composable
-private fun PlainLyrics(text: String) {
+private fun Source(name: String) {
     Text(
-        text,
-        style = FrequencyTheme.type.title.copy(fontWeight = FontWeight.ExtraBold, lineHeight = 34.sp),
-        color = FrequencyTheme.colors.text,
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 16.dp, bottom = 40.dp),
+        stringResource(R.string.lyrics_source, name),
+        style = FrequencyTheme.type.caption,
+        color = FrequencyTheme.colors.textSecondary,
+        modifier = Modifier.padding(top = 16.dp),
     )
 }
 
 @Composable
-private fun SyncedLines(lines: List<LyricLine>, player: PlayerViewModel, onSeek: (Long) -> Unit) {
-    val position by player.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
-    val current = Lrc.currentIndex(lines, position)
+private fun PlainLyrics(text: String, source: String, bars: PaddingValues) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(bars)
+            .padding(top = LyricsFade, bottom = 40.dp),
+    ) {
+        Text(
+            text,
+            style = FrequencyTheme.type.title.copy(fontWeight = FontWeight.ExtraBold, lineHeight = 34.sp),
+            color = FrequencyTheme.colors.text,
+        )
+        Source(source)
+    }
+}
+
+@Composable
+internal fun SyncedLines(lines: List<LyricLine>, current: Int, source: String, bars: PaddingValues, onSeek: (Long) -> Unit) {
     val listState = rememberLazyListState()
     val dragged by listState.interactionSource.collectIsDraggedAsState()
     // After the person scrolls, leave the view where they put it for a few seconds.
@@ -198,7 +262,11 @@ private fun SyncedLines(lines: List<LyricLine>, player: PlayerViewModel, onSeek:
     if (dragged) lastTouched = System.currentTimeMillis()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val middle = constraints.maxHeight / 3
+        val top = bars.calculateTopPadding()
+        val bottom = bars.calculateBottomPadding()
+        // A third of the way down the part between the bars. Offsets count from below the top bar.
+        val clear = (maxHeight - top - bottom).coerceAtLeast(0.dp)
+        val middle = with(LocalDensity.current) { (clear / 3).roundToPx() }
         LaunchedEffect(current) {
             if (current < 0 || System.currentTimeMillis() - lastTouched < FOLLOW_PAUSE_MS) return@LaunchedEffect
             // One eased glide to the new line, the same speed as the line's own fade and grow,
@@ -213,12 +281,13 @@ private fun SyncedLines(lines: List<LyricLine>, player: PlayerViewModel, onSeek:
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 24.dp, bottom = maxHeight / 2),
+            contentPadding = PaddingValues(top = top + LyricsFade, bottom = bottom + clear / 2),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(lines, key = { i, line -> "$i-${line.timeMs}" }) { i, line ->
                 LyricRow(line, isCurrent = i == current, isPast = i < current, onClick = { onSeek(line.timeMs) })
             }
+            item(key = "source") { Source(source) }
         }
     }
 }

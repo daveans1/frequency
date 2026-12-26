@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,12 +25,15 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.Comment
 import com.daveans.frequency.core.model.CommentActions
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,8 +53,29 @@ class CommentsSheetTest {
     private lateinit var view: View
 
     @Test
+    fun `it opens at half the screen with the comment box in view`() {
+        show()
+        val screen = 806.dp
+        val chip = rule.onNodeWithText("Top").getUnclippedBoundsInRoot()
+        val field = rule.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
+        assertTrue("The chips are at $chip", chip.top > screen * 0.48f && chip.top < screen * 0.56f)
+        assertTrue("The composer is at $field", field.top > screen * 0.9f && field.bottom < screen)
+    }
+
+    @Test
+    fun `scrolling up opens it fully before the comments move`() {
+        show()
+        scrollUp()
+        val chip = rule.onNodeWithText("Top").getUnclippedBoundsInRoot()
+        assertTrue("The chips are at $chip", chip.top < 60.dp)
+        rule.onNode(hasSetTextAction()).assertIsDisplayed()
+        assertEquals(0, list.firstVisibleItemIndex)
+    }
+
+    @Test
     fun `one slim line above the comments and one below`() {
         show()
+        scrollUp()
         val screen = 806.dp
         val chip = rule.onNodeWithText("Top").getUnclippedBoundsInRoot()
         val field = rule.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
@@ -64,6 +89,7 @@ class CommentsSheetTest {
     @Test
     fun `comments show faintly behind the bars`() {
         show()
+        scrollUp()
         rule.runOnIdle { runBlocking { list.scrollToItem(3, 60) } }
         rule.waitForIdle()
         val drawn = picture()
@@ -88,19 +114,46 @@ class CommentsSheetTest {
         rule.onNode(isToggleable()).assertIsOn()
     }
 
+    @Test
+    fun `an open thread is closed from its comment or its end`() {
+        opened = RepliesState(replies, "more", loading = false)
+        show()
+        scrollUp()
+        rule.onNodeWithText("Show more replies").assertExists()
+        rule.onAllNodesWithText("Hide replies").assertCountEquals(2)[0].performClick()
+        assertEquals("0", hidden)
+    }
+
+    @Test
+    fun `the name a reply answers stands out`() {
+        val text = replyText(" @asgoredreemur7935  what I mean", Color.Red)
+        assertEquals("@asgoredreemur7935 what I mean", text.text)
+        assertEquals("@asgoredreemur7935".length, text.spanStyles.single().end)
+        assertEquals("Mail me @ home", replyText("Mail me @ home", Color.Red).text)
+    }
+
+    /** A slow drag up on the first comment, just long enough to open the sheet. */
+    private fun scrollUp() {
+        rule.onNodeWithText("Comment number 0", substring = true).performTouchInput {
+            swipe(center, center.copy(y = center.y - 330.dp.toPx()), durationMillis = 600)
+        }
+        rule.waitForIdle()
+    }
+
     private fun show() {
-        rule.setContent { FrequencyTheme(darkTheme = true) { CommentsFrame(onDismiss = {}) { Page() } } }
+        rule.setContent { FrequencyTheme(darkTheme = true) { CommentsFrame(onDismiss = {}) { below -> Page(below) } } }
         rule.waitForIdle()
     }
 
     @Composable
-    private fun Page() {
+    private fun Page(below: () -> Int) {
         view = LocalView.current
         var draft by remember { mutableStateOf("") }
         var on by remember { mutableStateOf(false) }
         val focus = remember { FocusRequester() }
         CommentsPage(
             listState = list,
+            below = below,
             topBar = { CommentsTopBar(CommentsOrder.Top, "3,308") {} },
             bottomBar = {
                 Composer(
@@ -110,7 +163,7 @@ class CommentsSheetTest {
                 )
             },
         ) {
-            comments(CommentsUiState(comments = sample), canSeek = true, callbacks = callbacks)
+            comments(CommentsUiState(comments = sample, replies = opened?.let { mapOf("0" to it) }.orEmpty()), canSeek = true, callbacks = callbacks)
         }
     }
 
@@ -123,7 +176,20 @@ class CommentsSheetTest {
         )
     }
 
-    private val callbacks = CommentCallbacks({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, canAct = false)
+    private val replies = listOf(
+        "Can't mix be mixing with the wicked",
+        "What you need is Jesus",
+        " @listener1  what I mean is that some replies answer another reply, and go on for longer than the rest",
+    ).mapIndexed { i, text ->
+        Comment(
+            id = "r$i", authorName = "@replier$i", authorChannelId = null, authorAvatarUrl = null, text = text,
+            publishedText = "2 years ago", likeCountText = "73", replyCount = 0, actions = CommentActions(like = "l"),
+        )
+    }
+    private var opened: RepliesState? = null
+    private var hidden: String? = null
+
+    private val callbacks = CommentCallbacks({}, {}, { hidden = it.id }, {}, {}, {}, {}, { _, _ -> }, {}, canAct = false)
 
     private fun picture(): Bitmap {
         lateinit var bitmap: Bitmap
