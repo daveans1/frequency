@@ -86,6 +86,7 @@ internal class Piece(
     val left: Float,
     val right: Float,
     val row: Int,
+    val baseline: Float,
     /** Where the voice comes into it and goes out of it, on its way through the line. */
     val start: Float,
     val end: Float,
@@ -188,7 +189,7 @@ internal fun sungPath(layout: TextLayoutResult, line: LyricLine, reach: Float, m
                     it.end + if (it.row == row) maxOf(left - it.right, it.left - right, 0f) else reach / 2
                 } ?: 0f
                 val alone = measurer.measure(letter, layout.layoutInput.style, softWrap = false, maxLines = 1)
-                pieces += Piece(left, right, row, start, start + right - left, rightToLeft, joined, alone)
+                pieces += Piece(left, right, row, layout.getLineBaseline(row), start, start + right - left, rightToLeft, joined, alone)
             }
         }
         if (pieces.size == from) continue
@@ -234,7 +235,7 @@ internal fun roomFor(away: Float, reach: Float, zoom: Float): Float =
  * back as it passes. Everything follows from the position, so a pause holds it still and a jump
  * lands right.
  */
-internal fun DrawScope.drawSungLine(layout: TextLayoutResult, path: SungPath, positionMs: Long, sung: Color, unsung: Color, zoom: Float) {
+internal fun DrawScope.drawSungLine(path: SungPath, positionMs: Long, sung: Color, unsung: Color, zoom: Float) {
     val edge = FillEdge.toPx()
     val reach = ZoomReach.toPx()
     val voice = path.placeAt(positionMs)
@@ -249,9 +250,8 @@ internal fun DrawScope.drawSungLine(layout: TextLayoutResult, path: SungPath, po
         val closest = if (piece.joined) voice.coerceIn(piece.start, piece.end) else (piece.start + piece.end) / 2
         val taller = 1f + swell * zoomShare(closest - voice, reach)
         val alone = piece.alone ?: continue
-        val baseline = layout.getLineBaseline(piece.row)
         withTransform({
-            translate(left, baseline - alone.firstBaseline)
+            translate(left, piece.baseline - alone.firstBaseline)
             // From the baseline, so the row stands still under its letters.
             val wider = (right - left) / (piece.right - piece.left)
             // Every new size has to be drawn afresh by the phone, so nobody pays for one that can't be seen.
