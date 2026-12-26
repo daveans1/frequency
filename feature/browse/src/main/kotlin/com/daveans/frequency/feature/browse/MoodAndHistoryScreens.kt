@@ -6,7 +6,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,10 +24,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.FrequencyMenu
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.StatusBanner
+import com.daveans.frequency.core.design.component.bounceIn
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.LocalNotInterested
 import com.daveans.frequency.core.design.music.ShelfPlaceholder
@@ -132,7 +133,7 @@ internal fun HistoryScreen(deps: BrowseDependencies, onBack: () -> Unit, onFindM
         actions = {
             Box {
                 FrequencyIconButton(Icons.Rounded.MoreVert, stringResource(R.string.browse_more), { showMenu = true })
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                FrequencyMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(if (paused) R.string.history_resume else R.string.history_pause)) },
                         onClick = { showMenu = false; viewModel.setPaused(!paused) },
@@ -163,13 +164,17 @@ internal fun HistoryScreen(deps: BrowseDependencies, onBack: () -> Unit, onFindM
         val songs = entries.map { it.song }
         val source = QueueSource(title, QueueSource.Kind.History)
         var index = 0
+        var step = 0
         entries.groupBy { dayLabel(it.playedAt, today, yesterday) }.forEach { (day, rows) ->
-            item(key = "day-$day") { SectionHeader(day) }
+            val dayStep = step++
+            item(key = "day-$day") { SectionHeader(day, Modifier.bounceIn(dayStep)) }
             rows.forEach { entry ->
                 val position = index++
+                val rowStep = step++
                 item(key = "h-${entry.id}") {
                     SongListRow(
                         song = entry.song,
+                        modifier = Modifier.bounceIn(rowStep),
                         onClick = { actions.play(songs, position, source) },
                         onMore = {
                             actions.showSongOptions(

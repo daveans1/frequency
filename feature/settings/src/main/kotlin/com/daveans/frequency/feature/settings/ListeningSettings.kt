@@ -43,6 +43,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.daveans.frequency.core.datastore.SettingsRepository
+import com.daveans.frequency.core.design.component.BounceIn
 import com.daveans.frequency.core.design.component.NavigationRow
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
@@ -413,7 +414,7 @@ private fun PickerDialog(
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                RadioGroup(options, selected, onPick)
+                BounceIn { RadioGroup(options, selected, onPick) }
             }
         },
         confirmButton = { QuietButton(stringResource(R.string.settings_cancel), onDismiss) },

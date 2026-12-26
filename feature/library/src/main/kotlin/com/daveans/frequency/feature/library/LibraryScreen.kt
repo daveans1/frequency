@@ -23,7 +23,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -55,6 +54,7 @@ import com.daveans.frequency.core.design.component.AccountAvatarButton
 import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.FrequencyMenu
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.RefreshBox
@@ -301,7 +301,7 @@ internal fun LibraryScreen(
                         },
                     )
                     Box(Modifier.align(Alignment.TopEnd)) {
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        FrequencyMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             if (entry is Entry.Local) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.library_rename)) }, onClick = { menu = false; renaming = entry.playlist })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.library_delete)) }, onClick = { menu = false; deleting = entry.playlist })

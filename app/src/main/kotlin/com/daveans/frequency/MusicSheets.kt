@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -60,9 +60,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.database.LocalPlaylist
+import com.daveans.frequency.core.design.component.BounceInColumn
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.DetailsText
 import com.daveans.frequency.core.design.component.NavigationRow
+import com.daveans.frequency.core.design.component.bounceIn
+import com.daveans.frequency.core.design.component.bouncesInParts
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.design.music.formatDuration
@@ -124,7 +127,7 @@ fun SongOptionsSheet(
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
     ) {
-        Column(
+        BounceInColumn(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
@@ -144,8 +147,8 @@ fun SongOptionsSheet(
                 }
             }
             // Same height for all three tiles, even when one label takes two lines.
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAction(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.options_add_to_playlist), run(handlers.addToPlaylist), Modifier.weight(1f))
+            Row(Modifier.bouncesInParts().fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickAction(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.options_add_to_playlist), run(handlers.addToPlaylist), Modifier.weight(1f).bounceIn(1))
                 QuickAction(
                     if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                     stringResource(
@@ -157,9 +160,9 @@ fun SongOptionsSheet(
                         },
                     ),
                     run(handlers.download),
-                    Modifier.weight(1f),
+                    Modifier.weight(1f).bounceIn(2),
                 )
-                QuickAction(Icons.Rounded.Share, stringResource(R.string.options_share), run(handlers.share), Modifier.weight(1f))
+                QuickAction(Icons.Rounded.Share, stringResource(R.string.options_share), run(handlers.share), Modifier.weight(1f).bounceIn(3))
             }
             HorizontalDivider(color = colors.divider)
             // The player already has Up next and a like button, so its More leaves these out.
@@ -237,7 +240,7 @@ fun AddToPlaylistSheet(
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
     ) {
-        Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+        BounceInColumn(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(stringResource(R.string.playlist_sheet_title), style = FrequencyTheme.type.title, color = colors.text)
             NavigationRow(
                 stringResource(R.string.playlist_sheet_new),
@@ -246,10 +249,11 @@ fun AddToPlaylistSheet(
                 showChevron = false,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            LazyColumn {
-                items(playlists, key = { it.id }) { playlist ->
+            LazyColumn(Modifier.bouncesInParts()) {
+                itemsIndexed(playlists, key = { _, playlist -> playlist.id }) { index, playlist ->
                     Row(
                         Modifier
+                            .bounceIn(index + 2)
                             .fillMaxWidth()
                             .heightIn(min = 64.dp)
                             .clickable { onPick(playlist) }
@@ -293,7 +297,7 @@ fun ArtistChoiceSheet(artists: List<ArtistRef>, onPick: (String) -> Unit, onDism
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
     ) {
-        Column(
+        BounceInColumn(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
@@ -355,7 +359,7 @@ fun ItemOptionsSheet(
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
     ) {
-        Column(
+        BounceInColumn(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
@@ -380,8 +384,10 @@ fun ItemOptionsSheet(
                 handlers.share?.let { Triple(Icons.Rounded.Share, R.string.options_share, it) },
             )
             if (quick.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    quick.forEach { (icon, label, action) -> QuickAction(icon, stringResource(label), run(action), Modifier.weight(1f)) }
+                Row(Modifier.bouncesInParts().fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    quick.forEachIndexed { index, (icon, label, action) ->
+                        QuickAction(icon, stringResource(label), run(action), Modifier.weight(1f).bounceIn(index + 1))
+                    }
                 }
                 HorizontalDivider(color = colors.divider)
             } else {
@@ -446,7 +452,7 @@ fun SongInfoSheet(
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
     ) {
-        Column(
+        BounceInColumn(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())

@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.daveans.frequency.core.design.component.BounceInColumn
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.NavigationRow
 import com.daveans.frequency.core.design.component.PrimaryButton
@@ -91,7 +92,7 @@ fun AccountMenuSheet(
         shape = FrequencyShapes.Sheet,
         containerColor = FrequencyTheme.colors.sheet,
     ) {
-        Column(
+        BounceInColumn(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
@@ -138,10 +139,12 @@ fun AccountMenuSheet(
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 if (showChannels) {
-                    account.channels.forEach { channel ->
-                        ChannelRow(channel) {
-                            showChannels = false
-                            if (!channel.current) onSwitchChannel(channel.key)
+                    BounceInColumn(lead = false) {
+                        account.channels.forEach { channel ->
+                            ChannelRow(channel) {
+                                showChannels = false
+                                if (!channel.current) onSwitchChannel(channel.key)
+                            }
                         }
                     }
                 }

@@ -28,6 +28,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.daveans.frequency.core.database.DownloadRepository
 import com.daveans.frequency.core.database.LibraryRepository
+import com.daveans.frequency.core.design.component.BounceInPage
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.OpeningPage
 import com.daveans.frequency.core.design.component.RefreshBox
@@ -143,6 +144,7 @@ internal class PageLoader<T>(private val scope: CoroutineScope, private val fetc
  * The frame of a page opened from a tab: back (and optional actions) at the top, then a list
  * padded so its last row clears the dock. With the keyboard open, the list ends above it.
  * [ready] is false while the page only shows a placeholder; see [rememberPageListState].
+ * Rows marked with bounceIn bounce in once the list is [ready], the first time the page opens.
  */
 @Composable
 internal fun PageFrame(
@@ -159,7 +161,7 @@ internal fun PageFrame(
     val frame = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).imePadding()
     // Every page bounces when pulled down; those with something to load again also refresh.
     RefreshBox(refreshing = refreshing, onRefresh = onRefresh, modifier = frame) {
-        PageList(listState, pad, title, onBack, actions, content)
+        BounceInPage(ready) { PageList(listState, pad, title, onBack, actions, content) }
     }
 }
 

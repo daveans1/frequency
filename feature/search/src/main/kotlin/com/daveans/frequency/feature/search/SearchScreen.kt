@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +68,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.daveans.frequency.core.database.SearchHistoryRepository
 import com.daveans.frequency.core.design.component.AccountAvatarButton
+import com.daveans.frequency.core.design.component.BounceWave
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.DetailsText
 import com.daveans.frequency.core.design.component.EmptyState
@@ -105,6 +107,7 @@ import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -170,6 +173,9 @@ fun SearchScreen(
     )
     // The titles of the moods and genres sections opened with "Show all".
     var openSections by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // The one opened last, while its new tiles bounce in.
+    var opening by remember { mutableStateOf<Pair<String, BounceWave>?>(null) }
+    val scope = rememberCoroutineScope()
     // Recent searches take the page while the empty field is tapped, and only then (David, 26 December 2026).
     var fieldFocused by remember { mutableStateOf(false) }
     val showRecent = fieldFocused && state.query.isBlank() && state.submittedQuery == null && state.recentSearches.isNotEmpty()
@@ -275,8 +281,16 @@ fun SearchScreen(
                     items = popularFirst(section.categories) { it.title },
                     name = { it.title },
                     expanded = section.title in openSections,
-                    onExpandedChange = { open -> openSections = if (open) openSections + section.title else openSections - section.title },
+                    onExpandedChange = { open ->
+                        openSections = if (open) openSections + section.title else openSections - section.title
+                        if (open) {
+                            val wave = BounceWave()
+                            opening = section.title to wave
+                            scope.launch { wave.run() }
+                        }
+                    },
                     listState = listState,
+                    wave = opening?.takeIf { it.first == section.title }?.second,
                     onOpen = { actions.openMood(it.browseId, it.params, it.title) },
                 )
             }
@@ -290,6 +304,7 @@ fun SearchScreen(
                     expanded = false,
                     onExpandedChange = {},
                     listState = listState,
+                    wave = null,
                     onOpen = { genre ->
                         onQueryChange(genre)
                         submit(genre)

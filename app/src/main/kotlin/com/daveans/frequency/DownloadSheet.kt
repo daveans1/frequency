@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.daveans.frequency.core.design.component.BounceInColumn
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.DetailsText
 import com.daveans.frequency.core.design.component.PrimaryButton
@@ -93,7 +94,7 @@ fun DownloadSheet(
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
     ) {
-        Column(
+        BounceInColumn(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
@@ -200,7 +201,8 @@ private fun OneSong(
             color = colors.textSecondary,
             modifier = Modifier.padding(vertical = 12.dp),
         )
-        is VideoLookup.Found -> {
+        // Bounces in by itself: the video is often found after the sheet has opened.
+        is VideoLookup.Found -> BounceInColumn(lead = false) {
             val saved = downloads.videos[found.videoId]
             when (saved?.state) {
                 DownloadState.Done -> ChoiceRow(

@@ -42,7 +42,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.daveans.frequency.core.design.component.BounceWave
 import com.daveans.frequency.core.design.component.SectionHeader
+import com.daveans.frequency.core.design.component.bounceIn
 import com.daveans.frequency.core.design.component.rememberPageSource
 import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyShapes
@@ -77,7 +79,8 @@ private val POPULAR = listOf(
 
 /**
  * A titled grid of moods or genres. A long one shows its first few with "Show all" under them,
- * which opens the rest in place; "Show less" folds it again. [key] sets its list items apart.
+ * which opens the rest in place, bouncing in with [wave]; "Show less" folds it again. [key] sets
+ * its list items apart.
  */
 internal fun <T> LazyListScope.browseSection(
     key: String,
@@ -87,6 +90,7 @@ internal fun <T> LazyListScope.browseSection(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     listState: LazyListState,
+    wave: BounceWave?,
     onOpen: (T) -> Unit,
 ) {
     val short = startsShort(items.size)
@@ -99,6 +103,7 @@ internal fun <T> LazyListScope.browseSection(
             horizontalArrangement = Arrangement.spacedBy(TileGap),
             modifier = Modifier
                 .animateItem()
+                .then(if (wave != null && index >= SHORT_SECTION / 2) Modifier.bounceIn(wave, index - SHORT_SECTION / 2) else Modifier)
                 .padding(top = if (index == 0) 0.dp else TileGap)
                 .height(IntrinsicSize.Min),
         ) {
