@@ -60,7 +60,10 @@ that has no GitHub Release yet, the `Release build` job builds the signed APK an
 **GitHub Release** tagged `v<versionName>` with the APK attached (`frequency-v0.2.0.apk`). The
 app's update check reads the latest release, so that is what offers the update to everyone.
 
-To ship an update: raise `versionCode` and `versionName` in a PR and merge it. Pushing a matching
+To ship an update: raise `versionCode` and `versionName` in a PR, add the version's notes at the top
+of [`CHANGELOG.md`](../CHANGELOG.md), and merge it. The notes become the release's text and the
+app's **What's new**, so write them for someone using the app; the file's top says how. The tests
+fail when the version has no notes. Pushing a matching
 tag by hand (`v0.2.0`) also works.
 
 Without the signing secrets no release is published, because Android can't install an unsigned

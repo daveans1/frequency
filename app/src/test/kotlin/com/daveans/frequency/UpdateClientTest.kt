@@ -1,5 +1,7 @@
 package com.daveans.frequency
 
+import com.daveans.frequency.feature.settings.ReleaseNote
+import com.daveans.frequency.feature.settings.ReleaseNoteKind
 import com.daveans.frequency.feature.settings.UpdateError
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -44,6 +46,7 @@ class UpdateClientTest {
         apiUrl = server.url("/api/latest").toString(),
         webUrl = server.url("/releases/latest").toString(),
         downloadBase = server.url("/releases/download").toString().trimEnd('/'),
+        rawBase = server.url("/raw").toString(),
         pause = { pauses += it },
     )
 
@@ -54,19 +57,56 @@ class UpdateClientTest {
     }
 
     private val release = """
-        {"tag_name":"v0.1.36","body":"Faster updates","html_url":"https://example.com/tag",
+        {"tag_name":"v0.1.36","body":"- Improved: Faster updates\n- Fixed: Covers","html_url":"https://example.com/tag",
          "assets":[{"name":"frequency-v0.1.36.apk","size":1234,"browser_download_url":"https://example.com/a.apk"}]}
     """.trimIndent()
 
+    private val changelog = """
+        ## 0.1.37
+        - New: Not out yet
+
+        ## 0.1.36
+        - Improved: Faster updates
+
+        ## 0.1.35
+        - New: Colour styles
+
+        ## 0.1.34
+        - New: Already installed
+    """.trimIndent()
+
     @Test
-    fun `the API answer gives notes and size`() = runBlocking {
-        serve { MockResponse().setBody(release) }
+    fun `notes cover every version since the installed one`() = runBlocking {
+        serve { request ->
+            when (request.path) {
+                "/api/latest" -> MockResponse().setBody(release)
+                "/raw/v0.1.36/CHANGELOG.md" -> MockResponse().setBody(changelog)
+                else -> MockResponse().setResponseCode(500)
+            }
+        }
+        val update = client().latest("0.1.34-preview")!!
+        assertEquals(
+            listOf(
+                ReleaseNote(ReleaseNoteKind.Improved, "Faster updates"),
+                ReleaseNote(ReleaseNoteKind.New, "Colour styles"),
+            ),
+            update.notes,
+        )
+        assertEquals("0.1.34", update.notesSince)
+    }
+
+    @Test
+    fun `without the changelog the release's own notes are used`() = runBlocking {
+        serve { if (it.path == "/api/latest") MockResponse().setBody(release) else MockResponse().setResponseCode(404) }
         val update = client().latest("0.1.35")!!
         assertEquals("0.1.36", update.versionName)
-        assertEquals("Faster updates", update.notes)
+        assertEquals(
+            listOf(ReleaseNote(ReleaseNoteKind.Improved, "Faster updates"), ReleaseNote(ReleaseNoteKind.Fixed, "Covers")),
+            update.notes,
+        )
+        assertNull(update.notesSince)
         assertEquals(1234L, update.sizeBytes)
         assertEquals("https://example.com/a.apk", update.apkUrl)
-        assertEquals(1, server.requestCount)
     }
 
     @Test
@@ -82,12 +122,13 @@ class UpdateClientTest {
                 "/api/latest" -> MockResponse().setResponseCode(403).setBody("""{"message":"API rate limit exceeded"}""")
                 "/releases/latest" -> MockResponse().setResponseCode(302)
                     .setHeader("Location", "https://github.com/daveans1/frequency/releases/tag/v0.1.36")
+                "/raw/v0.1.36/CHANGELOG.md" -> MockResponse().setBody(changelog)
                 else -> MockResponse().setResponseCode(500)
             }
         }
         val update = client().latest("0.1.35")!!
         assertEquals("0.1.36", update.versionName)
-        assertNull(update.notes)
+        assertEquals(listOf(ReleaseNote(ReleaseNoteKind.Improved, "Faster updates")), update.notes)
         assertEquals(server.url("/releases/download/v0.1.36/frequency-v0.1.36.apk").toString(), update.apkUrl)
         assertEquals("https://github.com/daveans1/frequency/releases/tag/v0.1.36", update.pageUrl)
     }

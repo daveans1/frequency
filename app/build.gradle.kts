@@ -27,8 +27,8 @@ android {
 
     defaultConfig {
         applicationId = "com.daveans.frequency"
-        versionCode = 57
-        versionName = "0.1.56"
+        versionCode = 62
+        versionName = "0.1.61"
     }
 
     signingConfigs {
@@ -135,6 +135,8 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+    // ChangelogTest reads it.
+    inputs.file(rootProject.file("CHANGELOG.md")).withPathSensitivity(PathSensitivity.RELATIVE)
     // From Google's mirror, because Maven Central rate-limits CI (see core/design).
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
     testLogging {

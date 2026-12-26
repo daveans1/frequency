@@ -31,6 +31,9 @@ import java.util.concurrent.TimeUnit
  * page's redirect instead (github.com/…/releases/latest points at the newest tag), which has no
  * such limit, and builds the APK link from the tag. Both are retried a few times with a pause.
  *
+ * What's new comes from CHANGELOG.md at the newest tag, so it covers every version since the
+ * installed one and doesn't depend on the API. Without it, the release's own text is used.
+ *
  * The download resumes: what came down stays in a .part file, and the next try asks only for the
  * rest with an HTTP range request.
  */
@@ -39,6 +42,7 @@ class UpdateClient(
     private val apiUrl: String = LATEST_API,
     private val webUrl: String = LATEST_WEB,
     private val downloadBase: String = DOWNLOAD_BASE,
+    private val rawBase: String = RAW_BASE,
     private val pause: suspend (Long) -> Unit = { delay(it) },
     /** Whether another round is worth it; false once the phone has gone offline. */
     private val canRetry: () -> Boolean = { true },
@@ -52,6 +56,9 @@ class UpdateClient(
 
     /** For the redirect itself, not the page it points at. */
     private val webHttp = checkHttp.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
+    /** The notes are an extra: they mustn't hold up the update itself on a slow line. */
+    private val notesHttp = checkHttp.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
 
     /** No overall limit, since a big file on a slow line takes as long as it takes; a stall still times out. */
     private val downloadHttp = http.newBuilder()
@@ -69,7 +76,7 @@ class UpdateClient(
         for (round in CHECK_PAUSES_MS.indices) {
             for (source in listOf(::fromApi, ::fromWeb)) {
                 try {
-                    return@withContext source(current)
+                    return@withContext source(current)?.let { withAllNotes(it, current) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -80,6 +87,22 @@ class UpdateClient(
             pause(CHECK_PAUSES_MS[round])
         }
         throw last ?: IOException("no source")
+    }
+
+    /** [update] with the notes of every version after [current]; unchanged when they can't be read. */
+    private fun withAllNotes(update: AppUpdate, current: String): AppUpdate {
+        val request = Request.Builder()
+            .url("$rawBase/v${update.versionName}/CHANGELOG.md")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        val changelog = try {
+            notesHttp.newCall(request).execute().use { if (it.isSuccessful) it.body?.string() else null }
+        } catch (_: IOException) {
+            null
+        }
+        val notes = Changelog.between(changelog.orEmpty(), current, update.versionName)
+        if (notes.isEmpty()) return update
+        return update.copy(notes = notes, notesSince = current.substringBefore('-'))
     }
 
     private fun fromApi(current: String): AppUpdate? {
@@ -104,7 +127,7 @@ class UpdateClient(
             ?: return null
         return AppUpdate(
             versionName = tag.removePrefix("v"),
-            notes = (release["body"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() },
+            notes = Changelog.notes((release["body"] as? JsonPrimitive)?.content.orEmpty()),
             apkUrl = (apk["browser_download_url"] as? JsonPrimitive)?.content ?: apkUrl(tag),
             pageUrl = (release["html_url"] as? JsonPrimitive)?.content ?: "$RELEASES_PAGE/tag/$tag",
             sizeBytes = (apk["size"] as? JsonPrimitive)?.longOrNull,
@@ -123,7 +146,7 @@ class UpdateClient(
         if (!isNewer(tag, current)) return null
         return AppUpdate(
             versionName = tag.removePrefix("v"),
-            notes = null,
+            notes = emptyList(),
             apkUrl = apkUrl(tag),
             pageUrl = "$RELEASES_PAGE/tag/$tag",
             sizeBytes = null,
@@ -214,6 +237,7 @@ class UpdateClient(
         const val RELEASES_PAGE = "https://github.com/daveans1/frequency/releases"
         const val LATEST_WEB = "$RELEASES_PAGE/latest"
         const val DOWNLOAD_BASE = "$RELEASES_PAGE/download"
+        const val RAW_BASE = "https://raw.githubusercontent.com/daveans1/frequency"
         private const val USER_AGENT = "Frequency-Android"
 
         /** Pauses after each round of the check (both sources); three rounds in all. */

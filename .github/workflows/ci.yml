@@ -121,6 +121,17 @@ jobs:
             exit 1
           fi
 
+      # The version's section of CHANGELOG.md, without its heading. The app reads the same file.
+      - name: Read the release notes
+        if: env.RELEASE_PUBLISH == 'true'
+        run: |
+          awk -v heading="## ${RELEASE_TAG#v}" '/^## / { on = ($0 == heading); next } on && NF' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then
+            echo "::error::CHANGELOG.md has no notes for ${RELEASE_TAG#v}"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/notes.md"
+
       - uses: actions/setup-java@v5
         if: env.RELEASE_SKIP != 'true'
         with:
@@ -172,4 +183,4 @@ jobs:
           cp "$apk" "$RUNNER_TEMP/frequency-${RELEASE_TAG}.apk"
           gh release create "$RELEASE_TAG" "$RUNNER_TEMP/frequency-${RELEASE_TAG}.apk" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Frequency ${RELEASE_TAG#v}" --generate-notes
+            --title "Frequency ${RELEASE_TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"

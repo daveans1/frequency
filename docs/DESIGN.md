@@ -130,6 +130,10 @@ Every page is made of small groups: a short grey label, the rows on one rounded 
 
 Planned, not built yet: Accounts (YouTube Music sign-in lives in the account menu for now), Lyrics, Connected apps (Android Auto, Last.fm).
 
+### Settings › About › What's new
+
+When there's an update, the Updates card says what it brings in plain sentences (David, 25 December 2026): everything since the installed version, not only the newest one, grouped as **New**, **Improved** and **Fixed**. It starts with five changes and "Show all 12 changes", so the Update button stays near. No version-by-version list, links or author names. The sentences come from `CHANGELOG.md`, whose top says how to write them.
+
 ### Settings › Playback and audio
 Autoplay similar songs, then streaming quality on Wi-Fi and on mobile data (Auto / Normal / High, with data use per hour), Sound (normalize volume, skip silence), Fade between songs, and under Advanced the Streaming method (its own page: Automatic / choose a client / Piped proxy, with a short note that Automatic is best for most people). "Hide video-only results" moved to Home and search. Still planned: gapless playback, equalizer (opens the phone's), resume when headphones connect.
 
