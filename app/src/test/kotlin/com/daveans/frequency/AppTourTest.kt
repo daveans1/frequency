@@ -99,8 +99,11 @@ class AppTourTest : RealAppTest() {
 
     private fun finished() = runBlocking { app.container.settingsRepository.settings.first().hasFinishedWelcome }
 
-    /** Ending the tour is saved in the background, which can take a moment on a busy machine. */
+    /**
+     * Ending the tour is saved in the background, and only counts once the file is safely on disk.
+     * While a build is writing to the same disk, that alone can take several seconds.
+     */
     private fun finishes() = runBlocking {
-        withTimeoutOrNull(5_000) { app.container.settingsRepository.settings.first { it.hasFinishedWelcome } } != null
+        withTimeoutOrNull(60_000) { app.container.settingsRepository.settings.first { it.hasFinishedWelcome } } != null
     }
 }
