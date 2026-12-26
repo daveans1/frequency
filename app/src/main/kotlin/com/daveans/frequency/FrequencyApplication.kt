@@ -43,10 +43,12 @@ import com.daveans.frequency.core.innertube.YouTubeCommentSource
 import com.daveans.frequency.core.innertube.YouTubeCookie
 import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.model.DownloadState
+import com.daveans.frequency.core.model.NotInterested
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.StreamQuality
 import com.daveans.frequency.core.model.UserSettings
+import com.daveans.frequency.core.model.without
 import com.daveans.frequency.core.player.Downloads
 import com.daveans.frequency.core.player.NowPlaying
 import com.daveans.frequency.core.player.PlaybackDependencies
@@ -57,6 +59,9 @@ import com.daveans.frequency.feature.player.LyricsRepository
 import com.daveans.frequency.feature.settings.AccountActions
 import com.daveans.frequency.feature.settings.SignInPage
 import com.daveans.frequency.widget.WidgetUpdater
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -139,6 +144,31 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     override val settings: StateFlow<UserSettings> by lazy {
         settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, UserSettings())
     }
+
+    fun updateNotInterested(change: (NotInterested) -> NotInterested) {
+        appScope.launch { settingsRepository.update { it.copy(notInterested = change(it.notInterested)) } }
+    }
+
+    /**
+     * Asks YouTube Music about a song marked "Not interested": its music video or song version, so
+     * those are hidden with it, and its title when an older version of the app didn't keep one.
+     */
+    fun lookUpNotInterested(songId: String) {
+        appScope.launch { songDetails(songId)?.let { found -> updateNotInterested { it.describe(found) } } }
+    }
+
+    /** Fills in the songs marked by a version of the app that only kept their ids. */
+    suspend fun nameNotInterested() {
+        val unnamed = settingsRepository.settings.first().notInterested.songs.filter { it.title.isBlank() }.map { it.id }
+        // Newest first, a few at a time, so the list fills in from the top.
+        unnamed.asReversed().chunked(LOOKUPS_AT_ONCE).forEach { ids ->
+            val found = coroutineScope { ids.map { async { songDetails(it) } }.awaitAll() }.filterNotNull()
+            if (found.isNotEmpty()) updateNotInterested { found.fold(it, NotInterested::describe) }
+        }
+    }
+
+    private suspend fun songDetails(id: String): Song? =
+        runCatching { youTubeMusic.next(id).items.firstOrNull { it.id == id } }.getOrNull()
 
     val database: FrequencyDatabase by lazy { FrequencyDatabase.create(application) }
 
@@ -366,8 +396,9 @@ class AppContainer(private val application: Application) : PlaybackDependencies 
     /** The same mix Home shows on its Daily Mix card. */
     private suspend fun dailyMix(): List<Song> {
         val playlists = youTubeMusic.home().shelves.flatMap { it.items }.filterIsInstance<PlaylistItem>()
+        val hidden = settings.value.notInterested
         val mix = playlists.firstOrNull { it.title.contains("mix", ignoreCase = true) } ?: playlists.firstOrNull() ?: return emptyList()
-        return if (mix.id.startsWith("RD")) youTubeMusic.next(null, mix.id).items else youTubeMusic.playlist(mix.id, maxPages = 2).songs
+        return if (mix.id.startsWith("RD")) youTubeMusic.next(null, mix.id).items.without(hidden) else youTubeMusic.playlist(mix.id, maxPages = 2).songs
     }
 
     override fun onSongListened(song: Song, playedMs: Long) {
@@ -551,3 +582,6 @@ private const val LYRICS_SETTLE_MS = 2_000L
 
 /** Sharp on the lock screen, small enough to pass to the notification and the media session. */
 private const val NOTIFICATION_COVER_PX = 512
+
+/** Songs asked about at the same time while naming older "Not interested" songs. */
+private const val LOOKUPS_AT_ONCE = 4

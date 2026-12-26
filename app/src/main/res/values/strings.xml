@@ -32,6 +32,7 @@
     <string name="options_go_to_album">Go to album</string>
     <string name="options_go_to_artist">Go to artist</string>
     <string name="options_not_interested">Not interested</string>
+    <string name="options_suggest_again">Suggest again</string>
     <string name="options_details">Details</string>
     <string name="item_options_play">Play</string>
     <string name="item_options_shuffle">Shuffle</string>
@@ -55,6 +56,9 @@
     <string name="song_info_produced_by">Produced by</string>
     <string name="song_info_label">Label</string>
     <string name="not_interested_done">Got it. Won\'t suggest this song again.</string>
+    <string name="not_interested_album_done">Got it. Won\'t suggest this album again.</string>
+    <string name="not_interested_artist_done">Got it. Won\'t suggest this artist again.</string>
+    <string name="suggest_again_done">Can be suggested again</string>
     <string name="options_playing_next">Playing next</string>
     <string name="options_added_to_queue">Added to queue</string>
     <string name="playlist_sheet_title">Add to playlist</string>

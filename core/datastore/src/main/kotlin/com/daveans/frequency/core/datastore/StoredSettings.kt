@@ -53,7 +53,10 @@ internal data class StoredSettings(
     val equalizerEnabled: Boolean = false,
     val equalizerPreset: Int = -1,
     val equalizerLevels: List<Int> = emptyList(),
+    /** Song ids from before 0.1.67, which kept nothing else. Read, and rewritten as [hidden]. */
     val notInterested: List<String> = emptyList(),
+    /** What was marked "Not interested". */
+    val hidden: StoredNotInterested = StoredNotInterested(),
 ) {
     fun toUserSettings() = UserSettings(
         themeMode = ThemeMode.entries.firstOrNull { it.name == themeMode } ?: ThemeMode.System,
@@ -88,7 +91,7 @@ internal data class StoredSettings(
         equalizerEnabled = equalizerEnabled,
         equalizerPreset = equalizerPreset,
         equalizerLevels = equalizerLevels,
-        notInterested = notInterested,
+        notInterested = hidden.toNotInterested(olderSongIds = notInterested),
     )
 
     companion object {
@@ -125,7 +128,7 @@ internal data class StoredSettings(
             equalizerEnabled = s.equalizerEnabled,
             equalizerPreset = s.equalizerPreset,
             equalizerLevels = s.equalizerLevels,
-            notInterested = s.notInterested,
+            hidden = StoredNotInterested.from(s.notInterested),
         )
     }
 }

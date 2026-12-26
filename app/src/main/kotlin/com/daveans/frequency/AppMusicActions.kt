@@ -9,7 +9,9 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
 import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.PageOpenings
 import com.daveans.frequency.core.design.music.MusicActions
@@ -20,12 +22,14 @@ import com.daveans.frequency.core.model.ArtistRef
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadSizes
 import com.daveans.frequency.core.model.DownloadedVideo
+import com.daveans.frequency.core.model.NotInterested
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
 import com.daveans.frequency.core.model.withPages
+import com.daveans.frequency.core.model.without
 import com.daveans.frequency.feature.browse.AlbumRoute
 import com.daveans.frequency.feature.browse.ArtistRoute
 import com.daveans.frequency.feature.browse.DownloadsRoute
@@ -71,6 +75,10 @@ class AppMusicActions(
     /** The album, playlist or artist whose options sheet is open, if any. */
     var itemOptions by mutableStateOf<BrowseItem?>(null)
 
+    /** That sheet was opened from the item's own page. */
+    var itemOptionsFromPage by mutableStateOf(false)
+        private set
+
     /** The song whose details sheet is open, if any. */
     var songInfo by mutableStateOf<Song?>(null)
 
@@ -94,8 +102,7 @@ class AppMusicActions(
         scope.launch {
             runCatching { container.youTubeMusic.radio(song.id) }
                 .onSuccess { page ->
-                    val skip = container.settings.value.notInterested.toSet() + song.id
-                    player.append(page.items.filter { it.id !in skip })
+                    player.append(page.items.without(notInterested).filter { it.id != song.id })
                 }
         }
     }
@@ -103,7 +110,10 @@ class AppMusicActions(
     override fun playPlaylist(playlistId: String, source: QueueSource, shuffle: Boolean) {
         scope.launch {
             runCatching {
-                if (playlistId.startsWith("RD")) container.youTubeMusic.next(null, playlistId).items
+                if (playlistId.startsWith("RD")) {
+                    // A mix is YouTube Music's own pick, so what was marked "Not interested" stays out.
+                    container.youTubeMusic.next(null, playlistId).items.without(notInterested.onArtist(source.id))
+                }
                 else container.youTubeMusic.playlist(playlistId, maxPages = 3).songs
             }.onSuccess { songs ->
                 if (songs.isEmpty()) showMessage(context.getString(R.string.play_failed))
@@ -126,8 +136,36 @@ class AppMusicActions(
         options = OptionsRequest(song, extras, fromPlayer)
     }
 
-    override fun showItemOptions(item: BrowseItem) {
-        if (item is SongItem) showSongOptions(item.song) else itemOptions = item
+    override fun showItemOptions(item: BrowseItem, fromPage: Boolean) {
+        if (item is SongItem) return showSongOptions(item.song)
+        itemOptionsFromPage = fromPage
+        itemOptions = item
+    }
+
+    private val notInterested get() = container.settings.value.notInterested
+
+    /** Stops suggesting [item] anywhere, and takes it out of what's playing, with Undo. */
+    fun markNotInterested(item: BrowseItem) {
+        container.updateNotInterested { it + item }
+        if (item is SongItem) container.lookUpNotInterested(item.id)
+        val marked = NotInterested() + item
+        val removed = player.removeUpcoming(marked::hides)
+        if (player.state.value.current?.let(marked::hides) == true) player.next()
+        val done = when (item) {
+            is AlbumItem -> R.string.not_interested_album_done
+            is ArtistItem -> R.string.not_interested_artist_done
+            else -> R.string.not_interested_done
+        }
+        showMessage(context.getString(done)) {
+            container.updateNotInterested { it - item }
+            player.putBack(removed)
+        }
+    }
+
+    /** Lets [item] be suggested again. */
+    fun suggestAgain(item: BrowseItem) {
+        container.updateNotInterested { it - item }
+        showMessage(context.getString(R.string.suggest_again_done)) { container.updateNotInterested { it + item } }
     }
 
     override fun showSongDetails(song: Song) {
@@ -152,7 +190,7 @@ class AppMusicActions(
             is PlaylistItem -> when {
                 item.id == PlaylistRoute.LIKED -> library.likedSongs().first()
                 LibraryRepository.isLocalPlaylist(item.id) -> library.playlistSongs(item.id).first()
-                item.id.startsWith("RD") -> container.youTubeMusic.next(null, item.id).items
+                item.id.startsWith("RD") -> container.youTubeMusic.next(null, item.id).items.without(notInterested)
                 else -> container.youTubeMusic.playlist(item.id, maxPages = 3).songs
             }
             is ArtistItem -> emptyList()
@@ -214,8 +252,18 @@ class AppMusicActions(
             id != null && id.startsWith("VL") -> openPlaylist(id.removePrefix("VL"))
             id != null && id.startsWith("MPREb") -> openAlbum(id)
             id != null && id.startsWith("UC") && shelf.moreParams == null -> openArtist(id)
-            else -> navigate(ShelfRoute(OpenShelves.put(shelf), shelf.title, id, shelf.moreParams))
+            else -> navigate(ShelfRoute(OpenShelves.put(shelf), shelf.title, id, shelf.moreParams, showHidden = onHiddenPage()))
         }
+    }
+
+    /**
+     * Whether the page on screen is one the person went to although it, or its artist, is marked "Not
+     * interested". Everything on it shows, so a list opened from it should be whole too.
+     */
+    private fun onHiddenPage(): Boolean {
+        val entry = navController.currentBackStackEntry ?: return false
+        return entry.destination.hasRoute<AlbumRoute>() ||
+            (entry.destination.hasRoute<ArtistRoute>() && notInterested.onArtist(entry.toRoute<ArtistRoute>().id).isEmpty)
     }
 
     override fun openHistory() = inLibrary(HistoryRoute)

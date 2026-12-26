@@ -5,10 +5,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -16,10 +18,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.LocalNotInterested
 import com.daveans.frequency.core.design.music.MusicActions
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.innertube.Chart
 import com.daveans.frequency.core.innertube.MoodCategory
 import com.daveans.frequency.core.innertube.MoodSection
+import com.daveans.frequency.core.model.ArtistRef
+import com.daveans.frequency.core.model.NotInterested
+import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.core.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,14 +56,18 @@ class SearchScreenTest {
         ),
     )
 
+    private var hidden by mutableStateOf(NotInterested())
+
     private fun section(title: String, names: List<String>) =
         MoodSection(title, names.map { MoodCategory(it, color = null, browseId = "mood", params = it) })
 
     private fun show() {
-        val actions = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(MusicActions::class.java)) { _, _, _ -> null } as MusicActions
+        val actions = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(MusicActions::class.java)) { self, method, args ->
+            if (method.name == "equals") self === args[0] else null
+        } as MusicActions
         rule.setContent {
             FrequencyTheme(darkTheme = true) {
-                CompositionLocalProvider(LocalMusicActions provides actions) {
+                CompositionLocalProvider(LocalMusicActions provides actions, LocalNotInterested provides hidden) {
                     SearchScreen(
                         state = state,
                         onQueryChange = { state = state.copy(query = it, submittedQuery = null) },
@@ -115,6 +127,21 @@ class SearchScreenTest {
         field.performClick()
         rule.onNodeWithText("Moods & moments").assertIsDisplayed()
         rule.onNodeWithText("Recent searches").assertDoesNotExist()
+    }
+
+    @Test
+    fun `trending leaves out songs marked not interested and keeps the others' places`() {
+        val songs = listOf("Water", "Essence", "Calm Down").map { Song(it, it, listOf(ArtistRef(null, "Artist of $it"))) }
+        state = state.copy(trending = Trending.Loaded(Chart("PL1", "Trending 20 Ghana", songs)))
+        show()
+        rule.onNodeWithText("Water").assertExists()
+
+        rule.runOnUiThread { hidden = NotInterested() + SongItem(songs[0]) }
+        rule.onNodeWithText("Water").assertDoesNotExist()
+        rule.onNodeWithText("Essence").assert(hasStateDescription("Number 2"))
+
+        rule.runOnUiThread { hidden = songs.fold(hidden) { marked, song -> marked + SongItem(song) } }
+        rule.onNodeWithText("Trending 20 Ghana").assertDoesNotExist()
     }
 
     @Test

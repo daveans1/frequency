@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.Radio
@@ -34,6 +35,7 @@ import com.daveans.frequency.core.design.music.CollectionHeader
 import com.daveans.frequency.core.design.music.CollectionPlaceholder
 import com.daveans.frequency.core.design.music.CoverStyle
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.LocalNotInterested
 import com.daveans.frequency.core.design.music.SeeAllButton
 import com.daveans.frequency.core.design.music.ShareLinks
 import com.daveans.frequency.core.design.music.ShelfRow
@@ -42,9 +44,11 @@ import com.daveans.frequency.core.design.music.longPress
 import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.ArtistPage
+import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.SongItem
+import com.daveans.frequency.core.model.without
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -76,7 +80,21 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val actions = LocalMusicActions.current
 
-    PageFrame(onBack = onBack, refreshing = refreshing, onRefresh = viewModel::refresh) {
+    val hidden = LocalNotInterested.current.onArtist(id)
+    val artist = (load as? Load.Ready)?.value?.artist
+
+    PageFrame(
+        onBack = onBack,
+        refreshing = refreshing,
+        onRefresh = viewModel::refresh,
+        actions = {
+            if (artist != null) {
+                FrequencyIconButton(Icons.Rounded.MoreVert, stringResource(R.string.browse_more), {
+                    actions.showItemOptions(ArtistItem(artist), fromPage = true)
+                })
+            }
+        },
+    ) {
         when (val state = load) {
             Load.Loading -> item { CollectionPlaceholder() }
             Load.Failed -> item {
@@ -85,6 +103,7 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
             is Load.Ready -> {
                 val page = state.value
                 val source = QueueSource(page.artist.name, QueueSource.Kind.Artist, page.artist.id)
+                val topSongs = page.topSongs.without(hidden)
                 item(key = "header") {
                     CollectionHeader(
                         title = page.artist.name,
@@ -92,12 +111,12 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
                         details = page.artist.subtitle,
                         coverUrls = listOf(page.artist.thumbnailUrl),
                         coverStyle = CoverStyle.Round,
-                        onPlay = { actions.play(page.topSongs, 0, source) }.takeIf { page.topSongs.isNotEmpty() },
+                        onPlay = { actions.play(topSongs, 0, source) }.takeIf { topSongs.isNotEmpty() },
                         onShuffle = {
                             val shuffleId = page.shufflePlaylistId
                             if (shuffleId != null) actions.playPlaylist(shuffleId, source, shuffle = true)
-                            else actions.play(page.topSongs, 0, source, shuffle = true)
-                        }.takeIf { page.topSongs.isNotEmpty() || page.shufflePlaylistId != null },
+                            else actions.play(topSongs, 0, source, shuffle = true)
+                        }.takeIf { topSongs.isNotEmpty() || page.shufflePlaylistId != null },
                         modifier = Modifier.padding(bottom = 8.dp),
                     ) {
                         FrequencyIconButton(
@@ -115,7 +134,7 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
                         })
                     }
                 }
-                if (page.topSongs.isNotEmpty()) {
+                if (topSongs.isNotEmpty()) {
                     item(key = "top-songs") {
                         val title = stringResource(R.string.browse_top_songs)
                         SectionHeader(
@@ -127,7 +146,7 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
                                         actions.openShelf(
                                             Shelf(
                                                 title = "$title · ${page.artist.name}",
-                                                items = page.topSongs.map(::SongItem),
+                                                items = topSongs.map(::SongItem),
                                                 moreBrowseId = moreId,
                                                 moreParams = page.topSongsMoreParams,
                                             ),
@@ -137,16 +156,16 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
                             },
                         )
                     }
-                    itemsIndexed(page.topSongs, key = { i, s -> "song-$i-${s.id}" }) { index, song ->
+                    itemsIndexed(topSongs, key = { i, s -> "song-$i-${s.id}" }) { index, song ->
                         SongListRow(
                             song = song,
-                            onClick = { actions.play(page.topSongs, index, source) },
+                            onClick = { actions.play(topSongs, index, source) },
                             onMore = { actions.showSongOptions(song) },
                             subtitle = song.album?.title ?: song.artistsText,
                         )
                     }
                 }
-                page.shelves.forEachIndexed { i, shelf ->
+                page.shelves.without(hidden).forEachIndexed { i, shelf ->
                     item(key = "shelf-$i") {
                         ShelfRow(
                             shelf = shelf,

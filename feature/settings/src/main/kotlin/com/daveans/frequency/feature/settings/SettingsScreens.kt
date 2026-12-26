@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -30,6 +31,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +80,9 @@ import kotlinx.serialization.Serializable
 @Serializable internal data object PrivacyRoute
 @Serializable internal data object AboutRoute
 @Serializable internal data object LicencesRoute
+
+/** What was marked "Not interested", to bring back. */
+@Serializable internal data object NotInterestedRoute
 
 /** Settings and its pages. Each page opens on top of the tab you came from. */
 fun NavGraphBuilder.settingsGraph(
@@ -389,7 +394,25 @@ fun NavGraphBuilder.settingsGraph(
                     )
                 }
             }
+            settingsGroup(R.string.privacy_suggestions) {
+                row(Keys.NOT_INTERESTED) {
+                    val count = settings.notInterested.run { songs.size + albums.size + artists.size }
+                    NavigationRow(
+                        title = stringResource(R.string.not_interested),
+                        summary = stringResource(R.string.not_interested_summary),
+                        icon = Icons.Rounded.Block,
+                        value = count.takeIf { it > 0 }?.toString(),
+                        onClick = { navController.navigate(NotInterestedRoute) },
+                    )
+                }
+            }
         }
+    }
+    composable<NotInterestedRoute> {
+        val viewModel = viewModel { SettingsViewModel(settingsRepository) }
+        val settings by viewModel.settings.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) { extras.nameNotInterested() }
+        NotInterestedPage(settings.notInterested, onChange = viewModel::updateNotInterested, onBack = back)
     }
     composable<AboutRoute> { entry ->
         val focus = rememberSettingFocus(entry)

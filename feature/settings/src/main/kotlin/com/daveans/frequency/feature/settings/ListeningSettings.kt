@@ -75,6 +75,8 @@ class SettingsExtras(
     val backup: BackupActions,
     val account: AccountActions,
     val updates: UpdateActions,
+    /** Looks up the titles of songs marked "Not interested" before the app kept them. */
+    val nameNotInterested: suspend () -> Unit = {},
 )
 
 /** Backup files, implemented by the app (it owns the database and settings files). */

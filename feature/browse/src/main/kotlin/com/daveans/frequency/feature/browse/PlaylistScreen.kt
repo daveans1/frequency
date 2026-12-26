@@ -57,13 +57,16 @@ import com.daveans.frequency.core.design.music.CollectionHeader
 import com.daveans.frequency.core.design.music.CollectionPlaceholder
 import com.daveans.frequency.core.design.music.CoverStyle
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.LocalNotInterested
 import com.daveans.frequency.core.design.music.ShareLinks
 import com.daveans.frequency.core.design.music.SongListRow
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.PlaylistPage
+import com.daveans.frequency.core.model.NotInterested
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.core.model.without
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -209,6 +212,9 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
     var draggingIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
 
+    // A mix is YouTube Music's own pick, so what was marked "Not interested" stays out of it. Offline
+    // it shows the songs downloaded from it, which are the person's own.
+    val hidden = if (id.startsWith("RD") && !offline) LocalNotInterested.current else NotInterested.NONE
     val ui = (load as? Load.Ready)?.value
     val title = if (kind == PlaylistKind.Liked) likedTitle else ui?.title.orEmpty()
 
@@ -239,7 +245,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                 ErrorState(stringResource(R.string.browse_load_failed), stringResource(R.string.browse_try_again), viewModel::load)
             }
             is Load.Ready -> {
-                val page = state.value
+                val page = state.value.let { it.copy(songs = it.songs.without(hidden)) }
                 val source = QueueSource(
                     title,
                     if (kind == PlaylistKind.Liked) QueueSource.Kind.LikedSongs else QueueSource.Kind.Playlist,

@@ -351,6 +351,20 @@ class PlayerConnection(private val context: Context) {
         return removed
     }
 
+    /**
+     * Takes the songs that match out of what's still to play. Returns them with their places in the
+     * queue, for Undo ([putBack]).
+     */
+    fun removeUpcoming(matches: (Song) -> Boolean): List<IndexedValue<Song>> {
+        val c = controller ?: return emptyList()
+        val removed = queueOf(c.currentTimeline).withIndex().filter { (i, song) -> i > c.currentMediaItemIndex && matches(song) }
+        removed.asReversed().forEach { c.removeMediaItem(it.index) }
+        return removed
+    }
+
+    /** Puts songs from [removeUpcoming] back in their places. */
+    fun putBack(removed: List<IndexedValue<Song>>) = removed.forEach { (index, song) -> insert(index, song) }
+
     /** Puts a cleared queue back where it was: same song, same moment, playing if it was. */
     fun restore(cleared: ClearedQueue) = withController { c ->
         _source.value = cleared.source

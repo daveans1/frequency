@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,6 +29,7 @@ import com.daveans.frequency.core.design.music.SongListRow
 import com.daveans.frequency.core.design.music.longPress
 import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.innertube.AlbumPage
+import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
 import java.time.LocalDate
@@ -110,7 +112,20 @@ internal fun AlbumScreen(id: String, deps: BrowseDependencies, onBack: () -> Uni
     val released by viewModel.released.collectAsStateWithLifecycle()
     val actions = LocalMusicActions.current
 
-    PageFrame(onBack = onBack, refreshing = refreshing, onRefresh = viewModel::refresh) {
+    val album = (load as? Load.Ready)?.value?.album
+
+    PageFrame(
+        onBack = onBack,
+        refreshing = refreshing,
+        onRefresh = viewModel::refresh,
+        actions = {
+            if (album != null) {
+                FrequencyIconButton(Icons.Rounded.MoreVert, stringResource(R.string.browse_more), {
+                    actions.showItemOptions(AlbumItem(album), fromPage = true)
+                })
+            }
+        },
+    ) {
         when (val state = load) {
             Load.Loading -> item { CollectionPlaceholder() }
             Load.Failed -> item {

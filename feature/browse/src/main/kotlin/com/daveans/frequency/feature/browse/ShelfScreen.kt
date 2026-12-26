@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -20,15 +21,18 @@ import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.music.ItemTile
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.LocalNotInterested
 import com.daveans.frequency.core.design.music.ShelfPlaceholder
 import com.daveans.frequency.core.design.music.SongListRow
 import com.daveans.frequency.core.design.music.longPress
 import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.model.BrowseItem
+import com.daveans.frequency.core.model.NotInterested
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
+import com.daveans.frequency.core.model.without
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +46,14 @@ import java.util.UUID
  * [OpenShelves]); [browseId] is YouTube Music's fuller page behind it, when there is one.
  */
 @Serializable
-data class ShelfRoute(val key: String, val title: String, val browseId: String? = null, val params: String? = null)
+data class ShelfRoute(
+    val key: String,
+    val title: String,
+    val browseId: String? = null,
+    val params: String? = null,
+    /** Keep what was marked "Not interested": the shelf is from a page the person went to anyway. */
+    val showHidden: Boolean = false,
+)
 
 /** Shelves opened with "See all", by key, so the page can show them at once without a reload. */
 object OpenShelves {
@@ -149,7 +160,9 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
     val title = (load as? Load.Ready)?.value?.title?.ifBlank { null } ?: route.title
 
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
-    val related by viewModel.related.collectAsStateWithLifecycle()
+    val hidden = if (route.showHidden) NotInterested.NONE else LocalNotInterested.current
+    val allRelated by viewModel.related.collectAsStateWithLifecycle()
+    val related = remember(allRelated, hidden) { allRelated.without(hidden) }
     val relatedTitle = stringResource(R.string.browse_more_like_these)
     PageFrame(
         onBack = onBack,
@@ -163,7 +176,7 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
                 ErrorState(stringResource(R.string.browse_load_failed), stringResource(R.string.browse_try_again), viewModel::load)
             }
             is Load.Ready -> {
-                shelfItems(state.value.items, QueueSource(title, QueueSource.Kind.Mood, null))
+                shelfItems(state.value.without(hidden).items, QueueSource(title, QueueSource.Kind.Mood, null))
                 if (related.isNotEmpty()) {
                     item(key = "related-header") { SectionHeader(title = relatedTitle, modifier = Modifier.padding(top = 16.dp)) }
                     val source = QueueSource(relatedTitle, QueueSource.Kind.Mood, null)

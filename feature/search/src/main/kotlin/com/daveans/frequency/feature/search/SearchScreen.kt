@@ -84,6 +84,7 @@ import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.component.pullLead
 import com.daveans.frequency.core.design.music.BrowseItemRow
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.LocalNotInterested
 import com.daveans.frequency.core.design.music.MusicActions
 import com.daveans.frequency.core.design.music.SeeAllButton
 import com.daveans.frequency.core.design.music.ShelfPlaceholder
@@ -156,6 +157,11 @@ fun SearchScreen(
         R.string.genre_rock, R.string.genre_gospel, R.string.genre_chill, R.string.genre_party,
     ).map { stringResource(it) }
     val browseTitle = stringResource(R.string.search_browse)
+
+    val hidden = LocalNotInterested.current
+    val trendingSongs = remember(state.trending, hidden) {
+        (state.trending as? Trending.Loaded)?.chart?.songs.orEmpty().withIndex().filterNot { hidden.hides(it.value) }
+    }
 
     val listState = rememberLazyListState()
     // The titles of the moods and genres sections opened with "Show all".
@@ -240,12 +246,13 @@ fun SearchScreen(
         }
         when (val trending = state.trending) {
             Trending.Loading -> item(key = "trending-loading") { ShelfPlaceholder(horizontalPadding = 0.dp) }
-            is Trending.Loaded -> item(key = "trending") {
+            is Trending.Loaded -> if (trendingSongs.isNotEmpty()) item(key = "trending") {
                 TrendingRow(
                     chart = trending.chart,
+                    songs = trendingSongs,
                     onPlay = { index ->
                         actions.play(
-                            trending.chart.songs,
+                            trendingSongs.map { it.value },
                             index,
                             QueueSource(trending.chart.title, QueueSource.Kind.Playlist, trending.chart.playlistId),
                         )
@@ -415,6 +422,8 @@ private fun TopResultCard(item: BrowseItem, onOpen: () -> Unit, onPlay: (() -> U
 @Composable
 private fun TrendingRow(
     chart: Chart,
+    /** The chart's songs to show, each with its place in the chart. */
+    songs: List<IndexedValue<Song>>,
     onPlay: (Int) -> Unit,
     onSeeAll: () -> Unit,
     onMore: (Song) -> Unit,
@@ -432,8 +441,8 @@ private fun TrendingRow(
             modifier = Modifier.padding(bottom = 10.dp),
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            itemsIndexed(chart.songs, key = { i, song -> "$i-${song.id}" }) { index, song ->
-                val rank = stringResource(R.string.search_trending_rank, index + 1)
+            itemsIndexed(songs, key = { _, (place, song) -> "$place-${song.id}" }) { index, (place, song) ->
+                val rank = stringResource(R.string.search_trending_rank, place + 1)
                 Column(
                     Modifier
                         .width(TrendingTileWidth)
@@ -448,7 +457,7 @@ private fun TrendingRow(
                     )
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "${index + 1}",
+                            "${place + 1}",
                             style = FrequencyTheme.type.section,
                             color = colors.text,
                             modifier = Modifier.clearAndSetSemantics {},
