@@ -259,6 +259,9 @@ class PlayerConnection(private val context: Context) {
     /** Restarts the song when past the first seconds, like every music app. */
     fun previous() = withController { it.seekToPrevious() }
 
+    /** Goes to the song before, however far into this one: a swipe shows that song's cover on its way. */
+    fun previousSong() = withController { it.seekToPreviousMediaItem() }
+
     fun seekTo(positionMs: Long) = withController { it.seekTo(positionMs) }
 
     /** Moves [deltaMs] forward (or back, when negative) within the song. */
