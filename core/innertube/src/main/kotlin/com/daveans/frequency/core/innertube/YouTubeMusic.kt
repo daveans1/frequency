@@ -247,18 +247,22 @@ class YouTubeMusic(val innerTube: InnerTube) {
      * Release date, play count and credits for the Details sheet. The iOS client gives the full
      * description (where YouTube writes a label's credits and "Released on") and the play count;
      * the web music client fills in the upload date and any count iOS left out. [creditsId] is
-     * the song version of a music video, whose description carries the credits the video lacks.
+     * the song version of a music video, whose description carries the release date and credits
+     * the video lacks; it is looked up when not given.
      */
     suspend fun songFacts(videoId: String, creditsId: String? = null): SongFacts {
         val ios = runCatching { playerRoot(YouTubeClient.IOS, videoId) }.getOrNull()
         var parsed = SongFactsParsers.fromDescription(ios?.let(SongFactsParsers::description))
-        if (parsed.credits.isEmpty && parsed.releaseDate == null && creditsId != null && creditsId != videoId) {
-            val song = runCatching { playerRoot(YouTubeClient.IOS, creditsId) }.getOrNull()
-            parsed = SongFactsParsers.fromDescription(song?.let(SongFactsParsers::description))
+        if (parsed.releaseDate == null) {
+            val songId = creditsId ?: songVersionOf(videoId)
+            if (songId != videoId) {
+                val song = runCatching { playerRoot(YouTubeClient.IOS, songId) }.getOrNull()
+                parsed = parsed.filledFrom(SongFactsParsers.fromDescription(song?.let(SongFactsParsers::description)))
+            }
         }
         var plays = ios?.let(Parsers::viewCount)
         var published: LocalDate? = null
-        if (plays == null || (parsed.releaseDate == null && parsed.releaseYear == null)) {
+        if (plays == null || parsed.releaseDate == null) {
             val web = runCatching { playerRoot(YouTubeClient.WEB_REMIX, videoId) }.getOrNull()
             if (web != null) {
                 plays = plays ?: Parsers.viewCount(web)

@@ -46,15 +46,30 @@ private val LeadingNumber = Regex("^\\d[\\d.,]*[KMB]?(?=\\s)")
 internal const val DETAIL_GAP = ",\u2003"
 
 /** [text] ready to draw, and where in it each thin line goes (the index of its [DETAIL_GAP]). */
-internal class DetailsLine(val text: AnnotatedString, val gaps: List<Int>)
+internal class DetailsLine(val text: AnnotatedString, val gaps: List<Int>) {
+    /** Which detail a row ending at [offset] would cut in two, or null when it ends between two. */
+    fun detailCutAt(offset: Int): Int? {
+        val index = gaps.count { it + DETAIL_GAP.length <= offset }
+        val start = if (index == 0) 0 else gaps[index - 1] + DETAIL_GAP.length
+        val end = gaps.getOrNull(index) ?: text.length
+        return index.takeIf { offset in (start + 1)..<end }
+    }
+}
 
 /**
  * Splits [text] at its dots. With a [strong] colour the numbers stand out, and so does a first
- * detail that isn't a number (who made the album or playlist).
+ * detail that isn't a number (who made the album or playlist). With [wraps], each detail stays in
+ * one piece ("1 hour, 13 minutes" moves to the next row whole), except the [loose] ones, which are
+ * too long for a row of their own.
  */
-internal fun detailsLine(text: String, strong: Color?): DetailsLine {
+internal fun detailsLine(text: String, strong: Color?, wraps: Boolean = false, loose: Set<Int> = emptySet()): DetailsLine {
     val gaps = mutableListOf<Int>()
-    val parts = text.split(DetailSeparator)
+    val split = text.split(DetailSeparator)
+    val parts = if (wraps && split.size > 1) {
+        split.mapIndexed { index, part -> if (index in loose) part else part.replace(' ', '\u00A0') }
+    } else {
+        split
+    }
     val line = buildAnnotatedString {
         parts.forEachIndexed { index, part ->
             if (index > 0) {
@@ -91,7 +106,9 @@ fun DetailsText(
     /** On a page's header: the colour for its numbers and maker, which are then also bolder. */
     strong: Color? = null,
 ) {
-    val line = remember(text, strong) { detailsLine(text, strong) }
+    // Details found too long to stay in one piece, which may break like any text.
+    var loose by remember(text) { mutableStateOf(emptySet<Int>()) }
+    val line = remember(text, strong, maxLines > 1, loose) { detailsLine(text, strong, wraps = maxLines > 1, loose = loose) }
     if (line.gaps.isEmpty()) {
         Text(line.text, modifier, style = style, color = color, textAlign = textAlign, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         return
@@ -104,7 +121,13 @@ fun DetailsText(
         textAlign = textAlign,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
-        onTextLayout = { layout = it },
+        onTextLayout = { result ->
+            layout = result
+            if (maxLines > 1 && result.layoutInput.text == line.text) {
+                val cut = (0 until result.lineCount - 1).mapNotNull { line.detailCutAt(result.getLineEnd(it)) }
+                if (!loose.containsAll(cut)) loose = loose + cut
+            }
+        },
         modifier = modifier.drawBehind {
             val result = layout?.takeIf { it.layoutInput.text == line.text } ?: return@drawBehind
             val em = style.fontSize.toPx()

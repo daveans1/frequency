@@ -23,6 +23,9 @@ data class Song(
 
 data class ArtistRef(val id: String?, val name: String)
 
+/** The artists that have a page to open, each once. */
+fun List<ArtistRef>.withPages(): List<ArtistRef> = filter { it.id != null }.distinctBy { it.id }
+
 data class AlbumRef(val id: String, val title: String)
 
 data class Album(

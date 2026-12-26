@@ -70,6 +70,7 @@ import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
+import com.daveans.frequency.core.model.ArtistRef
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.Song
@@ -268,6 +269,38 @@ fun AddToPlaylistSheet(
     }
 }
 
+/** Which artist to open, for a song or album made by several. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ArtistChoiceSheet(artists: List<ArtistRef>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val colors = FrequencyTheme.colors
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = FrequencyShapes.Sheet,
+        containerColor = colors.sheet,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        ) {
+            Text(
+                stringResource(R.string.options_go_to_artist),
+                style = FrequencyTheme.type.title,
+                color = colors.text,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            artists.forEach { artist ->
+                artist.id?.let { id -> NavigationRow(artist.name, onClick = { onPick(id) }, icon = Icons.Rounded.Person) }
+            }
+        }
+    }
+}
+
 /** What each row of an album, playlist or artist's options does. Null rows are left out. */
 class ItemOptionHandlers(
     val play: (() -> Unit)?,
@@ -412,12 +445,12 @@ fun SongInfoSheet(
             Spacer(Modifier.height(8.dp))
             song.album?.title?.let { InfoRow(stringResource(R.string.song_info_album), it) }
             val facts = loaded
-            val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)
             val released = facts?.releaseDate?.format(dateFormat) ?: facts?.releaseYear?.toString()
-            val published = facts?.publishedDate?.format(dateFormat)
-            when {
-                released != null -> InfoRow(stringResource(R.string.song_info_released), released)
-                published != null -> InfoRow(stringResource(R.string.song_info_published), published)
+            released?.let { InfoRow(stringResource(R.string.song_info_released), it) }
+            // With no full release date, the day it went up on YouTube is shown as just that.
+            if (facts?.releaseDate == null) {
+                facts?.publishedDate?.let { InfoRow(stringResource(R.string.song_info_published), it.format(dateFormat)) }
             }
             song.durationMs?.takeIf { it > 0 }?.let { InfoRow(stringResource(R.string.song_info_length), formatDuration(it)) }
             facts?.plays?.let { InfoRow(stringResource(R.string.song_info_plays), formatPlays(it)) }

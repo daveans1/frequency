@@ -44,7 +44,7 @@
     <string name="song_info_length">Length</string>
     <string name="song_info_plays">Plays</string>
     <string name="song_info_released">Released</string>
-    <string name="song_info_published">Published</string>
+    <string name="song_info_published">On YouTube since</string>
     <string name="song_info_audio">Audio</string>
     <string name="song_info_audio_value">%1$s · %2$d kbps</string>
     <string name="song_info_credits">Credits</string>

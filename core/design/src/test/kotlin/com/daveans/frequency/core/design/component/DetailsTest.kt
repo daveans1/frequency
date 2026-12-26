@@ -12,11 +12,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -71,6 +75,31 @@ class DetailsTest {
         assertEquals(2, linesIn(picture(view)))
         text = "... • " + ".".repeat(200) + " • ..."
         assertEquals(1, linesIn(picture(view)))
+    }
+
+    @Test
+    fun `a detail moves to the next row whole, and only one too long for a row breaks`() {
+        val layouts = mutableListOf<TextLayoutResult>()
+        fun rows(node: String): List<String> {
+            layouts.clear()
+            rule.onNodeWithText(node, substring = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val result = layouts.single()
+            val text = result.layoutInput.text.text
+            return (0 until result.lineCount).map { row ->
+                text.substring(result.getLineStart(row), result.getLineEnd(row)).replace('\u00A0', ' ').trim(',', ' ', '\u2003')
+            }
+        }
+        var text by mutableStateOf("EminemMusic • 1.3M views • 15 tracks • 1 hour, 13 minutes")
+        rule.setContent {
+            DetailsText(text, TextStyle(fontSize = 16.sp), Color.Black, Modifier.width(320.dp), maxLines = 3, textAlign = TextAlign.Center)
+        }
+        val playlist = rows("EminemMusic")
+        assertTrue("Rows: $playlist", playlist.size > 1 && playlist.any { it.endsWith("1 hour, 13 minutes") })
+
+        text = "Daft Punk, Pharrell Williams, Nile Rodgers, Giorgio Moroder and Julian Casablancas • 1 hour, 13 minutes"
+        val long = rows("Daft")
+        assertTrue("Rows: $long", long.first().startsWith("Daft Punk, Pharrell") && long.any { it.endsWith("1 hour, 13 minutes") })
+        assertTrue("A word was cut: $long", long.joinToString(" ").contains("Giorgio Moroder and Julian Casablancas"))
     }
 
     @Test

@@ -12,9 +12,9 @@ import kotlinx.serialization.json.JsonObject
 data class SongFacts(
     /** The release date YouTube Music gives the song ("Released on"), when it gives one. */
     val releaseDate: LocalDate? = null,
-    /** The ℗ year, used when there is no release date. */
+    /** The ℗ year, for a song whose label gave no full release date. */
     val releaseYear: Int? = null,
-    /** When the video went up, the last resort for a date (music videos have no release date). */
+    /** When it went up on YouTube: the only full date there is when [releaseDate] is missing. */
     val publishedDate: LocalDate? = null,
     val plays: Long? = null,
     val credits: SongCredits = SongCredits(),
@@ -102,5 +102,12 @@ internal object SongFactsParsers {
         val releaseDate: LocalDate? = null,
         val releaseYear: Int? = null,
         val credits: SongCredits = SongCredits(),
-    )
+    ) {
+        /** This, with what it lacks taken from [other]. */
+        fun filledFrom(other: Partial) = Partial(
+            releaseDate = releaseDate ?: other.releaseDate,
+            releaseYear = releaseYear ?: other.releaseYear,
+            credits = if (credits.isEmpty) other.credits else credits,
+        )
+    }
 }
