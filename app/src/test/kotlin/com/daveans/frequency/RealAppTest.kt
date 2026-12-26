@@ -54,6 +54,9 @@ abstract class RealAppTest {
         // The app's background work would carry on into the next test, without its database.
         app.container.appScope.cancel()
         playback.destroy()
+        // Left open, it is closed whenever memory is next cleaned up, which may be in a test that
+        // uses Robolectric's other SQLite. That one takes its statements for its own and crashes.
+        app.container.database.close()
         goOnline()
     }
 
