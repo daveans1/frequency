@@ -145,11 +145,6 @@ fun MusicActions.open(item: BrowseItem, neighbours: List<BrowseItem> = listOf(it
     }
 }
 
-/** Opens [item] from [shelf]: in a "Start a mix" shelf a song starts its own mix. */
-fun MusicActions.openFromShelf(item: BrowseItem, shelf: Shelf, source: QueueSource? = null) {
-    if (shelf.startsMixes && item is SongItem) startRadio(item.song) else open(item, shelf.items, source)
-}
-
 object ShareLinks {
     fun song(id: String) = "https://music.youtube.com/watch?v=$id"
     fun playlist(id: String) = "https://music.youtube.com/playlist?list=$id"

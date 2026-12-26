@@ -4,11 +4,14 @@ import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.Playlist
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.Shelf
-import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -41,16 +44,50 @@ class BrowseAndCommentsTest {
     }
 
     @Test
-    fun `a shelf of song mixes becomes Start a mix, other shelves stay as they are`() {
-        val songs = listOf(SongItem(Song("a", "A", emptyList())), SongItem(Song("b", "B", emptyList())))
-        val mixes = BrowseParsers.asMixStarter(Shelf("Song mixes", songs))
-        assertEquals("Start a mix", mixes.title)
-        assertTrue(mixes.startsMixes)
-        assertFalse(BrowseParsers.asMixStarter(Shelf("Quick picks", songs)).startsMixes)
-        assertFalse(BrowseParsers.asMixStarter(Shelf("Remixed", songs)).startsMixes)
+    fun `home leaves out song mixes, and keeps shelves of mix playlists`() {
+        val home = BrowseParsers.home(homePage(songShelf("Song mixes"), songShelf("Quick picks"), songShelf("Remixed")))
+        assertEquals(listOf("Quick picks", "Remixed"), home.shelves.map { it.title })
         val playlists = listOf(PlaylistItem(Playlist("RDmix", "New Release Mix", null, null)))
-        assertEquals("Mixed for you", BrowseParsers.asMixStarter(Shelf("Mixed for you", playlists)).title)
+        assertFalse(BrowseParsers.isSongMixes(Shelf("Mixed for you", playlists)))
+        assertFalse(BrowseParsers.isSongMixes(Shelf("Your mixes", playlists)))
     }
+
+    @Test
+    fun `a page of home with only song mixes is passed over for the next one`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody(morePage("page3", songShelf("Song mixes"))))
+        server.enqueue(MockResponse().setBody(morePage("page4", songShelf("Long listens"))))
+        server.start()
+        try {
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val url = chain.request().url.newBuilder().scheme("http").host(server.hostName).port(server.port).build()
+                chain.proceed(chain.request().newBuilder().url(url).build())
+            }.build()
+            val more = YouTubeMusic(InnerTube(http, ContentLocale("en", "US"))).homeMore("page2")
+            assertEquals(listOf("Long listens"), more.shelves.map { it.title })
+            assertEquals("page4", more.continuation)
+            assertEquals("page2", server.takeRequest().requestUrl!!.queryParameter("continuation"))
+            assertEquals("page3", server.takeRequest().requestUrl!!.queryParameter("continuation"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    private fun songShelf(title: String) = """{"musicCarouselShelfRenderer": {
+        "header": {"musicCarouselShelfBasicHeaderRenderer": {"title": {"runs": [{"text": "$title"}]}}},
+        "contents": [{"musicTwoRowItemRenderer": {
+            "title": {"runs": [{"text": "A song"}]},
+            "navigationEndpoint": {"watchEndpoint": {"videoId": "vidASong"}}
+        }}]
+    }}"""
+
+    private fun homePage(vararg shelves: String): JsonObject =
+        Json.parseToJsonElement("""{"contents": {"sectionListRenderer": {"contents": [${shelves.joinToString()}]}}}""").jsonObject
+
+    private fun morePage(next: String, vararg shelves: String) = """{"continuationContents": {"sectionListContinuation": {
+        "contents": [${shelves.joinToString()}],
+        "continuations": [{"nextContinuationData": {"continuation": "$next"}}]
+    }}}"""
 
     @Test
     fun `album page fills track artists, cover and album from the header`() {
