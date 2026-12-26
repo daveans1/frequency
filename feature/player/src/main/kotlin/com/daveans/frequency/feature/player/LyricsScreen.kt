@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -59,7 +60,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -270,6 +274,7 @@ internal fun SyncedLines(
     position: () -> Long,
 ) {
     val listState = rememberLazyListState()
+    val letters = rememberTextMeasurer(cacheSize = 256)
     val dragged by listState.interactionSource.collectIsDraggedAsState()
     // After the person scrolls, leave the view where they put it for a few seconds.
     var lastTouched by remember { mutableLongStateOf(0L) }
@@ -299,7 +304,7 @@ internal fun SyncedLines(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(lines, key = { i, line -> "$i-${line.timeMs}" }) { i, line ->
-                LyricRow(line, isCurrent = i == current, isPast = i < current, onClick = { onSeek(line.timeMs) }, position = position)
+                LyricRow(line, isCurrent = i == current, isPast = i < current, onClick = { onSeek(line.timeMs) }, position = position, letters = letters)
             }
             item(key = "source") { Source(source) }
         }
@@ -307,28 +312,38 @@ internal fun SyncedLines(
 }
 
 @Composable
-private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onClick: () -> Unit, position: () -> Long) {
+private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onClick: () -> Unit, position: () -> Long, letters: TextMeasurer) {
     val colors = FrequencyTheme.colors
     val motion = tween<Float>(LINE_MOVE_MS, easing = FastOutSlowInEasing)
-    // The new line grows with a small bounce; the one before eases back without, so only one draws the eye.
+    // The new line zooms in a little past its size and settles; the one before eases back without
+    // a bounce, so only one draws the eye.
     val scale by animateFloatAsState(
         if (isCurrent) 1f else 0.86f,
-        if (isCurrent) spring(dampingRatio = 0.6f, stiffness = LINE_STIFFNESS) else motion,
+        if (isCurrent) spring(dampingRatio = 0.42f, stiffness = LINE_STIFFNESS) else motion,
         label = "lyricScale",
     )
     val fade by animateFloatAsState(if (isPast) 0.7f else 1f, motion, label = "lyricFade")
     val color by animateColorAsState(
         if (isCurrent) colors.text else colors.textSecondary,
-        tween(LINE_MOVE_MS, easing = FastOutSlowInEasing),
+        // A line sung word by word is lit by the voice, not all at once.
+        if (isCurrent && line.words.isNotEmpty()) snap() else tween(LINE_MOVE_MS, easing = FastOutSlowInEasing),
         label = "lyricColor",
     )
     val still = rememberReduceMotion()
-    val lean = with(LocalDensity.current) { 1.5.dp.toPx() }
+    val reach = with(LocalDensity.current) { ZoomReach.toPx() }
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
-    val boxes = remember(line, layout, lean) { layout?.let { wordBoxes(it, line, lean) }.orEmpty() }
+    val path = remember(line, layout, reach, letters) { layout?.let { sungPath(it, line, reach, letters) } }
+    // The zoom leaves a line while the next one is already up, so both are drawn for a moment.
+    val passing by remember(path, position) { derivedStateOf { path != null && position() in path.span } }
     Text(
         line.text.ifBlank { "♪" },
-        style = FrequencyTheme.type.title.copy(fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 32.sp),
+        // Made for motion: letters are placed between pixels too, so they glide instead of stepping.
+        style = FrequencyTheme.type.title.copy(
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            textMotion = TextMotion.Animated,
+        ),
         color = color,
         onTextLayout = { layout = it },
         modifier = Modifier
@@ -343,8 +358,8 @@ private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onCli
             .padding(vertical = 4.dp)
             .drawWithContent {
                 val laidOut = layout
-                if (isCurrent && laidOut != null && boxes.isNotEmpty()) {
-                    drawSungWords(laidOut, boxes, position(), sung = colors.text, unsung = colors.textSecondary, still = still)
+                if ((isCurrent || passing) && laidOut != null && path != null) {
+                    drawSungLine(laidOut, path, position(), sung = color, unsung = colors.textSecondary, zoom = if (still) 0f else LETTER_ZOOM)
                 } else {
                     drawContent()
                 }
