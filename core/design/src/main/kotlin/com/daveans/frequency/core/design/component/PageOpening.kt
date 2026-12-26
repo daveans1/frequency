@@ -179,6 +179,10 @@ internal class TappedCover(val url: String, val round: Boolean)
 internal fun tappedCover(): TappedCover? =
     LocalOpenPage.current?.origin?.let { origin -> origin.coverUrl?.let { TappedCover(it, origin.round) } }
 
+/** Whether this page grew out of a cover or card, instead of sliding in. */
+@Composable
+internal fun growsFromCover(): Boolean = LocalOpenPage.current != null
+
 /** A page that can open out of a [PageSource]. [pageId] is its back stack entry's id. */
 @Composable
 fun AnimatedVisibilityScope.OpeningPage(pageId: String, content: @Composable () -> Unit) {

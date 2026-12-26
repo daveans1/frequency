@@ -10,6 +10,10 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.70
+- New: Menus and popups bounce their rows into place, from your profile menu to a song's options.
+- New: See all lists, playlists, Downloads and history bounce in the same way when you open them.
+
 ## 0.1.69
 - Improved: Back returns to the page you were on, exactly where you had scrolled to.
 - Improved: Back goes to the tab you came from, with the page you had open on it.

@@ -19,7 +19,6 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -50,8 +49,10 @@ import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.FrequencyMenu
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
+import com.daveans.frequency.core.design.component.bounceIn
 import com.daveans.frequency.core.design.component.rememberPageListState
 import com.daveans.frequency.core.design.music.CollectionHeader
 import com.daveans.frequency.core.design.music.CollectionPlaceholder
@@ -230,7 +231,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
             if (kind == PlaylistKind.Local && ui != null) {
                 Box {
                     FrequencyIconButton(Icons.Rounded.MoreVert, stringResource(R.string.browse_more), { showMenu = true })
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    FrequencyMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.browse_delete_playlist)) },
                             onClick = { showMenu = false; confirmDelete = true },
@@ -281,7 +282,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                         emptyIcon = if (kind == PlaylistKind.Liked) Icons.Rounded.Favorite else Icons.Rounded.MusicNote,
                         onPlay = { actions.play(shown, 0, source) }.takeIf { shown.isNotEmpty() },
                         onShuffle = { actions.play(shown, 0, source, shuffle = true) }.takeIf { shown.size > 1 },
-                        modifier = Modifier.padding(bottom = 4.dp),
+                        modifier = Modifier.bounceIn(0, glide = true).padding(bottom = 4.dp),
                     ) {
                         DownloadAllButton(shown)
                         when (kind) {
@@ -315,7 +316,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                         ) {
                             Box {
                                 FrequencyIconButton(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.browse_sort), { showSortMenu = true })
-                                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                FrequencyMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                                     SongSort.entries.forEach { option ->
                                         DropdownMenuItem(
                                             text = {
@@ -373,6 +374,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                     Row(
                         Modifier
                             .zIndex(if (isDragging) 1f else 0f)
+                            .bounceIn(index + 1)
                             .graphicsLayer {
                                 if (isDragging) {
                                     translationY = dragOffset

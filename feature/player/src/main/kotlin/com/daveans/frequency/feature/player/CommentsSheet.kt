@@ -48,7 +48,6 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -106,6 +105,7 @@ import com.daveans.frequency.core.design.component.DetailsDivider
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.FrequencyMenu
 import com.daveans.frequency.core.design.component.FrequencySnackbarHost
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.PrimaryButton
@@ -897,7 +897,7 @@ private fun CommentRow(
                 iconSize = 20.dp,
                 buttonSize = 32.dp,
             )
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            FrequencyMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.comments_report)) }, onClick = { menu = false; callbacks.onReport(comment) })
                 if (comment.authorChannelId != null) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.comments_hide_person)) }, onClick = { menu = false; callbacks.onHide(comment) })

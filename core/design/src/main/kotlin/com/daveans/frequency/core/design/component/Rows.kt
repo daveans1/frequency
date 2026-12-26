@@ -141,7 +141,7 @@ fun SwitchRow(
     }
 }
 
-/** A list of choices where one is picked, e.g. Theme: System, Light, Dark. */
+/** A list of choices where one is picked, e.g. Theme: System, Light, Dark. In a [BounceIn] (a popup) the choices bounce in. */
 @Composable
 fun <T> RadioGroup(
     options: List<Pair<T, String>>,
@@ -150,9 +150,10 @@ fun <T> RadioGroup(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.selectableGroup()) {
-        options.forEach { (value, label) ->
+        options.forEachIndexed { index, (value, label) ->
             Row(
                 modifier = Modifier
+                    .bounceIn(index)
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value) })

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
@@ -51,6 +52,7 @@ import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.HeaderStat
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SecondaryButton
+import com.daveans.frequency.core.design.component.bounceIn
 import com.daveans.frequency.core.design.component.rememberPageListState
 import com.daveans.frequency.core.design.component.videoThumbnail
 import com.daveans.frequency.core.design.music.CollectionHeader
@@ -177,7 +179,7 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
                 } else {
                     { actions.play(done, 0, source, shuffle = true) }.takeIf { done.size > 1 }
                 },
-                modifier = Modifier.padding(bottom = 8.dp),
+                modifier = Modifier.bounceIn(0, glide = true).padding(bottom = 8.dp),
                 emptyIcon = Icons.Rounded.DownloadDone,
             )
         }
@@ -227,7 +229,7 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
                 )
             }
         }
-        items(items, key = { it.song.id }) { entry ->
+        itemsIndexed(items, key = { _, entry -> entry.song.id }) { index, entry ->
             val song = entry.song
             val status = when (entry.state) {
                 DownloadState.Done -> null
@@ -237,6 +239,7 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
             }
             SongListRow(
                 song = song,
+                modifier = Modifier.bounceIn(index + 1),
                 subtitle = status?.let { "$it • ${song.artistsText}" },
                 onClick = {
                     when (entry.state) {
@@ -300,13 +303,14 @@ private fun LazyListScope.videoItems(
             )
         }
     }
-    items(shown, key = { "video-${it.videoId}" }) { video ->
+    itemsIndexed(shown, key = { _, video -> "video-${video.videoId}" }) { index, video ->
         val actions = LocalMusicActions.current
         val downloads = LocalDownloads.current
         val keepSong = stringResource(R.string.downloads_remove_video_keep_song)
         val removeVideo = stringResource(R.string.downloads_remove_video)
         VideoRow(
             video = video,
+            modifier = Modifier.bounceIn(index + 1),
             onClick = {
                 when (video.state) {
                     DownloadState.Done -> actions.playVideos(doneSongs, doneSongs.indexOf(video.song).coerceAtLeast(0), source)
@@ -367,7 +371,7 @@ private fun SavingVideos(unfinished: List<DownloadedVideo>) {
 }
 
 @Composable
-private fun VideoRow(video: DownloadedVideo, onClick: () -> Unit, onMore: () -> Unit) {
+private fun VideoRow(video: DownloadedVideo, onClick: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
     val colors = FrequencyTheme.colors
     val context = LocalContext.current
     val size = android.text.format.Formatter.formatShortFileSize(context, if (video.state == DownloadState.Done) video.bytes else video.totalBytes)
@@ -378,7 +382,7 @@ private fun VideoRow(video: DownloadedVideo, onClick: () -> Unit, onMore: () -> 
         DownloadState.Failed -> stringResource(R.string.downloads_failed)
     }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 72.dp)
             .clickable(onClick = onClick)

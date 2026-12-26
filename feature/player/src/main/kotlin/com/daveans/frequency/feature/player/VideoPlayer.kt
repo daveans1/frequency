@@ -14,6 +14,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.util.Consumer
+import com.daveans.frequency.core.design.component.BounceInColumn
+import com.daveans.frequency.core.design.component.FrequencyMenu
+import com.daveans.frequency.core.design.component.MenuRise
 import kotlin.math.roundToInt
 import android.content.Context
 import android.content.ContextWrapper
@@ -59,7 +62,6 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -472,7 +474,7 @@ internal const val UNSUNG_ALPHA = 0.62f
 private fun VideoOptionsMenu(expanded: Boolean, onDismiss: () -> Unit, options: VideoOptions, lyrics: LyricsViewModel) {
     val colors = FrequencyTheme.colors
     val available = captionsAvailable(lyrics)
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    FrequencyMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(
             text = {
                 Column {
@@ -541,16 +543,18 @@ internal fun HoldSpeedItem(options: VideoOptions, onDismiss: () -> Unit) {
         onClick = { picking = !picking },
     )
     if (!open) return
-    VIDEO_HOLD_SPEEDS.forEach { speed ->
-        DropdownMenuItem(
-            // In line with the label above, past its icon.
-            text = { Text(formatSpeed(speed), modifier = Modifier.padding(start = 36.dp)) },
-            trailingIcon = { if (speed == options.holdSpeed) Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.video_quality_chosen)) },
-            onClick = {
-                onDismiss()
-                if (speed != options.holdSpeed) options.onHoldSpeedChange(speed)
-            },
-        )
+    BounceInColumn(lead = false, rise = MenuRise) {
+        VIDEO_HOLD_SPEEDS.forEach { speed ->
+            DropdownMenuItem(
+                // In line with the label above, past its icon.
+                text = { Text(formatSpeed(speed), modifier = Modifier.padding(start = 36.dp)) },
+                trailingIcon = { if (speed == options.holdSpeed) Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.video_quality_chosen)) },
+                onClick = {
+                    onDismiss()
+                    if (speed != options.holdSpeed) options.onHoldSpeedChange(speed)
+                },
+            )
+        }
     }
 }
 

@@ -19,6 +19,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.SectionHeader
+import com.daveans.frequency.core.design.component.bounceIn
 import com.daveans.frequency.core.design.music.ItemTile
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.LocalNotInterested
@@ -206,23 +207,25 @@ private fun LazyListScope.shelfItems(all: List<BrowseItem>, source: QueueSource)
                 song = song,
                 onClick = { actions.play(list, i, source) },
                 onMore = { actions.showSongOptions(song) },
+                modifier = Modifier.bounceIn(i),
             )
         }
         return
     }
     val rows = all.chunked(2)
-    itemsIndexed(rows, key = { i, row -> "row-$i-${row.first().id}" }) { _, row ->
+    itemsIndexed(rows, key = { i, row -> "row-$i-${row.first().id}" }) { i, row ->
         val actions = LocalMusicActions.current
         BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             val gap = 12.dp
             val width = (maxWidth - gap) / 2
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                row.forEach { item ->
+                row.forEachIndexed { column, item ->
                     ItemTile(
                         item = item,
                         onClick = { actions.open(item, all, source) },
                         onLongClick = { actions.longPress(item) },
                         width = width,
+                        modifier = Modifier.bounceIn(i * 2 + column),
                     )
                 }
             }

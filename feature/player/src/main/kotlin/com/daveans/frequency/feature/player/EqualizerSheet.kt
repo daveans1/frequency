@@ -2,7 +2,6 @@ package com.daveans.frequency.feature.player
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -27,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.daveans.frequency.core.design.component.BounceInColumn
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.NavigationRow
 import com.daveans.frequency.core.design.component.SwitchRow
@@ -57,7 +57,7 @@ fun EqualizerSheet(
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
     ) {
-        Column(
+        BounceInColumn(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())

@@ -1,6 +1,5 @@
 package com.daveans.frequency.feature.player
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -23,6 +22,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.daveans.frequency.core.design.component.BounceInColumn
 import com.daveans.frequency.core.design.component.NavigationRow
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -57,7 +57,7 @@ fun SleepTimerSheet(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+        BounceInColumn(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(stringResource(R.string.sleep_title), style = FrequencyTheme.type.title, color = colors.text)
             val at = state.sleepAtMs
             if (at != null || state.sleepEndOfSong) {
