@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.Sort
@@ -212,8 +213,10 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
     val title = if (kind == PlaylistKind.Liked) likedTitle else ui?.title.orEmpty()
 
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
     PageFrame(
         onBack = onBack,
+        listState = listState,
         refreshing = refreshing,
         onRefresh = viewModel::refresh.takeIf { kind == PlaylistKind.YouTube },
         actions = {
@@ -294,8 +297,9 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                     }
                 }
                 if (page.songs.isNotEmpty()) {
-                    item(key = "tools") {
+                    item(key = FIND_KEY) {
                         FindInListRow(
+                            listState = listState,
                             label = stringResource(if (kind == PlaylistKind.Liked) R.string.browse_find_in_liked else R.string.browse_find_in_playlist),
                             query = query,
                             onQueryChange = { query = it },
@@ -423,6 +427,7 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                         }
                     }
                 }
+                findSpace(finding, rows = shown.size)
             }
         }
     }

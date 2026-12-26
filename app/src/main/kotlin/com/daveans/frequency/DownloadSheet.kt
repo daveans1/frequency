@@ -408,7 +408,7 @@ private fun CostNotes(container: AppContainer, addedBytes: Long, bulk: Boolean, 
     val storage = when {
         after > limit -> stringResource(R.string.download_cost_over_limit, fmt(after), fmt(limit))
         nearLimit -> stringResource(R.string.download_cost_near_limit, fmt(after), fmt(limit))
-        else -> stringResource(R.string.download_cost_storage, fmt(after), fmt(limit), fmt(free))
+        else -> stringResource(R.string.download_cost_storage, fmt(used), fmt(limit), fmt(free))
     }
     Note(storage, warning = nearLimit, actionLabel = stringResource(R.string.download_change_limit).takeIf { nearLimit }, onAction = onOpenSettings)
 
