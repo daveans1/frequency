@@ -90,7 +90,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,6 +117,8 @@ import com.daveans.frequency.core.model.VIDEO_QUALITIES
 import com.daveans.frequency.core.player.PlaybackError
 import com.daveans.frequency.core.player.PlaybackState
 import com.daveans.frequency.core.player.PlayerConnection
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 
 /** Music videos are mostly 16:9; this shape is used until the first frame says otherwise. */
@@ -423,10 +427,13 @@ internal fun VideoCaptions(
 ) {
     val state by lyrics.state.collectAsStateWithLifecycle()
     if ((state as? LyricsState.Ready)?.lyrics?.synced.isNullOrEmpty()) return
-    val position by player.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
-    val text = state.captionAt(position) ?: return
+    val captions = remember(player, state) { player.connection.positionEvery(state.captionTickMs).map(state::captionAt).distinctUntilChanged() }
+    val caption = captions.collectAsStateWithLifecycle(initialValue = null).value ?: return
     Text(
-        text,
+        buildAnnotatedString {
+            append(caption.text)
+            addStyle(SpanStyle(color = Color.White.copy(alpha = UNSUNG_ALPHA)), caption.sung, caption.text.length)
+        },
         style = if (boxed) style else style.copy(shadow = Shadow(Color.Black, blurRadius = 6f)),
         color = Color.White,
         textAlign = TextAlign.Center,
@@ -443,11 +450,22 @@ internal fun VideoCaptions(
     )
 }
 
+/** A line over a video, of which the first [sung] letters have been sung. The rest is a little fainter. */
+internal data class Caption(val text: String, val sung: Int = text.length)
+
 /** The timed line being sung at [positionMs], or null when there is none (or the lyrics aren't timed). */
-internal fun LyricsState.captionAt(positionMs: Long): String? {
+internal fun LyricsState.captionAt(positionMs: Long): Caption? {
     val lines = (this as? LyricsState.Ready)?.lyrics?.synced ?: return null
-    return lines.getOrNull(Lrc.currentIndex(lines, positionMs))?.text?.takeIf { it.isNotBlank() }
+    val line = lines.getOrNull(Lrc.currentIndex(lines, positionMs))?.takeIf { it.text.isNotBlank() } ?: return null
+    return Caption(line.text, line.lettersSung(positionMs))
 }
+
+/** Words follow each other faster than lines, so captions with them look at the time more often. */
+internal val LyricsState.captionTickMs: Long
+    get() = if ((this as? LyricsState.Ready)?.lyrics?.hasWords == true) 50 else 250
+
+/** How strong the words of a caption are before they are sung: still easy to read over a video. */
+internal const val UNSUNG_ALPHA = 0.62f
 
 /** Captions on or off, and the picture quality: the same menu on the small video and in fullscreen. */
 @Composable

@@ -9,7 +9,10 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.animation.ValueAnimator
 import android.view.Gravity
@@ -34,12 +37,13 @@ import com.daveans.frequency.core.player.PlayerConnection
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -170,6 +174,7 @@ internal object FloatingVideo {
      * Keeps [caption] on the line being sung. The app's screens stand still while it is in the
      * background, so the lyrics of each next video are asked for here.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun showCaptions(caption: TextView, connection: PlayerConnection, lyrics: LyricsViewModel) = coroutineScope {
         launch {
             connection.state
@@ -177,10 +182,15 @@ internal object FloatingVideo {
                 .distinctUntilChanged { old, new -> old.id == new.id }
                 .collect { lyrics.load(it) }
         }
-        combine(lyrics.state, connection.positionMs) { state, position -> state.captionAt(position) }
+        lyrics.state
+            .flatMapLatest { state -> connection.positionEvery(state.captionTickMs).map(state::captionAt) }
             .distinctUntilChanged()
             .collect { line ->
-                caption.text = line
+                caption.text = line?.let {
+                    SpannableString(it.text).apply {
+                        setSpan(ForegroundColorSpan(UnsungWhite), it.sung, it.text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
                 caption.visibility = if (line == null) View.GONE else View.VISIBLE
             }
     }
@@ -416,3 +426,6 @@ internal object FloatingVideo {
 
     private const val CONTROLS_SHOWN_MS = 3_000L
 }
+
+/** Words of a caption that are still to come. */
+private val UnsungWhite = Color.argb((UNSUNG_ALPHA * 255).roundToInt(), 255, 255, 255)

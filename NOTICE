@@ -31,7 +31,7 @@ NewPipe Extractor (stream fallback)
   Copyright Team NewPipe and contributors (https://github.com/TeamNewPipe/NewPipeExtractor)
   GNU General Public License 3.0. Used as a library, unmodified.
 
-Media3 / ExoPlayer, OkHttp, Coil
+Media3 / ExoPlayer, OkHttp, Coil, SnakeYAML Engine
   Apache License 2.0
 
 Inter Tight typeface

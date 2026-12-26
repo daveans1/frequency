@@ -148,7 +148,7 @@ One shared layout: back and More at the top, the cover (round photo for an artis
 A sheet over the player: the playing song highlighted, "Next in queue" with Shuffle, Repeat and Clear, a drag handle on every song (swipe a song to remove it, with Undo), then an "Autoplay similar songs" switch and a faded preview of what autoplay will add.
 
 ### Lyrics
-Full screen on the player's cover tint: small song header, synced lines in big ExtraBold type with the current line larger and full-contrast, tap any line to jump, a compact seek bar and controls at the bottom, and a small "Lyrics from LRCLIB" credit after the last line. The lines fill the screen and pass behind the header and the controls, where they go faint (about 16%, less towards the edges), as the comments do behind their bars (David, 26 December 2026). More holds text size and "Report wrong lyrics".
+Full screen on the player's cover tint: small song header, synced lines in big ExtraBold type with the current line larger and full-contrast (word by word as it is sung, when the words' times are known), tap any line to jump, a compact seek bar and controls at the bottom, and a small "Lyrics from LRCLIB" credit after the last line. The lines fill the screen and pass behind the header and the controls, where they go faint (about 16%, less towards the edges), as the comments do behind their bars (David, 26 December 2026). More holds text size and "Report wrong lyrics".
 
 ### Comments: signed out, and turned off
 - **Signed out:** comments read normally; the composer is a single line, "Sign in to post, reply and like", with a Sign in button.
@@ -200,7 +200,7 @@ Motion explains where things come from and where they go. It never decorates, an
 - Seek bar: the thumb grows while you drag it. Comment dots fade in once comments load. A light tick plays when scrubbing passes a comment dot.
 - **Little room left** (an error card, a small phone, a two-line title): the cover gets smaller and stays centred. It never lies over the Song/Video switch or the title. The error card takes the seek bar's place and stays low, with its one button beside the words (under them at very large text sizes), so on most phones the cover keeps its size.
 - Cover tint: the player background fades to the new song's tint over 400 ms.
-- Lyrics: the current line glides to the middle and grows to full size and contrast.
+- Lyrics (David, 26 December 2026: smooth, with a soft bounce, not overdone): the current line glides to the middle and grows to full size on a soft spring, a moment before it is sung; the line before fades and shrinks without a bounce. When the words' times are known, each word fills from one side with a soft edge while it is heard, and pops as it starts: 5% larger (4 dp at most) and 1.5 dp up, at its top after about 75 ms, a slight dip, at rest within half a second. "Remove animations" keeps the fill and drops the pop. Captions on a video show the words still to come at 62%, with no movement.
 
 **Lists**
 - **Reorder the queue:** press and drag a song's handle. The row lifts (slightly larger, darker surface), the others slide out of its way, and a haptic tick marks pick-up and each new slot.

@@ -10,6 +10,11 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.66
+- New: Lyrics light up word by word as they are sung, for songs where the timing is known.
+- New: Captions on music videos follow the words too, also in the small floating window.
+- Improved: Lyrics glide from line to line with a soft bounce.
+
 ## 0.1.65
 - Improved: Start a mix is gone from Home. Start radio in a song's menu does the same.
 

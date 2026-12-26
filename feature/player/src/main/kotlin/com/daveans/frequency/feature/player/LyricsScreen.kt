@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,8 +38,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +58,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,7 +71,7 @@ import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
-import com.daveans.frequency.core.innertube.Lrc
+import com.daveans.frequency.core.design.theme.rememberReduceMotion
 import com.daveans.frequency.core.innertube.LyricLine
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.player.PlaybackState
@@ -94,7 +98,8 @@ internal fun LyricsBackdrop(coverUrl: String?, tint: Color) {
 
 /**
  * Lyrics, full screen on the player's tint: a small song header, synced lines in big type with
- * the current line larger and full contrast (it glides to the middle), tap a line to jump there,
+ * the current line larger and full contrast (it glides to the middle, and its words light up as
+ * they are sung when their times are known), tap a line to jump there,
  * and a compact seek bar and controls at the bottom. Plain lyrics simply scroll. It is a layer
  * over Now playing: swipe down or Back returns to the song front (see PlayerOverlay).
  */
@@ -135,8 +140,9 @@ internal fun LyricsContent(
             is LyricsState.Ready -> {
                 val lines = s.lyrics.synced
                 if (lines != null) {
-                    val position by player.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
-                    SyncedLines(lines, Lrc.currentIndex(lines, position), s.lyrics.source, bars, onSeek = { player.connection.seekTo(it) })
+                    val position = rememberSungPosition(player.connection, state.isPlaying, everyFrame = s.lyrics.hasWords)
+                    val current by remember(lines, position) { derivedStateOf { leadingIndex(lines, position.longValue) } }
+                    SyncedLines(lines, current, s.lyrics.source, bars, onSeek = { player.connection.seekTo(it) }, position = position::longValue)
                 } else {
                     PlainLyrics(s.lyrics.plain.orEmpty(), s.lyrics.source, bars)
                 }
@@ -254,7 +260,15 @@ private fun PlainLyrics(text: String, source: String, bars: PaddingValues) {
 }
 
 @Composable
-internal fun SyncedLines(lines: List<LyricLine>, current: Int, source: String, bars: PaddingValues, onSeek: (Long) -> Unit) {
+internal fun SyncedLines(
+    lines: List<LyricLine>,
+    current: Int,
+    source: String,
+    bars: PaddingValues,
+    onSeek: (Long) -> Unit,
+    /** Read on every frame while the line that is sung is drawn. */
+    position: () -> Long,
+) {
     val listState = rememberLazyListState()
     val dragged by listState.interactionSource.collectIsDraggedAsState()
     // After the person scrolls, leave the view where they put it for a few seconds.
@@ -269,11 +283,11 @@ internal fun SyncedLines(lines: List<LyricLine>, current: Int, source: String, b
         val middle = with(LocalDensity.current) { (clear / 3).roundToPx() }
         LaunchedEffect(current) {
             if (current < 0 || System.currentTimeMillis() - lastTouched < FOLLOW_PAUSE_MS) return@LaunchedEffect
-            // One eased glide to the new line, the same speed as the line's own fade and grow,
-            // so the lines move together instead of snapping.
+            // One glide to the new line on a soft spring, at the pace of the line's own growing,
+            // so the lines move together and settle with a slight give instead of snapping.
             val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == current }
             if (info != null) {
-                listState.animateScrollBy((info.offset - middle).toFloat(), tween(LINE_MOVE_MS, easing = FastOutSlowInEasing))
+                listState.animateScrollBy((info.offset - middle).toFloat(), spring(dampingRatio = 0.74f, stiffness = LINE_STIFFNESS))
             } else {
                 listState.animateScrollToItem(current, -middle)
             }
@@ -285,7 +299,7 @@ internal fun SyncedLines(lines: List<LyricLine>, current: Int, source: String, b
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(lines, key = { i, line -> "$i-${line.timeMs}" }) { i, line ->
-                LyricRow(line, isCurrent = i == current, isPast = i < current, onClick = { onSeek(line.timeMs) })
+                LyricRow(line, isCurrent = i == current, isPast = i < current, onClick = { onSeek(line.timeMs) }, position = position)
             }
             item(key = "source") { Source(source) }
         }
@@ -293,20 +307,30 @@ internal fun SyncedLines(lines: List<LyricLine>, current: Int, source: String, b
 }
 
 @Composable
-private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onClick: () -> Unit) {
+private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onClick: () -> Unit, position: () -> Long) {
     val colors = FrequencyTheme.colors
     val motion = tween<Float>(LINE_MOVE_MS, easing = FastOutSlowInEasing)
-    val scale by animateFloatAsState(if (isCurrent) 1f else 0.86f, motion, label = "lyricScale")
+    // The new line grows with a small bounce; the one before eases back without, so only one draws the eye.
+    val scale by animateFloatAsState(
+        if (isCurrent) 1f else 0.86f,
+        if (isCurrent) spring(dampingRatio = 0.6f, stiffness = LINE_STIFFNESS) else motion,
+        label = "lyricScale",
+    )
     val fade by animateFloatAsState(if (isPast) 0.7f else 1f, motion, label = "lyricFade")
     val color by animateColorAsState(
         if (isCurrent) colors.text else colors.textSecondary,
         tween(LINE_MOVE_MS, easing = FastOutSlowInEasing),
         label = "lyricColor",
     )
+    val still = rememberReduceMotion()
+    val lean = with(LocalDensity.current) { 1.5.dp.toPx() }
+    var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
+    val boxes = remember(line, layout, lean) { layout?.let { wordBoxes(it, line, lean) }.orEmpty() }
     Text(
         line.text.ifBlank { "♪" },
         style = FrequencyTheme.type.title.copy(fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 32.sp),
         color = color,
+        onTextLayout = { layout = it },
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -316,11 +340,22 @@ private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onCli
                 scaleY = scale
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
             }
-            .padding(vertical = 4.dp),
+            .padding(vertical = 4.dp)
+            .drawWithContent {
+                val laidOut = layout
+                if (isCurrent && laidOut != null && boxes.isNotEmpty()) {
+                    drawSungWords(laidOut, boxes, position(), sung = colors.text, unsung = colors.textSecondary, still = still)
+                } else {
+                    drawContent()
+                }
+            },
     )
 }
 
 private const val FOLLOW_PAUSE_MS = 3_000L
 
-/** How long a line takes to glide into place, brighten and grow. */
+/** How long a line takes to brighten, and to fade and shrink again. */
 private const val LINE_MOVE_MS = 550
+
+/** The spring that brings a line into place and grows it: there in about half a second. */
+private const val LINE_STIFFNESS = 170f

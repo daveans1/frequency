@@ -13,7 +13,7 @@ import kotlinx.coroutines.delay
  */
 class OfflineLyrics(
     private val lyrics: LyricsRepository,
-    private val pauseMs: Long = 250,
+    private val pauseMs: Long = 1_000,
     private val retryMs: Long = 60_000,
 ) {
     /** Looked up without a full answer since the app started. They go last, so they never hold up the rest. */

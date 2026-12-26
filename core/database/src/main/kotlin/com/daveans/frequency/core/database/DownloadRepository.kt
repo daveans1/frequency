@@ -70,6 +70,9 @@ class LyricsCache(db: FrequencyDatabase) {
 
     suspend fun put(entry: LyricsEntity) = dao.upsert(entry)
 
-    /** Songs that needn't be asked for: lyrics are saved, or there were none when asked after [missesSince]. */
-    suspend fun settled(missesSince: Long): Set<String> = dao.settled(missesSince).toHashSet()
+    /**
+     * Songs that needn't be asked for: their words are timed, they had lyrics without that when
+     * asked after [wordlessSince], or none at all when asked after [missesSince].
+     */
+    suspend fun settled(wordlessSince: Long, missesSince: Long): Set<String> = dao.settled(wordlessSince, missesSince).toHashSet()
 }
