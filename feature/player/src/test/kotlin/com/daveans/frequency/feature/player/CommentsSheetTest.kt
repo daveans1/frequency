@@ -200,4 +200,20 @@ class CommentsSheetTest {
         }
         return bitmap
     }
+
+    @Test
+    fun `render for a look`() {
+        opened = RepliesState(replies, "more", loading = false)
+        show()
+        save("half")
+        scrollUp()
+        save("full")
+    }
+
+    private fun save(name: String) {
+        rule.waitForIdle()
+        java.io.File("build/renders").apply { mkdirs() }.resolve("$name.png").outputStream().use {
+            picture().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
 }

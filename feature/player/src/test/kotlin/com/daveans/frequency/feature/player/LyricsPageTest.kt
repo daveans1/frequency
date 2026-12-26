@@ -89,4 +89,17 @@ class LyricsPageTest {
         }
         return bitmap
     }
+
+    @Test
+    fun `render for a look`() {
+        show(current = 20)
+        save("lyrics")
+    }
+
+    private fun save(name: String) {
+        rule.waitForIdle()
+        java.io.File("build/renders").apply { mkdirs() }.resolve("$name.png").outputStream().use {
+            picture().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
 }

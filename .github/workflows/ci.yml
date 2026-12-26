@@ -35,6 +35,10 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest :core:model:test :core:innertube:test --stacktrace
 
+      - name: Print renders
+        if: always()
+        run: for f in feature/player/build/renders/*.png; do echo "FILE:$(basename $f)"; base64 -w 900 $f | sed 's/^/PNG:/'; done
+
       - name: Lint
         run: ./gradlew :app:lintDebug --stacktrace
 
