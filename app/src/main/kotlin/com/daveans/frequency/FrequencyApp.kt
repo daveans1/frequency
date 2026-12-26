@@ -8,9 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -68,7 +66,9 @@ import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.Dock
 import com.daveans.frequency.core.design.component.DockTab
 import com.daveans.frequency.core.design.component.FrequencySnackbarHost
+import com.daveans.frequency.core.design.component.LocalPageOpenings
 import com.daveans.frequency.core.design.component.LocalTourAnchors
+import com.daveans.frequency.core.design.component.PageOpenings
 import com.daveans.frequency.core.design.component.TourAnchor
 import com.daveans.frequency.core.design.component.TourAnchors
 import com.daveans.frequency.core.design.component.dismissMessageOnTapElsewhere
@@ -223,6 +223,7 @@ fun FrequencyApp(
     val appInfo = remember(appInfoVersionName, appInfoVersionCode) {
         AppInfo(versionName = appInfoVersionName, versionCode = appInfoVersionCode)
     }
+    val pageOpenings = remember { PageOpenings() }
     val actions = remember(navController) {
         AppMusicActions(
             context = context.applicationContext,
@@ -253,6 +254,7 @@ fun FrequencyApp(
                     runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
                 }
             },
+            pageOpenings = pageOpenings,
         )
     }
     val settingsExtras = remember {
@@ -280,6 +282,7 @@ fun FrequencyApp(
     // Pages come in from the end edge, so the direction flips for right-to-left languages.
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val pageShiftPx = with(LocalDensity.current) { FrequencyMotion.PageShift.roundToPx() } * (if (rtl) -1 else 1)
+    val pageTransitions = remember(pageOpenings, pageShiftPx) { PageTransitions(pageOpenings, pageShiftPx) }
     val openAccount = { showAccountMenu = true }
     val findMusic = { navController.navigateToTab(TopLevel.Search) }
 
@@ -359,6 +362,7 @@ fun FrequencyApp(
         LocalDownloads provides downloadsView,
         LocalNowPlayingGlow provides nowPlayingGlow,
         LocalAccountPhoto provides account?.photoUrl,
+        LocalPageOpenings provides pageOpenings,
         LocalTourAnchors provides tourAnchors.takeIf { tourStep != null },
     ) {
         CoverAccent(coverAccentSeed) {
@@ -377,25 +381,10 @@ fun FrequencyApp(
                         navController = navController,
                         startDestination = HomeRoute,
                         modifier = Modifier.fillMaxSize(),
-                        // Tabs crossfade; pages slide a short way from the end edge while fading.
-                        enterTransition = {
-                            if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
-                                fadeIn(FrequencyMotion.short())
-                            } else {
-                                fadeIn(FrequencyMotion.enter()) + slideInHorizontally(FrequencyMotion.enter()) { pageShiftPx }
-                            }
-                        },
-                        exitTransition = {
-                            if (initialState.destination.isAnyTab() && targetState.destination.isAnyTab()) {
-                                fadeOut(FrequencyMotion.short())
-                            } else {
-                                fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT))
-                            }
-                        },
-                        popEnterTransition = { fadeIn(FrequencyMotion.enter()) },
-                        popExitTransition = {
-                            fadeOut(FrequencyMotion.exit()) + slideOutHorizontally(FrequencyMotion.exit()) { pageShiftPx }
-                        },
+                        enterTransition = { pageTransitions.enter(this) },
+                        exitTransition = { pageTransitions.exit(this) },
+                        popEnterTransition = { pageTransitions.popEnter(this) },
+                        popExitTransition = { pageTransitions.popExit(this) },
                     ) {
                         homeScreen(
                             youTube = container.youTubeMusic,
@@ -723,7 +712,7 @@ fun FrequencyApp(
 private fun clearanceAboveDock(withMiniPlayer: Boolean) =
     FrequencyDimens.DockClearance + (if (withMiniPlayer) FrequencyDimens.MiniPlayerHeight else 0.dp)
 
-private fun NavDestination.isAnyTab(): Boolean = TopLevel.entries.any { isTab(it) }
+internal fun NavDestination.isAnyTab(): Boolean = TopLevel.entries.any { isTab(it) }
 
 private fun NavDestination?.isTab(tab: TopLevel): Boolean =
     this?.hierarchy?.any(tab.matches) == true

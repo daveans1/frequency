@@ -186,8 +186,11 @@ Motion explains where things come from and where they go. It never decorates, an
 
 **Navigation**
 - Switching tabs: a quick crossfade (150 ms), no slide, because tabs are side by side, not stacked. Each tab keeps its scroll position.
-- Opening an album, artist, playlist or Settings page: it slides in a short way (about 24 dp) from the end edge while fading in. Going back reverses it.
-- Predictive back (Android 14+): the page or sheet follows the back swipe (slight shrink and edge shift) and only leaves when you let go; cancelling springs it back.
+- **Opening a page from a cover or card (David's request, 26 December 2026):** the page grows out of what you tapped in 320 ms. Its own cover starts exactly on the tapped cover and glides to its place while the page unfolds around it; the page behind dims to 40% and steps back to 96%. Back does the reverse in 260 ms, into the same cover. It covers albums, playlists, artists, Liked songs, Downloads and moods.
+  - The tapped cover shows on the page from the first frame, until the sharper one arrives.
+  - If the page was scrolled so its cover is out of sight, the whole page shrinks into the tapped cover. If the phone was turned in between, the page only fades.
+- Opening a page any other way (See all, a menu, the player, Settings): it slides in a short way (about 24 dp) from the end edge while fading in. Going back reverses it.
+- Predictive back (Android 14+): the page follows the back swipe, shrinking towards the cover it came from (or fading and shifting if it didn't come from one), and only leaves when you let go; cancelling puts it back.
 
 **Player**
 - The mini player in the dock and the full player are one surface. Dragging the mini player up opens the player in step with your finger; the small cover grows into the big cover card. On release it finishes opening or springs back, based on how far and how fast you moved. Tapping does the same in 320 ms. Dragging down, or Back, closes it the same way.

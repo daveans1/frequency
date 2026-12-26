@@ -28,7 +28,11 @@ object FrequencyMotion {
     const val MEDIUM = 220
     const val LONG = 320
 
+    /** Closing a page: a little quicker than opening it. */
+    const val CLOSE = 260
+
     val Standard: Easing = FastOutSlowInEasing
+    val Emphasized: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val EmphasizedDecelerate: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     val EmphasizedAccelerate: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 

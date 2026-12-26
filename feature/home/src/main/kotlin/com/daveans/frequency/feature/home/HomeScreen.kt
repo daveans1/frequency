@@ -62,6 +62,7 @@ import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.pullHeaderSpace
 import com.daveans.frequency.core.design.component.pullLead
 import com.daveans.frequency.core.design.component.SectionHeader
+import com.daveans.frequency.core.design.component.rememberPageSource
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.ShelfPlaceholder
@@ -537,19 +538,21 @@ fun HomeScreen(
 private fun MixCard(item: PlaylistItem, onOpen: () -> Unit, onPlay: () -> Unit, modifier: Modifier = Modifier) {
     val colors = FrequencyTheme.colors
     val actions = LocalMusicActions.current
+    val coverUrl = resizeThumbnail(item.thumbnailUrl, 300)
+    val source = rememberPageSource(14.dp, coverUrl = coverUrl)
     Row(
         modifier
             .fillMaxWidth()
             .clip(FrequencyShapes.Card)
             .background(colors.surface)
-            .combinedClickable(onClick = onOpen, onLongClick = { actions.longPress(item) })
+            .combinedClickable(onClick = source.opening(onOpen), onLongClick = { actions.longPress(item) })
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Cover(
-            resizeThumbnail(item.thumbnailUrl, 300),
-            Modifier.nowPlayingGlow(14.dp) { it.isItem(item) },
+            coverUrl,
+            source.modifier.nowPlayingGlow(14.dp) { it.isItem(item) },
             size = 92.dp,
             shape = FrequencyShapes.Small,
         )
