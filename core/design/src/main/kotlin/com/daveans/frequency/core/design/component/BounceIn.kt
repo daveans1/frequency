@@ -99,11 +99,11 @@ fun BounceIn(rise: Dp = SheetRise, content: @Composable () -> Unit) {
  * has its own way in, so there the rows stay put.
  */
 @Composable
-fun BounceInPage(ready: Boolean, content: @Composable () -> Unit) {
+fun BounceInPage(ready: Boolean, rise: Dp = SheetRise, content: @Composable () -> Unit) {
     val still = rememberReduceMotion()
     val grows = growsFromCover()
     var played by rememberSaveable { mutableStateOf(false) }
-    val wave = remember { BounceWave(SheetRise, still || grows || played) }
+    val wave = remember { BounceWave(rise, still || grows || played) }
     LaunchedEffect(wave, ready) {
         if (ready) {
             played = true
