@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -39,6 +41,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.ThumbUp
@@ -57,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,18 +76,29 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.daveans.frequency.core.design.component.Cover
@@ -93,13 +109,14 @@ import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.FrequencySnackbarHost
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.PrimaryButton
-import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SecondaryButton
 import com.daveans.frequency.core.design.component.dismissMessageOnTapElsewhere
 import com.daveans.frequency.core.design.component.rememberFrequencyMessages
+import com.daveans.frequency.core.design.theme.FrequencyColors
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.Comment
+import kotlin.math.roundToInt
 
 /** Whether the person can post, reply and like, and as whom. */
 sealed interface CommentPosting {
@@ -226,8 +243,9 @@ fun CommentsSheet(
         )
     }
 
-    CommentsFrame(onDismiss) {
+    CommentsFrame(onDismiss) { below ->
         CommentsPage(
+            below = below,
             listState = listState,
             topBar = { CommentsTopBar(state.order, state.countText, viewModel::setOrder) },
             message = { FrequencySnackbarHost(messages.hostState, Modifier.padding(16.dp), area = messages.area) },
@@ -337,36 +355,68 @@ fun CommentsSheet(
 /** How far the fade of a bar reaches over the comments beside it. */
 private val BarFade = 20.dp
 
-/** The sheet: it opens to just under the status bar, with a slim handle, so the comments get the screen. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Space between the top bar and the first comment, so the bar's fade doesn't touch it at rest. */
+private val FirstCommentGap = 12.dp
+
+/** The slim handle with the space around it. */
+private val HandleHeight = 16.dp
+
+/**
+ * The sheet. It opens to half the screen, with the song still in view, and scrolling or dragging
+ * up takes it to just under the status bar before the comments themselves scroll. Typing opens it
+ * fully too, so the keyboard doesn't squeeze it.
+ *
+ * [content] is always laid out at full height. It's given how much of it is below the screen's
+ * edge, so what belongs at the bottom can stay in view at any height.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun CommentsFrame(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun CommentsFrame(onDismiss: () -> Unit, content: @Composable (below: () -> Int) -> Unit) {
     val colors = FrequencyTheme.colors
     val gap = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val density = LocalDensity.current
+    val gapPx = with(density) { gap.roundToPx() }
+    val handlePx = with(density) { HandleHeight.roundToPx() }
+    var pagePx by remember { mutableIntStateOf(0) }
+    val below = remember(sheetState, gapPx, handlePx) {
+        {
+            // Material rests a half-open sheet with its top at the middle of the screen. Further
+            // down it is being put away, and the bottom bar then leaves with it.
+            val atHalf = ((gapPx + handlePx + pagePx) / 2 - gapPx).coerceAtLeast(0)
+            // No offset yet before the first layout: it opens half way.
+            val top = runCatching { sheetState.requireOffset() }.getOrNull()
+            if (top == null) atHalf else (top.roundToInt() - gapPx).coerceIn(0, atHalf)
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
         dragHandle = {
-            Box(
-                Modifier
-                    .padding(top = 8.dp, bottom = 4.dp)
-                    .size(width = 32.dp, height = 4.dp)
-                    .clip(FrequencyShapes.Pill)
-                    .background(colors.textSecondary.copy(alpha = 0.6f)),
-            )
+            Box(Modifier.height(HandleHeight).padding(top = 8.dp)) {
+                Box(
+                    Modifier
+                        .size(width = 32.dp, height = 4.dp)
+                        .clip(FrequencyShapes.Pill)
+                        .background(colors.textSecondary.copy(alpha = 0.6f)),
+                )
+            }
         },
         // The bottom bar keeps clear of the navigation bar itself, so comments show behind both.
         contentWindowInsets = { WindowInsets(0) },
     ) {
+        val typing = WindowInsets.isImeVisible
+        LaunchedEffect(typing) { if (typing) sheetState.expand() }
         Box(
             Modifier.layout { measurable, constraints ->
-                val height = (constraints.maxHeight - gap.roundToPx()).coerceAtLeast(0)
+                val height = (constraints.maxHeight - gapPx).coerceAtLeast(0)
+                pagePx = height
                 val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             },
-        ) { content() }
+        ) { content(below) }
     }
 }
 
@@ -374,6 +424,9 @@ internal fun CommentsFrame(onDismiss: () -> Unit, content: @Composable () -> Uni
  * The comments fill the page and scroll behind both bars, which are see-through: the sheet's
  * colour, strongest at the outer edge and fading out over the comments. It's a plain gradient,
  * not a blur, so scrolling stays cheap.
+ *
+ * [below] is how much of the page hangs below the screen while the sheet is half open; the bottom
+ * bar and the message move up by it.
  */
 @Composable
 internal fun CommentsPage(
@@ -382,6 +435,7 @@ internal fun CommentsPage(
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     message: @Composable () -> Unit = {},
+    below: () -> Int = { 0 },
     comments: LazyListScope.() -> Unit,
 ) {
     val sheet = FrequencyTheme.colors.sheet
@@ -392,16 +446,22 @@ internal fun CommentsPage(
         contentWindowInsets = WindowInsets(0),
         topBar = { Box(Modifier.fillMaxWidth().seeThroughBar(sheet, atTop = true)) { topBar() } },
         bottomBar = {
-            Box(Modifier.fillMaxWidth().seeThroughBar(sheet, atTop = false).navigationBarsPadding()) { bottomBar() }
+            Box(
+                Modifier
+                    .offset { IntOffset(0, -below()) }
+                    .fillMaxWidth()
+                    .seeThroughBar(sheet, atTop = false)
+                    .navigationBarsPadding(),
+            ) { bottomBar() }
         },
-        snackbarHost = message,
+        snackbarHost = { Box(Modifier.offset { IntOffset(0, -below()) }) { message() } },
     ) { bars ->
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = bars.calculateTopPadding(),
+                top = bars.calculateTopPadding() + FirstCommentGap,
                 bottom = bars.calculateBottomPadding(),
             ),
             modifier = Modifier.fillMaxSize(),
@@ -617,31 +677,107 @@ internal class CommentCallbacks(
 
 internal fun LazyListScope.comments(state: CommentsUiState, canSeek: Boolean, callbacks: CommentCallbacks) {
     state.comments.forEach { comment ->
-        item(key = "c-${comment.id}") { CommentRow(comment, canSeek, callbacks, thread = null) }
         val replies = state.replies[comment.id]
+        item(key = "c-${comment.id}") { CommentRow(comment, canSeek, callbacks, thread = null, open = replies != null) }
         if (replies != null) {
             items(replies.items, key = { "r-${comment.id}-${it.id}" }) { reply ->
                 CommentRow(reply, canSeek, callbacks, thread = comment)
             }
-            item(key = "rm-${comment.id}") {
-                Row(Modifier.padding(start = 48.dp)) {
-                    if (replies.loading) {
-                        CommentPlaceholder()
-                    } else {
-                        if (replies.continuation != null) {
-                            QuietButton(stringResource(R.string.comments_more_replies), { callbacks.onReplies(comment) })
-                        }
-                        QuietButton(stringResource(R.string.comments_hide_replies), { callbacks.onHideReplies(comment) })
-                    }
-                }
-            }
+            item(key = "rm-${comment.id}") { ThreadEnd(comment, replies, callbacks) }
         }
+    }
+}
+
+/** The last branch of an open thread: more replies when there are any, and closing it. */
+@Composable
+private fun ThreadEnd(comment: Comment, replies: RepliesState, callbacks: CommentCallbacks) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .threadLine(FrequencyTheme.colors.threadLine, center = 22.dp, branch = true, goesOn = false)
+            .padding(start = ReplyIndent, top = 6.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (replies.loading) {
+            Placeholder(Modifier.size(ReplyAvatar), CircleShape)
+            Spacer(Modifier.width(8.dp))
+            Placeholder(Modifier.fillMaxWidth(0.6f).height(14.dp))
+        } else {
+            if (replies.continuation != null) {
+                RowAction(stringResource(R.string.comments_more_replies), { callbacks.onReplies(comment) })
+            }
+            RowAction(stringResource(R.string.comments_hide_replies), { callbacks.onHideReplies(comment) })
+        }
+    }
+}
+
+/** Replies start where their comment's text does. */
+private val ReplyIndent = 46.dp
+private val ReplyAvatar = 24.dp
+
+private val FrequencyColors.threadLine: Color get() = textSecondary.copy(alpha = 0.35f)
+
+/**
+ * The line that ties replies to their comment. It runs down from the middle of the comment's
+ * picture; at a reply it [branch]es off to the reply's picture, [center] down from the row's top,
+ * and [goesOn] to the next one. Without a branch it starts at [center], under the comment's picture.
+ */
+private fun Modifier.threadLine(color: Color, center: Dp, branch: Boolean, goesOn: Boolean): Modifier = drawBehind {
+    val x = 18.dp.toPx()
+    val y = center.toPx()
+    val bend = 12.dp.toPx()
+    val path = Path()
+    if (branch) {
+        path.moveTo(x, 0f)
+        path.lineTo(x, y - bend)
+        path.quadraticTo(x, y, x + bend, y)
+        path.lineTo((ReplyIndent - 4.dp).toPx(), y)
+    }
+    if (goesOn) {
+        path.moveTo(x, if (branch) y - bend else y)
+        path.lineTo(x, size.height)
+    }
+    drawPath(path, color, style = Stroke(1.5.dp.toPx()))
+}
+
+/** A small text button in a comment's last line. Its touch area is larger than it looks. */
+@Composable
+private fun RowAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    val color = FrequencyTheme.colors.textSecondary
+    Row(
+        modifier
+            .clip(FrequencyShapes.Pill)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 32.dp)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = FrequencyTheme.type.label, color = color, maxLines = 1)
+        if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** A reply that answers someone starts with their name: it stands out, so it's clear who is meant. */
+internal fun replyText(text: String, mention: Color): AnnotatedString {
+    val trimmed = text.trimStart()
+    val name = Regex("^@\\S+").find(trimmed)?.value ?: return AnnotatedString(text)
+    return buildAnnotatedString {
+        withStyle(SpanStyle(color = mention, fontWeight = FontWeight.SemiBold)) { append(name) }
+        append(trimmed.removePrefix(name).replace(Regex("^[ \\u00A0]+"), " "))
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCallbacks, thread: Comment?) {
+private fun CommentRow(
+    comment: Comment,
+    canSeek: Boolean,
+    callbacks: CommentCallbacks,
+    /** The comment this one replies to. */
+    thread: Comment?,
+    /** Its replies are showing below it. */
+    open: Boolean = false,
+) {
     val isReply = thread != null
     val colors = FrequencyTheme.colors
     var menu by remember { mutableStateOf(false) }
@@ -649,11 +785,18 @@ private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCal
     Row(
         Modifier
             .fillMaxWidth()
+            .then(
+                when {
+                    isReply -> Modifier.threadLine(colors.threadLine, center = 20.dp, branch = true, goesOn = true)
+                    open -> Modifier.threadLine(colors.threadLine, center = 52.dp, branch = false, goesOn = true)
+                    else -> Modifier
+                },
+            )
             .combinedClickable(onClick = { expanded = !expanded }, onLongClick = { menu = true })
-            .padding(start = if (isReply) 44.dp else 0.dp, top = 10.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = if (isReply) ReplyIndent else 0.dp, top = if (isReply) 8.dp else 12.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isReply) 8.dp else 10.dp),
     ) {
-        Cover(comment.authorAvatarUrl, size = if (isReply) 28.dp else 36.dp, shape = CircleShape)
+        Cover(comment.authorAvatarUrl, size = if (isReply) ReplyAvatar else 36.dp, shape = CircleShape)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (comment.isPinned) {
@@ -687,13 +830,15 @@ private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCal
                 )
             }
             Text(
-                comment.text,
-                style = FrequencyTheme.type.body,
+                if (isReply) replyText(comment.text, colors.accentStrong) else AnnotatedString(comment.text),
+                style = if (isReply) FrequencyTheme.type.body.copy(fontSize = 14.sp, lineHeight = 19.sp) else FrequencyTheme.type.body,
                 color = colors.text,
                 maxLines = if (expanded) Int.MAX_VALUE else 6,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
             )
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+            // Pulled left so the thumb, not its touch area, lines up with the text.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = (-6).dp)) {
                 val canLike = !callbacks.canAct || comment.actions?.like != null
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -708,7 +853,8 @@ private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCal
                                 Modifier
                             },
                         )
-                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                        .heightIn(min = 32.dp)
+                        .padding(horizontal = 6.dp),
                 ) {
                     Icon(
                         if (comment.isLiked) Icons.Rounded.ThumbUp else Icons.Rounded.ThumbUpOffAlt,
@@ -723,21 +869,34 @@ private fun CommentRow(comment: Comment, canSeek: Boolean, callbacks: CommentCal
                         modifier = Modifier.padding(start = 4.dp),
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(4.dp))
                 if (!callbacks.canAct || comment.actions?.reply != null) {
-                    QuietButton(stringResource(R.string.comments_reply), { callbacks.onReply(comment, thread ?: comment) })
+                    RowAction(stringResource(R.string.comments_reply), { callbacks.onReply(comment, thread ?: comment) })
                 }
                 if (!isReply && comment.repliesToken != null && comment.replyCount > 0) {
-                    QuietButton(
-                        if (comment.replyCount == 1) stringResource(R.string.comments_one_reply)
-                        else stringResource(R.string.comments_replies, comment.replyCount),
-                        { callbacks.onReplies(comment) },
+                    RowAction(
+                        when {
+                            open -> stringResource(R.string.comments_hide_replies)
+                            comment.replyCount == 1 -> stringResource(R.string.comments_one_reply)
+                            else -> stringResource(R.string.comments_replies, comment.replyCount)
+                        },
+                        { if (open) callbacks.onHideReplies(comment) else callbacks.onReplies(comment) },
+                        icon = if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     )
                 }
             }
         }
         Box {
-            FrequencyIconButton(Icons.Rounded.MoreVert, stringResource(R.string.comments_options), { menu = true }, tint = colors.textSecondary)
+            // Level with the name, so the line of dots reads as part of the comment's first line.
+            FrequencyIconButton(
+                Icons.Rounded.MoreVert,
+                stringResource(R.string.comments_options),
+                { menu = true },
+                modifier = Modifier.offset(x = 6.dp, y = (-8).dp),
+                tint = colors.textSecondary,
+                iconSize = 20.dp,
+                buttonSize = 32.dp,
+            )
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.comments_report)) }, onClick = { menu = false; callbacks.onReport(comment) })
                 if (comment.authorChannelId != null) {
