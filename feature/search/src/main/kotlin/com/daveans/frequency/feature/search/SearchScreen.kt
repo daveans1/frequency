@@ -80,6 +80,7 @@ import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.TabHeader
 import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.design.component.pullLead
 import com.daveans.frequency.core.design.music.BrowseItemRow
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.MusicActions
@@ -193,11 +194,14 @@ fun SearchScreen(
             }
         }
         item(key = "field") {
+            // Moods and genres bounce by themselves (their rows animate into place), below Trending.
+            // Results, suggestions and recent searches bounce from the search field down.
+            val browsing = state.submittedQuery == null && !showRecent && (state.query.isBlank() || state.suggestions.isEmpty())
             SearchField(
                 query = state.query,
                 onQueryChange = onQueryChange,
                 onSubmit = ::submit,
-                modifier = Modifier.padding(vertical = 12.dp).onFocusChanged { fieldFocused = it.hasFocus },
+                modifier = (if (browsing) Modifier else pullLead()).padding(vertical = 12.dp).onFocusChanged { fieldFocused = it.hasFocus },
             )
         }
         if (state.submittedQuery != null) {
