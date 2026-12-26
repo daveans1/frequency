@@ -7,6 +7,10 @@
     <string name="search_clear_all">Clear all</string>
     <string name="search_remove_recent">Remove %1$s from recent searches</string>
     <string name="search_browse">Browse</string>
+    <string name="search_show_all">Show all %1$d</string>
+    <string name="search_show_all_label">show everything in %1$s</string>
+    <string name="search_show_less">Show less</string>
+    <string name="search_show_less_label">show less of %1$s</string>
     <string name="search_trending">Trending</string>
     <string name="search_trending_rank">Number %1$d</string>
     <string name="search_filter_all">All</string>

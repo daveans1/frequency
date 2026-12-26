@@ -1,18 +1,17 @@
 package com.daveans.frequency.feature.search
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,9 +41,14 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -148,6 +153,19 @@ fun SearchScreen(
         R.string.genre_pop, R.string.genre_hiphop, R.string.genre_afrobeats, R.string.genre_rnb,
         R.string.genre_rock, R.string.genre_gospel, R.string.genre_chill, R.string.genre_party,
     ).map { stringResource(it) }
+    val browseTitle = stringResource(R.string.search_browse)
+
+    val listState = rememberLazyListState()
+    // The titles of the moods and genres sections opened with "Show all".
+    var openSections by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // Recent searches take the page while the empty field is tapped, and only then (David, 26 December 2026).
+    var fieldFocused by remember { mutableStateOf(false) }
+    val showRecent = fieldFocused && state.query.isBlank() && state.submittedQuery == null && state.recentSearches.isNotEmpty()
+    BackHandler(enabled = showRecent) { focus.clearFocus() }
+    fun submit(query: String) {
+        onSubmit(query)
+        focus.clearFocus()
+    }
 
     // Pull to refresh runs the search again, or loads Trending again while browsing.
     RefreshBox(
@@ -158,6 +176,7 @@ fun SearchScreen(
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = pad, end = pad, bottom = LocalDockClearance.current + 24.dp),
     ) {
@@ -173,15 +192,12 @@ fun SearchScreen(
                 AccountAvatarButton(stringResource(R.string.account_menu), onOpenAccount)
             }
         }
-        item {
+        item(key = "field") {
             SearchField(
                 query = state.query,
                 onQueryChange = onQueryChange,
-                onSubmit = {
-                    onSubmit(it)
-                    focus.clearFocus()
-                },
-                modifier = Modifier.padding(vertical = 12.dp),
+                onSubmit = ::submit,
+                modifier = Modifier.padding(vertical = 12.dp).onFocusChanged { fieldFocused = it.hasFocus },
             )
         }
         if (state.submittedQuery != null) {
@@ -193,8 +209,26 @@ fun SearchScreen(
                 SuggestionRow(
                     typed = state.query.trim(),
                     suggestion = suggestion,
-                    onClick = { onSubmit(suggestion) },
+                    onClick = { submit(suggestion) },
                     onFill = { onQueryChange(suggestion) },
+                )
+            }
+            return@LazyColumn
+        }
+        if (showRecent) {
+            item(key = "recent-header") {
+                SectionHeader(title = stringResource(R.string.search_recent)) {
+                    QuietButton(stringResource(R.string.search_clear_all), onClearRecent)
+                }
+            }
+            items(state.recentSearches, key = { "recent-$it" }) { query ->
+                RecentSearchRow(
+                    query = query,
+                    onClick = {
+                        onQueryChange(query)
+                        submit(query)
+                    },
+                    onRemove = { onRemoveRecent(query) },
                 )
             }
             return@LazyColumn
@@ -217,58 +251,34 @@ fun SearchScreen(
             }
             Trending.Unavailable -> Unit
         }
-        if (state.recentSearches.isNotEmpty()) {
-            item {
-                SectionHeader(title = stringResource(R.string.search_recent), modifier = Modifier.padding(top = 8.dp)) {
-                    QuietButton(stringResource(R.string.search_clear_all), onClearRecent)
-                }
-            }
-            items(state.recentSearches, key = { "recent-$it" }) { query ->
-                RecentSearchRow(
-                    query = query,
-                    onClick = {
-                        onQueryChange(query)
-                        onSubmit(query)
-                    },
-                    onRemove = { onRemoveRecent(query) },
-                )
-            }
-        }
         when (val moods = state.moods) {
-            is Moods.Loaded -> moods.sections.forEach { section ->
-                item(key = "mood-header-${section.title}") {
-                    SectionHeader(title = section.title, modifier = Modifier.padding(top = 12.dp))
-                }
-                items(section.categories.chunked(2)) { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                        pair.forEach { category ->
-                            BrowseTile(
-                                label = category.title,
-                                onClick = { actions.openMood(category.browseId, category.params, category.title) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (pair.size == 1) Box(Modifier.weight(1f))
-                    }
-                }
+            is Moods.Loaded -> moods.sections.forEachIndexed { index, section ->
+                browseSection(
+                    key = "mood-$index",
+                    title = section.title,
+                    items = popularFirst(section.categories) { it.title },
+                    name = { it.title },
+                    expanded = section.title in openSections,
+                    onExpandedChange = { open -> openSections = if (open) openSections + section.title else openSections - section.title },
+                    listState = listState,
+                    onOpen = { actions.openMood(it.browseId, it.params, it.title) },
+                )
             }
             else -> {
                 // Until moods load (or if they can't), the grid searches common genres instead.
-                item { SectionHeader(title = stringResource(R.string.search_browse), modifier = Modifier.padding(top = 12.dp)) }
-                items(genres.chunked(2)) { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                        pair.forEach { genre ->
-                            BrowseTile(
-                                label = genre,
-                                onClick = {
-                                    onQueryChange(genre)
-                                    onSubmit(genre)
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
+                browseSection(
+                    key = "genres",
+                    title = browseTitle,
+                    items = genres,
+                    name = { it },
+                    expanded = false,
+                    onExpandedChange = {},
+                    listState = listState,
+                    onOpen = { genre ->
+                        onQueryChange(genre)
+                        submit(genre)
+                    },
+                )
                 if (state.moods == Moods.Failed) {
                     item { QuietButton(stringResource(R.string.search_try_again), onRetryMoods) }
                 }
@@ -548,24 +558,5 @@ private fun RecentSearchRow(query: String, onClick: () -> Unit, onRemove: () -> 
             onClick = onRemove,
             tint = FrequencyTheme.colors.textSecondary,
         )
-    }
-}
-
-/**
- * A mood or genre tile: the name on a plain card. YouTube gives each mood a colour, but the app
- * keeps to black, white and album art (docs/DESIGN.md), so the colour isn't shown.
- */
-@Composable
-private fun BrowseTile(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .height(84.dp)
-            .clip(FrequencyShapes.Card)
-            .background(FrequencyTheme.colors.surface)
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-        contentAlignment = Alignment.BottomStart,
-    ) {
-        Text(label, style = FrequencyTheme.type.section, color = FrequencyTheme.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

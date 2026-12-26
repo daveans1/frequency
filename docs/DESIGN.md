@@ -1,6 +1,6 @@
 # Design
 
-_Last updated: 25 December 2026_
+_Last updated: 26 December 2026_
 
 Frequency uses the **Stack** look: heavy type, rounded cards, and album art as the main colour. The app follows the phone's light or dark setting, with a quick switch in the account menu. Light and dark share the same layout and only swap colours, so nothing moves when the theme changes.
 
@@ -91,7 +91,9 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, Relax, Energize, Focus, Workout), a Daily Mix hero card with a play button, Jump back in (your last 20 songs, three across, scrolling sideways, with a History link), New releases (horizontal row). Account photo top right.
 
 ### Search
-- **Empty:** search field, Trending, Recent searches (each removable, plus Clear all), and a Browse grid of genres and moods: plain cards with the name, no colour (YouTube's mood colours clashed with the Stack look; David, 4 December 2026).
+- **Browsing:** search field, Trending, then YouTube Music's moods and genres. No recent searches here.
+- **Search bar tapped, nothing typed (David's request, 26 December 2026):** Recent searches take the page (each removable, plus Clear all). Back, or running a search, puts them away. With no recent searches the page stays as it is.
+- **Moods and genres (David's request, 26 December 2026):** each section shows six tiles, the most popular ones first, then "Show all 24" with an arrow, which opens the rest in place; "Show less" folds them again. A section of eight or fewer shows them all. A tile is a plain card with the name over its own sound wave, drawn in the accent like the wave in the logo: always the same for a genre, slow for calm ones, tight for loud ones. No other colour (YouTube's mood colours clashed with the Stack look; David, 4 December 2026).
 - **Trending (David's request, 13 December 2026):** a row of numbered covers from YouTube Music's charts for the content country: "Trending 20" where the country has it, otherwise the daily top music videos (Global for countries YouTube has no charts for). The chart's name shows under the title. Tapping a song plays the chart from there, a long press opens its options, and See all opens the whole chart as a playlist. Pull to refresh loads it again. If it can't load, the row is left out.
 - **Typing:** suggestions with the typed part dimmed and the completion bold, an arrow to fill the field, and matching songs, albums or artists just above the keyboard.
 - **Results:** filter chips (All, Songs, Albums, Artists, Playlists), a top result card with play, then songs with a three-dot menu each.

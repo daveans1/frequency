@@ -10,6 +10,11 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.62
+- New: Every mood and genre in Search has its own sound wave.
+- Improved: Search shows a few moods and genres first, with Show all for the rest.
+- Improved: Recent searches only appear when you tap the search bar.
+
 ## 0.1.61
 - Improved: What's new is easier to read, and covers every version since the one you have.
 
