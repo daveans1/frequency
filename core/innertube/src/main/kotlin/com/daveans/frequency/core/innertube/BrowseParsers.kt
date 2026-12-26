@@ -82,22 +82,7 @@ internal object BrowseParsers {
     }
 
     /** Turns one section of a page into a shelf, or null when it is not a shelf of items. */
-    fun shelf(section: JsonObject): Shelf? = rawShelf(section)?.let(::asMixStarter)
-
-    /**
-     * YouTube Music's "Song mixes" is a shelf of songs, each meant as the seed of a mix. It is
-     * shown as "Start a mix", and tapping a song starts its mix (David's ask, 12 December 2026).
-     */
-    internal fun asMixStarter(shelf: Shelf): Shelf {
-        val allSongs = shelf.items.isNotEmpty() && shelf.items.all { it is SongItem }
-        if (!allSongs || !MIX_TITLE.containsMatchIn(shelf.title)) return shelf
-        return shelf.copy(title = START_A_MIX, startsMixes = true)
-    }
-
-    const val START_A_MIX = "Start a mix"
-    private val MIX_TITLE = Regex("""\bmix(es)?\b""", RegexOption.IGNORE_CASE)
-
-    private fun rawShelf(section: JsonObject): Shelf? {
+    fun shelf(section: JsonObject): Shelf? {
         section["musicCarouselShelfRenderer"].obj?.let { carousel ->
             val header = carousel.at("header", "musicCarouselShelfBasicHeaderRenderer")
             val title = header.at("title").text() ?: return null
@@ -141,6 +126,16 @@ internal object BrowseParsers {
 
     // ---- home ----
 
+    /**
+     * YouTube Music's "Song mixes" is a shelf of songs, each meant as the seed of a mix. Home
+     * leaves it out, because Start radio in a song's menu does the same (David's ask, 26 December
+     * 2026). Shelves of mix playlists, such as "Mixed for you", stay.
+     */
+    internal fun isSongMixes(shelf: Shelf): Boolean =
+        MIX_TITLE.containsMatchIn(shelf.title) && shelf.items.all { it is SongItem }
+
+    private val MIX_TITLE = Regex("""\bmix(es)?\b""", RegexOption.IGNORE_CASE)
+
     fun home(root: JsonObject): HomePage {
         val list = sectionList(root)
         val chips = list.at("header", "chipCloudRenderer", "chips").objects.mapNotNull { chip ->
@@ -150,7 +145,7 @@ internal object BrowseParsers {
         }
         return HomePage(
             chips = chips,
-            shelves = shelvesOf(list),
+            shelves = shelvesOf(list).filterNot(::isSongMixes),
             continuation = list.at("continuations", 0, "nextContinuationData", "continuation").str,
         )
     }

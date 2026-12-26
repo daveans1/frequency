@@ -121,8 +121,17 @@ class YouTubeMusic(val innerTube: InnerTube) {
     /** Home. [params] comes from a chip ("Relax", "Energize") to filter it. */
     suspend fun home(params: String? = null): HomePage = BrowseParsers.home(browse("FEmusic_home", params))
 
-    /** More shelves further down Home. */
-    suspend fun homeMore(continuation: String): HomePage =
+    /**
+     * More shelves further down Home. A page can come out empty when all it held was the song mixes
+     * Home leaves out, so that one is passed over for the page after it.
+     */
+    suspend fun homeMore(continuation: String): HomePage {
+        val page = homePage(continuation)
+        val next = page.continuation
+        return if (page.shelves.isEmpty() && next != null) homePage(next) else page
+    }
+
+    private suspend fun homePage(continuation: String): HomePage =
         BrowseParsers.home(browse(null, query = mapOf("ctoken" to continuation, "continuation" to continuation, "type" to "next")))
 
     suspend fun album(browseId: String): AlbumPage = BrowseParsers.album(browse(browseId), browseId)

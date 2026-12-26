@@ -88,7 +88,7 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 ## Screens
 
 ### Home
-Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, Relax, Energize, Focus, Workout), a Daily Mix hero card with a play button, Jump back in (your last 20 songs, three across, scrolling sideways, with a History link), New releases (horizontal row). Account photo top right.
+Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, Relax, Energize, Focus, Workout), a Daily Mix hero card with a play button, Jump back in (your last 20 songs, three across, scrolling sideways, with a History link), New releases (horizontal row). Account photo top right. YouTube Music's "Song mixes" row is left out, because Start radio in a song's menu does the same (David's request, 26 December 2026).
 
 ### Search
 - **Browsing:** search field, Trending, then YouTube Music's moods and genres. No recent searches here.

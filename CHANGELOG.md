@@ -10,6 +10,9 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.65
+- Improved: Start a mix is gone from Home. Start radio in a song's menu does the same.
+
 ## 0.1.64
 - New: Albums, playlists, artists and Liked songs open out of the cover you tap, and Back folds them into it.
 
