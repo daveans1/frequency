@@ -210,6 +210,9 @@ Motion explains where things come from and where they go. It never decorates, an
   - **Keep pulling:** while it loads you can pull again, just for the feel of it. The pull is firm: it gives about half your finger's travel up to the release point, then stiffens, and never goes more than 56 dp past it (David's request: not too far). Letting go springs the page back to the loading spot, and it never starts a second refresh.
   - **Only a pull moves anything:** a refresh the app starts by itself (Library syncing in the background) leaves the logo in its place and the page still; the title's colour flow shows it's loading (David's request, 16 December 2026).
   - The current content stays on screen and updates in place; nothing blanks out. With "Remove animations" on, nothing loops or beats.
+- **Bounce on every page (David's request, 26 December 2026: the feel Search's moods and genres have):** when you pull a page down, its top part moves exactly with your finger and everything under it trails behind on a soft spring (critically damped, stiffness 400), catches up while you hold, and swings back last when you let go. A fast pull never closes the space between them by more than 14 dp, so nothing covers the text above. The top part is the greeting on Home, the filters in Library, the search field on Search's results, and the row with the back arrow elsewhere.
+  - **Pages with nothing to refresh (Settings, Downloads, Library while signed out):** the same pull and bounce, with no logo and no tick.
+  - Sheets and the player keep their own drag, because pulling them down closes them. With "Remove animations" on, the page moves as one piece.
 - **Header logo size:** 36 dp beside Home's wordmark, 34 dp beside the Search and Library titles (David's request, 16 December 2026: the old 32 and 26 dp read too small).
 
 **Loading and reloading**

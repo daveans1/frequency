@@ -36,6 +36,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.component.LocalRowInset
 import com.daveans.frequency.core.design.component.PageHeader
+import com.daveans.frequency.core.design.component.RefreshBox
+import com.daveans.frequency.core.design.component.pullLead
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.LocalDockClearance
@@ -64,32 +66,39 @@ internal fun SettingsPage(
     val listState = rememberLazyListState()
     // Opened from a search result: bring that setting into view (it lights itself up).
     if (focus != null) LaunchedEffect(focus) { listState.scrollToSetting(focus) }
-    Column(
-        Modifier
+    // Nothing to refresh here: a pull only bounces, as on every other page.
+    RefreshBox(
+        refreshing = false,
+        onRefresh = null,
+        modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
-        PageHeader(
-            title = title,
-            backDescription = stringResource(R.string.back),
-            onBack = onBack,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        )
-        if (top != null) {
-            Box(Modifier.padding(start = FrequencyDimens.ScreenPadding, end = FrequencyDimens.ScreenPadding, bottom = 4.dp)) { top() }
-        }
-        // The dock and mini player float over Settings too; the clearance keeps the last row above them.
-        CompositionLocalProvider(LocalSettingFocus provides focus) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                state = listState,
-                contentPadding = PaddingValues(
-                    start = FrequencyDimens.ScreenPadding,
-                    end = FrequencyDimens.ScreenPadding,
-                    bottom = LocalDockClearance.current + 24.dp,
-                ),
-                content = content,
-            )
+        Column(Modifier.fillMaxSize()) {
+            Column(pullLead()) {
+                PageHeader(
+                    title = title,
+                    backDescription = stringResource(R.string.back),
+                    onBack = onBack,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+                if (top != null) {
+                    Box(Modifier.padding(start = FrequencyDimens.ScreenPadding, end = FrequencyDimens.ScreenPadding, bottom = 4.dp)) { top() }
+                }
+            }
+            // The dock and mini player float over Settings too; the clearance keeps the last row above them.
+            CompositionLocalProvider(LocalSettingFocus provides focus) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = PaddingValues(
+                        start = FrequencyDimens.ScreenPadding,
+                        end = FrequencyDimens.ScreenPadding,
+                        bottom = LocalDockClearance.current + 24.dp,
+                    ),
+                    content = content,
+                )
+            }
         }
     }
 }

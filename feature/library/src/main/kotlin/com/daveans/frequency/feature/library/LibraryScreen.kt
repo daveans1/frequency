@@ -56,6 +56,7 @@ import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.TabHeader
+import com.daveans.frequency.core.design.component.pullLead
 import com.daveans.frequency.core.design.music.BrowseItemRow
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
@@ -149,7 +150,8 @@ fun LibraryScreen(
     }
     val libraryEmpty = likedCount == 0 && localPlaylists.isEmpty() && savedPlaylists.isEmpty() && albums.isEmpty() && artists.isEmpty()
 
-    SyncRefresh(enabled = signedIn, refreshing = syncing, onRefresh = sync::syncNow, modifier = modifier.fillMaxSize()) {
+    // A pull syncs while signed in to YouTube Music; otherwise it only bounces.
+    RefreshBox(refreshing = syncing, onRefresh = if (signedIn) sync::syncNow else null, modifier = modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -173,6 +175,7 @@ fun LibraryScreen(
             }
             item(key = "filters") {
                 LazyRow(
+                    modifier = pullLead(),
                     contentPadding = PaddingValues(horizontal = pad),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -401,16 +404,4 @@ private fun CollectionTile(
         Text(subtitle, style = FrequencyTheme.type.caption, color = FrequencyTheme.colors.textSecondary)
         Box(Modifier.fillMaxWidth())
     }
-}
-
-/** Pull to refresh while signed in to YouTube Music; a plain box otherwise. */
-@Composable
-private fun SyncRefresh(
-    enabled: Boolean,
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
-    modifier: Modifier,
-    content: @Composable () -> Unit,
-) {
-    if (enabled) RefreshBox(refreshing, onRefresh, modifier) { content() } else Box(modifier) { content() }
 }

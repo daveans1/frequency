@@ -60,6 +60,7 @@ import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.pullHeaderSpace
+import com.daveans.frequency.core.design.component.pullLead
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.LocalMusicActions
@@ -380,7 +381,7 @@ fun HomeScreen(
             }
         }
         item(key = "greeting") {
-            Column(Modifier.padding(horizontal = pad, vertical = 12.dp)) {
+            Column(pullLead().fillMaxWidth().padding(horizontal = pad, vertical = 12.dp)) {
                 Text(greeting, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.textSecondary)
                 Text(stringResource(R.string.home_title), style = FrequencyTheme.type.display, color = FrequencyTheme.colors.text)
             }

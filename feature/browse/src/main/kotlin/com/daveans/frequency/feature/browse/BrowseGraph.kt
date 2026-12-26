@@ -1,7 +1,6 @@
 package com.daveans.frequency.feature.browse
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,6 +31,7 @@ import com.daveans.frequency.core.database.DownloadRepository
 import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.RefreshBox
+import com.daveans.frequency.core.design.component.pullLead
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.LocalDockClearance
@@ -152,12 +152,9 @@ internal fun PageFrame(
 ) {
     val pad = FrequencyDimens.ScreenPadding
     val frame = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).imePadding()
-    if (onRefresh != null) {
-        RefreshBox(refreshing = refreshing, onRefresh = onRefresh, modifier = frame) {
-            PageList(listState, pad, title, onBack, actions, content)
-        }
-    } else {
-        Box(frame) { PageList(listState, pad, title, onBack, actions, content) }
+    // Every page bounces when pulled down; those with something to load again also refresh.
+    RefreshBox(refreshing = refreshing, onRefresh = onRefresh, modifier = frame) {
+        PageList(listState, pad, title, onBack, actions, content)
     }
 }
 
@@ -178,7 +175,7 @@ private fun PageList(
         ) {
             item(key = "page-top") {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+                    pullLead().fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {

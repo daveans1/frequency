@@ -10,6 +10,9 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.63
+- New: Every page now bounces softly when you pull it down, Downloads and Settings included.
+
 ## 0.1.62
 - New: Every mood and genre in Search has its own sound wave.
 - Improved: Search shows a few moods and genres first, with Show all for the rest.

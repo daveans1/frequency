@@ -23,9 +23,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -36,9 +38,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
@@ -46,8 +50,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -64,6 +70,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
@@ -89,13 +96,18 @@ import kotlin.math.sin
  * icon and everything springs back into place. A refresh the screen starts by itself, without a
  * pull, moves nothing. The content stays on screen and updates in place.
  *
+ * The page bounces as it moves: what's under the part marked with [pullLead] trails the finger on
+ * a soft spring, catches up while you hold, and swings back last when you let go.
+ *
+ * With no [onRefresh] (Settings, Downloads) a pull only bounces: no logo, no tick, nothing loads.
+ *
  * Everything moves in the draw phase, except the space under a header, which is laid out again
  * each frame (nothing is recomposed). With "Remove animations" on, nothing loops or beats.
  */
 @Composable
 fun RefreshBox(
     refreshing: Boolean,
-    onRefresh: () -> Unit,
+    onRefresh: (() -> Unit)?,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -111,6 +123,7 @@ fun RefreshBox(
     pull.thresholdPx = with(density) { PullThreshold.toPx() }
     pull.restPx = with(density) { RestHeight.toPx() }
     pull.maxExtraPx = with(density) { MaxOvershoot.toPx() }
+    pull.maxSqueezePx = with(density) { MaxSqueeze.toPx() }
     pull.onRefresh = onRefresh
     pull.onArm = {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -121,6 +134,8 @@ fun RefreshBox(
             }
         }
     }
+
+    LaunchedEffect(pull, reduceMotion) { if (!reduceMotion) pull.trailBehind() }
 
     // A pull asked for a refresh: if the screen doesn't start one soon, stop waiting for it.
     LaunchedEffect(pull.requested, refreshing) {
@@ -187,9 +202,15 @@ fun RefreshBox(
     ) {
         CompositionLocalProvider(LocalLogoPull provides pull) {
             // A page with a header opens the space under its header instead of moving as a whole.
-            Box(Modifier.graphicsLayer { translationY = if (pull.lifting) 0f else pull.offset }, content = content)
+            Box(
+                Modifier
+                    .graphicsLayer { translationY = if (pull.lifting) 0f else pull.offset }
+                    .onPlaced { pull.page = it }
+                    .drawWithContent { drawTrailing(pull) },
+                content = content,
+            )
         }
-        Spacer(
+        if (onRefresh != null) Spacer(
             Modifier
                 .matchParentSize()
                 .drawBehind {
@@ -242,6 +263,33 @@ fun pullHeaderSpace(): Modifier {
             val space = if (pull.lifting) pull.offset.roundToInt() else 0
             layout(placeable.width, placeable.height + space) { placeable.place(0, 0) }
         }
+}
+
+/**
+ * For the last part of a page that moves exactly with the finger, inside a [RefreshBox]: what's
+ * under it trails behind and bounces. Use it on one full-width part per page, with some space under it.
+ * Outside a [RefreshBox] it changes nothing.
+ */
+@Composable
+fun pullLead(): Modifier {
+    val pull = LocalLogoPull.current ?: return Modifier
+    val key = remember { Any() }
+    DisposableEffect(pull, key) { onDispose { pull.clearLead(key) } }
+    return Modifier.onPlaced { pull.setLead(key, it) }
+}
+
+/** Draws the page in two parts while the lower one trails: down to the lead's end, and the rest. */
+private fun ContentDrawScope.drawTrailing(pull: LogoPull) {
+    val lag = pull.lag
+    val split = if (lag == 0f) null else pull.leadBottom()
+    if (split == null) {
+        drawContent()
+        return
+    }
+    clipRect(bottom = split) { this@drawTrailing.drawContent() }
+    translate(top = lag) {
+        clipRect(top = split) { this@drawTrailing.drawContent() }
+    }
 }
 
 /**
@@ -298,7 +346,8 @@ internal class LogoPull(private val scope: CoroutineScope) {
     var thresholdPx = 1f
     var restPx = 1f
     var maxExtraPx = 1f
-    var onRefresh: () -> Unit = {}
+    var maxSqueezePx = 0f
+    var onRefresh: (() -> Unit)? = null
     var onArm: () -> Unit = {}
 
     var boxOrigin = Offset.Zero
@@ -310,6 +359,68 @@ internal class LogoPull(private val scope: CoroutineScope) {
     var headerHeight = 0f
     private var headerKey: Any? = null
     val headerAttached: Boolean get() = headerKey != null
+
+    // The page itself, and the last part of it that moves with the finger.
+    var page: LayoutCoordinates? = null
+    private var lead: LayoutCoordinates? = null
+    private var leadKey: Any? = null
+
+    /** How far the part under the lead is pulled down: it follows [offset] on a spring. */
+    private var trail by mutableFloatStateOf(0f)
+    private var trailing by mutableStateOf(false)
+
+    /**
+     * How far that part is from its place: above it as a pull begins, below it on the way back.
+     * A fast pull never squeezes it far into the lead.
+     */
+    val lag: Float get() = if (trailing) max(trail - offset, -maxSqueezePx) else 0f
+
+    fun setLead(key: Any, coordinates: LayoutCoordinates) {
+        leadKey = key
+        lead = coordinates
+    }
+
+    fun clearLead(key: Any) {
+        if (leadKey === key) {
+            leadKey = null
+            lead = null
+        }
+    }
+
+    /** Where the lead ends on the page, or null when it isn't on screen. */
+    fun leadBottom(): Float? {
+        val page = page?.takeIf { it.isAttached } ?: return null
+        val lead = lead?.takeIf { it.isAttached } ?: return null
+        return page.localPositionOf(lead, Offset(0f, lead.size.height.toFloat())).y.takeIf { it > 0f }
+    }
+
+    /** Moves the part under the lead for as long as it runs. Costs nothing while the page is still. */
+    suspend fun trailBehind() {
+        trail = offset
+        trailing = true
+        try {
+            while (true) {
+                snapshotFlow { offset }.first { it != trail }
+                var velocity = 0f
+                var last = 0L
+                do {
+                    val now = withFrameNanos { it }
+                    // A long frame (the app was away) counts as a short one, so nothing jumps.
+                    val seconds = if (last == 0L) 0f else ((now - last) / 1e9f).coerceIn(0f, 0.05f)
+                    last = now
+                    // A critically damped spring towards the pull, exact for any frame length.
+                    val away = lag
+                    val push = velocity + TRAIL_SPEED * away
+                    val fade = exp(-TRAIL_SPEED * seconds)
+                    velocity = (velocity - TRAIL_SPEED * push * seconds) * fade
+                    trail = offset + (away + push * seconds) * fade
+                } while (abs(trail - offset) > 0.5f || abs(velocity) > 5f)
+                trail = offset
+            }
+        } finally {
+            trailing = false
+        }
+    }
 
     private var anchor by mutableStateOf<Rect?>(null)
     private var anchorKey: Any? = null
@@ -362,7 +473,7 @@ internal class LogoPull(private val scope: CoroutineScope) {
     private fun choose() {
         if (offset > 0.5f) return
         val bounds = anchor?.translate(-boxOrigin)
-        liftedAt = bounds?.takeIf { headerAttached && it.top >= 0f && it.bottom <= boxHeight }
+        liftedAt = bounds?.takeIf { onRefresh != null && headerAttached && it.top >= 0f && it.bottom <= boxHeight }
     }
 
     /** The finger's travel since the pull began; [offset] follows it with resistance. */
@@ -412,7 +523,7 @@ internal class LogoPull(private val scope: CoroutineScope) {
 
     private fun moveTo(value: Float) {
         offset = value
-        if (loading) return
+        if (loading || onRefresh == null) return
         if (!armed && value >= thresholdPx) {
             armed = true
             onArm()
@@ -423,12 +534,13 @@ internal class LogoPull(private val scope: CoroutineScope) {
 
     private fun release() {
         dragging = false
+        val refresh = onRefresh
         when {
             loading -> scope.launch { animateTo(restPx, SettleSpring) }
-            offset >= thresholdPx -> {
+            refresh != null && offset >= thresholdPx -> {
                 startLoading()
                 requested = true
-                onRefresh()
+                refresh()
                 scope.launch { animateTo(restPx, SettleSpring) }
             }
             else -> {
@@ -664,10 +776,15 @@ private val MarkSize = 40.dp
 /** How big the header's logo grows once it's lifted out. */
 private val LiftedSize = 42.dp
 
+/** The most a fast pull closes the space under the lead, so its text never gets covered. */
+private val MaxSqueeze = 14.dp
+
 /** Back to the resting spot, or all the way up: soft, with no bounce past it. */
 private val SettleSpring = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessLow)
 
 private const val DRAG_RATIO = 0.5f
+/** How keenly the page under the lead follows: the spring Search's moods and genres move with (stiffness 400). */
+private const val TRAIL_SPEED = 20f
 private const val ARM_BEAT_SCALE = 1.1f
 private const val BEAT_UP_MS = 90
 private const val BEAT_DOWN_MS = 140
