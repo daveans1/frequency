@@ -10,6 +10,9 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.73
+- New: The categories on Home bounce in one by one, and ripple when you pull the page down.
+
 ## 0.1.72
 - New: The mini player turns into the full player, each part gliding to its place, by pull or by tap.
 - New: The mini player floats on its own, with the glow running around it alone.

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /**
  * Pull to refresh on a list with a tab header (the logo lifts out under it, as on Home, Search
@@ -168,5 +170,41 @@ class RefreshTest {
         val still = bounce()
         assertEquals(0, still.lead)
         assertEquals(0, still.rows)
+    }
+
+    @Test
+    fun `a row under the lead ripples with a pull, one after another, and settles`() {
+        rule.setContent {
+            FrequencyTheme(darkTheme = true) {
+                RefreshBox(refreshing = false, onRefresh = null, modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(Modifier.fillMaxSize().testTag("list")) {
+                        item { Box(pullLead().fillMaxWidth().height(60.dp)) }
+                        item { Row { repeat(5) { Box(pullRipple(it).size(40.dp).testTag("chip$it")) } } }
+                        items(40) { Box(Modifier.height(48.dp).testTag("row$it")) }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+        val rest = (0..4).map { top("chip$it") - top("row0") }
+        // How far each is from its place in the row, whatever the page does.
+        fun away() = rest.mapIndexed { i, still -> top("chip$i") - top("row0") - still }
+        val most = with(rule.density) { 12.5.dp.toPx() }
+
+        pullDown(steps = 10)
+        val pulling = away()
+        assertTrue("$pulling", pulling.zipWithNext().all { (a, b) -> b < a } && pulling.first() < 0f)
+        frames(60)
+        assertTrue("${away()}", away().all { abs(it) < 1f })
+
+        rule.onNodeWithTag("list").performTouchInput { up() }
+        val back = List(60) { frames(1); away() }
+        assertTrue(back.flatten().all { abs(it) <= most })
+        // Each swings a little past its place on the way back.
+        assertTrue((0..4).all { chip -> back.minOf { it[chip] } < -1f })
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue("${away()}", away().all { abs(it) < 1f })
     }
 }

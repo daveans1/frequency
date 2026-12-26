@@ -52,14 +52,18 @@ import com.daveans.frequency.core.design.component.AccountAvatarButton
 import com.daveans.frequency.core.design.component.BrandLockup
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.DetailsText
+import com.daveans.frequency.core.design.component.BounceInPage
 import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FilledRoundButton
 import com.daveans.frequency.core.design.component.FrequencyChip
+import com.daveans.frequency.core.design.component.MenuRise
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.RefreshBox
+import com.daveans.frequency.core.design.component.bounceIn
 import com.daveans.frequency.core.design.component.pullHeaderSpace
 import com.daveans.frequency.core.design.component.pullLead
+import com.daveans.frequency.core.design.component.pullRipple
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.rememberPageListState
 import com.daveans.frequency.core.design.component.rememberPageSource
@@ -405,30 +409,36 @@ fun HomeScreen(
             }
         }
         item(key = "greeting") {
-            Column(pullLead().fillMaxWidth().padding(horizontal = pad, vertical = 12.dp)) {
+            // The lead ends with the text: the space under it is room for the categories to bounce into.
+            Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 12.dp).then(pullLead())) {
                 Text(greeting, style = FrequencyTheme.type.bodyStrong, color = FrequencyTheme.colors.textSecondary)
                 Text(stringResource(R.string.home_title), style = FrequencyTheme.type.display, color = FrequencyTheme.colors.text)
             }
         }
         if (state.chips.isNotEmpty()) {
             item(key = "chips") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = pad),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    item {
-                        FrequencyChip(
-                            label = stringResource(R.string.home_mood_all),
-                            selected = state.selected == null,
-                            onClick = { viewModel.select(null) },
-                        )
-                    }
-                    items(state.chips.distinctBy { it.title }, key = { it.title }) { chip ->
-                        FrequencyChip(
-                            label = chip.title,
-                            selected = chip.params != null && chip.params == state.selected,
-                            onClick = { viewModel.select(chip.params) },
-                        )
+                // The categories bounce in one by one the first time they show, and ripple with every pull.
+                BounceInPage(ready = true, rise = MenuRise) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = pad),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item {
+                            FrequencyChip(
+                                label = stringResource(R.string.home_mood_all),
+                                selected = state.selected == null,
+                                onClick = { viewModel.select(null) },
+                                modifier = Modifier.bounceIn(0).then(pullRipple(0)),
+                            )
+                        }
+                        itemsIndexed(state.chips.distinctBy { it.title }, key = { _, chip -> chip.title }) { index, chip ->
+                            FrequencyChip(
+                                label = chip.title,
+                                selected = chip.params != null && chip.params == state.selected,
+                                onClick = { viewModel.select(chip.params) },
+                                modifier = Modifier.bounceIn(index + 1).then(pullRipple(index + 1)),
+                            )
+                        }
                     }
                 }
             }

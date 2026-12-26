@@ -77,6 +77,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.tanh
 
 /**
  * Pull to refresh in Frequency's own style.
@@ -278,6 +279,57 @@ fun pullLead(): Modifier {
     return Modifier.onPlaced { pull.setLead(key, it) }
 }
 
+/**
+ * For the small things in a row under the lead (Home's categories), inside a [RefreshBox]: each
+ * follows the page on a livelier spring of its own, the later its [step] the later it gets there, so
+ * a pull runs through the row as a ripple. Outside a [RefreshBox] it changes nothing.
+ */
+@Composable
+fun pullRipple(step: Int): Modifier {
+    val pull = LocalLogoPull.current ?: return Modifier
+    val ripple = remember(pull) { PullRipple(pull) }
+    LaunchedEffect(ripple, step) { ripple.follow(step) }
+    return Modifier.graphicsLayer {
+        // Eases into its limit instead of stopping dead there.
+        val away = ripple.away
+        // While a fast pull squeezes the row against the lead, there is less room above it.
+        val most = if (away > 0f) MaxRipple.toPx() else (RippleRoomAbove.toPx() + min(pull.lag, 0f)).coerceIn(4.dp.toPx(), MaxRipple.toPx())
+        translationY = most * tanh(away / most)
+    }
+}
+
+/** One thing in a row marked with [pullRipple], and where its spring has it. */
+@Stable
+private class PullRipple(private val pull: LogoPull) {
+    private var at by mutableFloatStateOf(pull.rowsAt)
+
+    /** How far it is from its place in the row. */
+    val away: Float get() = if (pull.trailing) at - pull.rowsAt else 0f
+
+    /** Moves it for as long as it runs. Costs nothing while the page is still. */
+    suspend fun follow(step: Int) {
+        val speed = RIPPLE_SPEED / (1f + RIPPLE_STEP * step.coerceAtMost(RIPPLE_STEPS))
+        while (true) {
+            at = pull.rowsAt
+            snapshotFlow { pull.trailing && pull.rowsAt != at }.first { it }
+            var velocity = 0f
+            var last = 0L
+            do {
+                val now = withFrameNanos { it }
+                var left = if (last == 0L) 0f else ((now - last) / 1e9f).coerceIn(0f, 0.05f)
+                last = now
+                // Small steps, so the spring feels the same at any frame rate.
+                while (left > 0f) {
+                    val slice = min(left, 0.004f)
+                    velocity += (-speed * speed * (at - pull.rowsAt) - 2f * RIPPLE_DAMPING * speed * velocity) * slice
+                    at += velocity * slice
+                    left -= slice
+                }
+            } while (pull.trailing && (abs(away) > 0.5f || abs(velocity) > 5f))
+        }
+    }
+}
+
 /** Draws the page in two parts while the lower one trails: down to the lead's end, and the rest. */
 private fun ContentDrawScope.drawTrailing(pull: LogoPull) {
     val lag = pull.lag
@@ -367,13 +419,17 @@ internal class LogoPull(private val scope: CoroutineScope) {
 
     /** How far the part under the lead is pulled down: it follows [offset] on a spring. */
     private var trail by mutableFloatStateOf(0f)
-    private var trailing by mutableStateOf(false)
+    var trailing by mutableStateOf(false)
+        private set
 
     /**
      * How far that part is from its place: above it as a pull begins, below it on the way back.
      * A fast pull never squeezes it far into the lead.
      */
     val lag: Float get() = if (trailing) max(trail - offset, -maxSqueezePx) else 0f
+
+    /** How far down the part under the lead is drawn. */
+    val rowsAt: Float get() = offset + lag
 
     fun setLead(key: Any, coordinates: LayoutCoordinates) {
         leadKey = key
@@ -776,6 +832,11 @@ private val MarkSize = 40.dp
 /** How big the header's logo grows once it's lifted out. */
 private val LiftedSize = 42.dp
 
+/** The furthest a [pullRipple] goes from its place in the row, so it stays clear of what is above and below. */
+private val MaxRipple = 12.dp
+/** How far it and its row may go up together: the space a lead leaves under its text, and a chip above its label. */
+private val RippleRoomAbove = 18.dp
+
 /** The most a fast pull closes the space under the lead, so its text never gets covered. */
 private val MaxSqueeze = 14.dp
 
@@ -785,6 +846,13 @@ private val SettleSpring = spring<Float>(dampingRatio = 0.9f, stiffness = Spring
 private const val DRAG_RATIO = 0.5f
 /** How keenly the page under the lead follows: the spring Search's moods and genres move with (stiffness 400). */
 private const val TRAIL_SPEED = 20f
+
+// The ripple: the first one's spring, how much slower each next one is (up to a few steps), and how
+// little it is damped, which makes it swing a touch past its place.
+private const val RIPPLE_SPEED = 18f
+private const val RIPPLE_STEP = 0.06f
+private const val RIPPLE_STEPS = 7
+private const val RIPPLE_DAMPING = 0.35f
 private const val ARM_BEAT_SCALE = 1.1f
 private const val BEAT_UP_MS = 90
 private const val BEAT_DOWN_MS = 140
