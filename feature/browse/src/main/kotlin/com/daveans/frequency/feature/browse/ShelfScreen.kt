@@ -27,7 +27,7 @@ import com.daveans.frequency.core.design.music.ShelfPlaceholder
 import com.daveans.frequency.core.design.music.SongListRow
 import com.daveans.frequency.core.design.music.longPress
 import com.daveans.frequency.core.design.music.open
-import com.daveans.frequency.core.design.theme.isSideways
+import com.daveans.frequency.core.design.theme.tilesAcross
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.NotInterested
 import com.daveans.frequency.core.model.QueueSource
@@ -166,7 +166,7 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
     val allRelated by viewModel.related.collectAsStateWithLifecycle()
     val related = remember(allRelated, hidden) { allRelated.without(hidden) }
     val relatedTitle = stringResource(R.string.browse_more_like_these)
-    val columns = if (isSideways()) 5 else 2
+    val columns = tilesAcross(upright = 2, wide = 125.dp)
     PageFrame(
         onBack = onBack,
         ready = load is Load.Ready,

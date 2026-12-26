@@ -11,16 +11,19 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -104,6 +107,53 @@ class PlayerLayoutTest {
         val words = rule.onNodeWithText("Resumes when", substring = true).getUnclippedBoundsInRoot()
         val button = rule.onNodeWithText("Try again").getUnclippedBoundsInRoot()
         assertTrue("$button is under $words", button.top >= words.bottom)
+    }
+
+    @Test
+    @Config(qualifiers = "w806dp-h360dp-land-xhdpi")
+    fun `held sideways, the cover has one side and the rest is beside it`() {
+        var middle by mutableStateOf(50.dp)
+        val sideways = mutableStateOf(true)
+        var built = 0
+        rule.setContent {
+            FrequencyTheme(darkTheme = true) {
+                PlayerLayout(
+                    sideways = sideways.value,
+                    scrolls = true,
+                    top = { Box(Modifier.testTag("top").fillMaxWidth().height(48.dp)) },
+                    cover = {
+                        remember { built++ }
+                        Box(Modifier.fitAspect(1f).testTag("cover"))
+                    },
+                    bottom = {
+                        Box(Modifier.testTag("words").fillMaxWidth().height(49.dp))
+                        Box(Modifier.fillMaxWidth().height(middle))
+                        Box(Modifier.fillMaxWidth().height(64.dp))
+                        Box(Modifier.testTag("tools").fillMaxWidth().height(48.dp))
+                    },
+                )
+            }
+        }
+        fun at(tag: String) = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        val cover = at("cover")
+        assertClose("The cover is as high as the screen", 344.dp, cover.height)
+        for (part in listOf("top", "words", "tools")) {
+            assertTrue("$part is beside the cover", at(part).left >= cover.right + 20.dp)
+            assertClose("$part has the rest of the width", 786.dp, at(part).right)
+        }
+        assertClose("The tools are at the bottom", cover.bottom, at("tools").bottom)
+
+        // A high error card in place of the seek bar doesn't squeeze the tools: they can be scrolled to.
+        middle = 220.dp
+        rule.waitForIdle()
+        assertClose("The tools keep their height", 48.dp, at("tools").height)
+        rule.onNodeWithTag("tools").performScrollTo().assertIsDisplayed()
+
+        middle = 50.dp
+        sideways.value = false
+        rule.waitForIdle()
+        assertTrue("Upright the words are under the cover", at("words").top >= at("cover").bottom)
+        assertEquals("The cover, and a video in it, isn't built again", 1, built)
     }
 
     private fun showOfflineCard(fontScale: Float, onRetry: () -> Unit) {

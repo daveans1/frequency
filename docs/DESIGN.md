@@ -86,6 +86,19 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 - **Progressive disclosure:** only what you use every few seconds is big on screen; occasional actions live one tap away.
 - **Icons without labels where the meaning is familiar** (tabs, player tools). Each has a screen-reader name and shows its name on long press. Lists (options, account menu, settings) keep their words.
 
+### Held sideways
+David's request, 26 December 2026. A phone on its side is wide and only about 360 dp high, so what is stacked upright goes side by side. This applies below 480 dp of height with at least 480 dp of width; tablets and narrow split screens keep the upright layout.
+
+- **Tabs:** a see-through bar down the start edge, 76 dp wide, with the three icons under each other in the middle. The mini player keeps the bottom, beside the bar. Pages keep clear of the camera cutout and of a navigation bar at the side.
+- **Now playing:** the cover on one side, as high as the screen, and everything else beside it. The title has one line, the Song / Video switch takes the place of "Playing from …", and the tool row is lower. Very large text stops growing at 1.3× here (the tools then show only their icons). An error card takes the seek bar's place, and if the rest no longer fits it scrolls.
+- **Music video:** turning the phone while a video plays in the open player shows it full screen, and turning it back returns to the player. Full screen opened upright still turns the picture by itself.
+- **Lyrics:** the song, seek bar and controls in a column at the start, the lines beside them over the full height. Turning the phone keeps the current line in view.
+- **Up next and Comments:** open at full height at the end of the screen, over the controls, so the cover stays in view. Up next leaves out the playing song. While typing a comment only the comments and the composer show.
+- **Pages:** an album, artist or playlist has its cover beside its title and buttons. Search has its field next to its name. Tiles are a little smaller and more of them fit in a row, fewer with large text.
+- **Popups:** every sheet scrolls, so its last row can always be reached, and is at most 640 dp wide in the middle of the screen.
+- **Tour:** the card goes next to the lit icon, level with it.
+- Turning the phone moves the player's parts and builds nothing anew, so a video plays on.
+
 ## Screens
 
 ### Home
@@ -197,7 +210,7 @@ Motion explains where things come from and where they go. It never decorates, an
 - Predictive back (Android 14+): the page follows the back swipe, shrinking towards the cover it came from (or fading and shifting if it didn't come from one), and only leaves when you let go; cancelling puts it back.
 
 **Player**
-- The mini player turns into the full player (David's request, 26 December 2026: "not like I'm pulling a whole new page"). Its card grows to fill the screen, its top edge under your finger, and every part of it goes gradually to the place of its counterpart: the small cover grows into the big one, the title and artist slide out from beside it to under it, play and next move to the controls, and the progress line becomes the seek bar. What only the full player has fades in around them, and the tab bar sinks away. On release it finishes opening or springs back, based on how far and how fast you moved. A tap plays the same movement in about 350 ms; dragging down, or Back, plays it in reverse.
+- The mini player turns into the full player (David's request, 26 December 2026: "not like I'm pulling a whole new page"). Its card grows to fill the screen, its top edge under your finger, and every part of it goes gradually to the place of its counterpart: the small cover grows into the big one, the title and artist slide out from beside it to under it, play and next move to the controls, and the progress line becomes the seek bar. What only the full player has fades in around them, and the tab bar sinks away (sideways, out of the start edge). Held sideways the words and the progress line stay beside the cover all the way as it grows. On release it finishes opening or springs back, based on how far and how fast you moved. A tap plays the same movement in about 350 ms; dragging down, or Back, plays it in reverse.
   - The full player is built out of sight shortly after a song loads, and nothing is composed or laid out again on the way: parts are only shifted, scaled and faded. A video starts once its cover has landed.
   - The small cover fills the big one's place until the full picture is there. Without a connection it stays, and the full one is fetched when the phone is back online.
 - Swiping the mini player down about its own height stops playback and clears it, with a haptic tick at the line. Sliding back up before letting go cancels.
@@ -255,7 +268,7 @@ These rules apply to every screen, in light and dark.
 - **Aura (12 December 2026):** while a song plays, a thin line of light in the cover's colours runs slowly around the dock's edge (one turn every 14 seconds) with a faint halo that breathes. It fades in on play and out on pause, stops completely when nothing plays, and holds still when the phone's animations are off. It's drawn only in the draw phase, so it never recomposes the dock. The Now playing widget gets the same colours as a still 2 dp edge while playing, since a widget can't animate. The same glow also runs around the playing song's cover wherever it shows (song rows, tiles, Jump back in, search's top result, Up next) and around the album, playlist, artist, Liked songs or Downloads it was started from: its tile, row and page cover (David's request, 12 December 2026). Rows get a tighter edge and halo than big covers. Settings › Appearance › Glow while playing turns all of it off.
 - Every scrolling list gets bottom padding equal to the dock's height, so the last row is never hidden behind it.
 - The mini player only appears once something has played. Swiping it down stops playback and clears it.
-- Phone-first. On tablets, foldables and landscape, content is centred with a maximum width, and the player switches to a two-column layout (cover left, controls right).
+- Phone-first. A phone held sideways has its own layout (see Held sideways). On tablets and foldables, content is centred with a maximum width.
 - Right-to-left languages mirror the layout. Playback icons (play, next, previous) do not flip.
 
 **Touch and gestures**

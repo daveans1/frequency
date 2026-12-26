@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ internal val SideSheet: Modifier = Modifier.fillMaxWidth().wrapContentWidth(Alig
 internal val sideSheetInsets: WindowInsets
     @Composable get() = WindowInsets.safeDrawing.only(WindowInsetsSides.End)
 
-/** The side sheet's width, about a phone's, with whatever the insets take on top. */
+/** The side sheet's width, about a phone's and never much over half the screen, with whatever the insets take on top. */
 @Composable
-internal fun sideSheetWidth(): Dp = 384.dp + sideSheetInsets.asPaddingValues().calculateEndPadding(LocalLayoutDirection.current)
+internal fun sideSheetWidth(): Dp =
+    minOf(384.dp, LocalConfiguration.current.screenWidthDp.dp * 0.55f) + sideSheetInsets.asPaddingValues().calculateEndPadding(LocalLayoutDirection.current)

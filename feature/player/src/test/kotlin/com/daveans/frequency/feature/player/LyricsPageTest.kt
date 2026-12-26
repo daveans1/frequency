@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -21,9 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -63,6 +66,23 @@ class LyricsPageTest {
         assertTrue("The line is at $line", line.top > 150.dp && line.bottom < 450.dp)
         rule.onNodeWithText("Line number 21", substring = true).performClick()
         assertEquals(21 * 4_000L, sought)
+    }
+
+    @Test
+    @Config(qualifiers = "w806dp-h360dp-land-xhdpi")
+    fun `held sideways, the lines are beside the controls`() {
+        val sideways = mutableStateOf(true)
+        show(current = 20, sideways = sideways)
+        val header = rule.onNodeWithText("Texas Is Blue").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val controls = rule.onNodeWithTag("controls").getUnclippedBoundsInRoot()
+        val line = rule.onNodeWithText("Line number 20", substring = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("The line is at $line, the controls at $controls", line.left > controls.right && line.left > header.right)
+        assertEquals("The controls are at the bottom", 360f, controls.bottom.value, 1f)
+        assertTrue("The line is at $line", line.top > 80.dp && line.bottom < 260.dp)
+        // Turned back, the same line is still in view.
+        sideways.value = false
+        rule.waitForIdle()
+        rule.onNodeWithText("Line number 20", substring = true).assertExists()
     }
 
     @Test
@@ -138,14 +158,15 @@ class LyricsPageTest {
     private fun brightest(bitmap: Bitmap, from: Int, to: Int, across: IntRange = 0 until bitmap.width): Int =
         (from until to).maxOf { y -> across.maxOf { x -> android.graphics.Color.red(bitmap.getPixel(x, y)) } }
 
-    private fun show(current: Int, lines: List<LyricLine> = this.lines, position: () -> Long = { lines[current].timeMs }) {
+    private fun show(current: Int, lines: List<LyricLine> = this.lines, position: () -> Long = { lines[current].timeMs }, sideways: State<Boolean> = mutableStateOf(false)) {
         rule.setContent {
             view = LocalView.current
             FrequencyTheme(darkTheme = true) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF182030))) {
                     LyricsPage(
-                        header = { LyricsHeader(Song("s", "Texas Is Blue", listOf(ArtistRef(null, "Ella"))), onClose = {}) },
-                        controls = { Box(Modifier.fillMaxWidth().height(150.dp)) },
+                        header = { LyricsHeader(Song("s", "Texas Is Blue", listOf(ArtistRef(null, "Ella"))), onClose = {}, sideways = sideways.value) },
+                        controls = { Box(Modifier.testTag("controls").fillMaxWidth().height(150.dp)) },
+                        sideways = sideways.value,
                     ) { bars -> SyncedLines(lines, current, "LRCLIB", bars, onSeek = { sought = it }, position = position) }
                 }
             }

@@ -55,7 +55,26 @@ class PlayerMorphTest {
     private fun Place(place: Rect, modifier: Modifier) =
         Box(Modifier.absoluteOffset(place.left.dp, place.top.dp).size(place.width.dp, place.height.dp).then(modifier))
 
-    private fun show() {
+    /** The same on a 806 x 360 dp phone held sideways, with its tabs and its camera at the left. */
+    private val sideCard = Rect(120f, 287f, 747f, 351f)
+    private val sideMini = mapOf(
+        MorphPart.Cover to Rect(128f, 295f, 172f, 339f),
+        MorphPart.Title to Rect(178f, 299f, 645f, 320f),
+        MorphPart.Artist to Rect(178f, 320f, 645f, 336f),
+        MorphPart.Play to Rect(643f, 293f, 691f, 341f),
+        MorphPart.Next to Rect(695f, 293f, 743f, 341f),
+        MorphPart.Progress to Rect(137f, 344f, 730f, 346f),
+    )
+    private val sideFull = mapOf(
+        MorphPart.Cover to Rect(52f, 32f, 372f, 352f),
+        MorphPart.Title to Rect(400f, 81f, 690f, 109f),
+        MorphPart.Artist to Rect(400f, 109f, 690f, 130f),
+        MorphPart.Play to Rect(537f, 223f, 601f, 287f),
+        MorphPart.Next to Rect(613f, 223f, 677f, 287f),
+        MorphPart.Progress to Rect(400f, 148f, 738f, 188f),
+    )
+
+    private fun show(card: Rect = this.card, mini: Map<MorphPart, Rect> = this.mini, full: Map<MorphPart, Rect> = this.full) {
         rule.setContent {
             Box(Modifier.fillMaxSize().onGloballyPositioned { morph.setOverlay(it.positionInRoot(), it.size) }) {
                 Place(card, Modifier.onGloballyPositioned { morph.setMiniCard(it) })
@@ -128,5 +147,27 @@ class PlayerMorphTest {
             val cover = morph.cover(f)!!
             assertTrue("at $f $cover is outside $card", cover.top >= card.top && cover.left >= card.left && cover.right <= card.right)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w806dp-h360dp-land-mdpi")
+    fun `held sideways, the words and the line stay beside the cover as it grows`() {
+        show(sideCard, sideMini, sideFull)
+        for (step in 0..100) {
+            val f = step / 100f
+            val cover = morph.cover(f)!!
+            for ((part, sizes) in listOf(MorphPart.Title to title, MorphPart.Artist to artist)) {
+                val words = morph.textAnchor(part, sizes, false, f)!!
+                assertTrue("at $f the $part (${words.x}) is over the cover ($cover)", words.x > cover.right)
+            }
+            val line = morph.line(f)!!
+            // In the mini player it runs under the cover, and it steps aside first.
+            if (f >= 0.2f) assertTrue("at $f the line ($line) is over the cover ($cover)", line.left > cover.right)
+            assertTrue("at $f the line ($line) has no length", line.width > 300f)
+        }
+        assertEquals(sideMini[MorphPart.Progress]!!.left, morph.line(0f)!!.left, 0.01f)
+        assertEquals(sideMini[MorphPart.Progress]!!.width / 338f, morph.lineStretch(0f), 0.01f)
+        assertEquals(400f, morph.line(1f)!!.left, 0.01f)
+        assertEquals(1f, morph.lineStretch(1f), 0.01f)
     }
 }

@@ -102,6 +102,7 @@ import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.LocalDockClearance
 import com.daveans.frequency.core.design.theme.isSideways
+import com.daveans.frequency.core.design.theme.tilesAcross
 import com.daveans.frequency.core.innertube.Chart
 import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.model.ArtistItem
@@ -172,7 +173,7 @@ fun SearchScreen(
 
     // A phone held sideways has the room beside the title for the field, and more tiles in a row.
     val sideways = isSideways()
-    val columns = if (sideways) 4 else 2
+    val columns = tilesAcross(upright = 2, wide = 140.dp)
     val listState = rememberPageListState(
         ready = state.submittedQuery != null || state.trending != Trending.Loading || state.moods != Moods.Loading,
     )
@@ -547,7 +548,7 @@ private fun SearchField(
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
         textStyle = FrequencyTheme.type.bodyStrong,
-        placeholder = { Text(stringResource(R.string.search_hint), style = FrequencyTheme.type.body) },
+        placeholder = { Text(stringResource(R.string.search_hint), style = FrequencyTheme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {

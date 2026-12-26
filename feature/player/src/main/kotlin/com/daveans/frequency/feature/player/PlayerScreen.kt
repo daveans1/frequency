@@ -43,7 +43,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Bedtime
@@ -67,6 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +87,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -309,30 +313,30 @@ fun PlayerOverlay(
                 ),
         ) {
             CompositionLocalProvider(LocalDensity provides density) {
-            PlayerContent(
-                viewModel = viewModel,
-                sheet = sheet,
-                sideways = sideways,
-                titleSizes = title,
-                artistSizes = artist,
-                landed = landed,
-                comments = comments,
-                state = state,
-                song = song,
-                showCommentDots = showCommentDots,
-                onCollapse = sheet::collapse,
-                onOpenUpNext = onOpenUpNext,
-                onOpenComments = onOpenComments,
-                onOpenLyrics = { showLyrics = true },
-                onOpenSleepTimer = onOpenSleepTimer,
-                onOpenEqualizer = onOpenEqualizer,
-                onTryAnotherMethod = onTryAnotherMethod,
-                // The inline video gives way to fullscreen, and isn't loaded under open lyrics.
-                showVideo = !fullscreen && lyricsOffset > 0f,
-                onFullscreen = ::openFullscreen,
-                lyrics = lyrics,
-                videoOptions = videoOptions,
-            )
+                PlayerContent(
+                    viewModel = viewModel,
+                    sheet = sheet,
+                    sideways = sideways,
+                    titleSizes = title,
+                    artistSizes = artist,
+                    landed = landed,
+                    comments = comments,
+                    state = state,
+                    song = song,
+                    showCommentDots = showCommentDots,
+                    onCollapse = sheet::collapse,
+                    onOpenUpNext = onOpenUpNext,
+                    onOpenComments = onOpenComments,
+                    onOpenLyrics = { showLyrics = true },
+                    onOpenSleepTimer = onOpenSleepTimer,
+                    onOpenEqualizer = onOpenEqualizer,
+                    onTryAnotherMethod = onTryAnotherMethod,
+                    // The inline video gives way to fullscreen, and isn't loaded under open lyrics.
+                    showVideo = !fullscreen && lyricsOffset > 0f,
+                    onFullscreen = ::openFullscreen,
+                    lyrics = lyrics,
+                    videoOptions = videoOptions,
+                )
             }
             MiniPictures(morph, title, artist)
             if (lyricsOffset < height) {
@@ -452,8 +456,11 @@ private fun PlayerContent(
     LaunchedEffect(song.id, landed) { if (landed) comments.ensureFor(song) }
     val haptics = LocalHapticFeedback.current
 
+    // On its way to and from the mini player nothing may be cut off, as a part that scrolls is.
+    val open by remember(morph) { derivedStateOf { morph.fraction >= 1f } }
     PlayerLayout(
         sideways = sideways,
+        scrolls = state.error != null && open,
         top = {
             TopBar(viewModel, state, sideways, onCollapse, Modifier.graphicsLayer { revealWithTop(morph) })
         },
@@ -507,6 +514,7 @@ private fun PlayerContent(
                             state,
                             moments = if (showCommentDots && commentState.songId == song.id) commentState.songMoments else emptyList(),
                             top = seekTop,
+                            stretch = { morph.lineStretch() },
                         )
                     }
                 }
@@ -524,11 +532,12 @@ private fun PlayerContent(
  * screen, and the rest is stacked on the other.
  *
  * It is one layout for both, so turning the phone only moves the parts: nothing is built again, and
- * a playing video goes on.
+ * a playing video goes on. With [scrolls], what doesn't fit beside the cover can be scrolled to.
  */
 @Composable
 internal fun PlayerLayout(
     sideways: Boolean,
+    scrolls: Boolean = false,
     top: @Composable () -> Unit,
     cover: @Composable () -> Unit,
     bottom: @Composable ColumnScope.() -> Unit,
@@ -537,7 +546,15 @@ internal fun PlayerLayout(
         contents = listOf(
             { Box { top() } },
             { Box { cover() } },
-            { Column(verticalArrangement = if (sideways) Arrangement.SpaceBetween else Arrangement.Top, content = bottom) },
+            {
+                val scroll = rememberScrollState()
+                Column(
+                    // Only when there is something to scroll to: a drag down closes the player.
+                    if (sideways && scrolls) Modifier.verticalScroll(scroll, enabled = scroll.maxValue in 1..<Int.MAX_VALUE) else Modifier,
+                    verticalArrangement = if (sideways) Arrangement.SpaceBetween else Arrangement.Top,
+                    content = bottom,
+                )
+            },
         ),
         modifier = Modifier
             .fillMaxSize()
@@ -951,9 +968,21 @@ private fun ToolTile(
     }
 }
 
+/** The seek bar. While its owner [stretch]es it along the way, its handle and the times keep their shape. */
 @Composable
-internal fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: List<Long>, top: Dp = SEEK_TOP) {
+internal fun SeekBar(
+    viewModel: PlayerViewModel,
+    state: PlaybackState,
+    moments: List<Long>,
+    top: Dp = SEEK_TOP,
+    stretch: () -> Float = { 1f },
+) {
     val colors = FrequencyTheme.colors
+    val (atStart, atEnd) = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f to 0f else 0f to 1f
+    fun Modifier.unstretched(from: Float) = graphicsLayer {
+        transformOrigin = TransformOrigin(from, 0.5f)
+        scaleX = 1f / stretch().coerceAtLeast(0.1f)
+    }
     val position by viewModel.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
     // Until the song has loaded its length may be unknown: the bar stays empty and can't be moved.
     val known = state.durationMs > 0
@@ -1011,13 +1040,18 @@ internal fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: 
             Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(CircleShape).background(colors.accentStrong))
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val x = maxWidth * fraction - (thumb / 2).dp
-                Box(Modifier.offset(x = x).size(thumb.dp).clip(CircleShape).background(colors.accentStrong))
+                Box(Modifier.offset(x = x).size(thumb.dp).unstretched(0.5f).clip(CircleShape).background(colors.accentStrong))
             }
         }
         Row(Modifier.fillMaxWidth()) {
             val shown = if (known) (fraction * duration).toLong() else position
-            Text(formatTime(shown), style = FrequencyTheme.type.caption, color = colors.textSecondary, modifier = Modifier.weight(1f))
-            Text(if (known) "-" + formatTime((duration - shown).coerceAtLeast(0)) else "-:--", style = FrequencyTheme.type.caption, color = colors.textSecondary)
+            Text(formatTime(shown), style = FrequencyTheme.type.caption, color = colors.textSecondary, modifier = Modifier.weight(1f).unstretched(atStart))
+            Text(
+                if (known) "-" + formatTime((duration - shown).coerceAtLeast(0)) else "-:--",
+                style = FrequencyTheme.type.caption,
+                color = colors.textSecondary,
+                modifier = Modifier.unstretched(atEnd),
+            )
         }
     }
 }

@@ -340,8 +340,9 @@ internal fun SyncedLines(
         val clear = (maxHeight - top - bottom).coerceAtLeast(0.dp)
         val middle = with(LocalDensity.current) { (clear / 3).roundToPx() }
         // Opened, or the phone was turned: straight to the current line, wherever that is now.
-        LaunchedEffect(maxWidth, maxHeight) {
-            if (current >= 0) listState.scrollToItem(current, -middle)
+        // Asked for, not done here: this can run while the page is being measured.
+        LaunchedEffect(maxWidth) {
+            if (current >= 0) listState.requestScrollToItem(current, -middle)
         }
         LaunchedEffect(current) {
             if (current < 0 || System.currentTimeMillis() - lastTouched < FOLLOW_PAUSE_MS) return@LaunchedEffect

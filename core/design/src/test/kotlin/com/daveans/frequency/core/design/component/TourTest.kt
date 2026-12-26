@@ -117,6 +117,22 @@ class TourTest {
     }
 
     @Test
+    @Config(qualifiers = "w806dp-h360dp-land-xhdpi")
+    fun `on a phone held sideways the card goes next to a small thing, level with it`() {
+        show()
+        go(1)
+        val search = rule.onNodeWithTag("search").getUnclippedBoundsInRoot()
+        val text = rule.onNodeWithText("Find songs.").getUnclippedBoundsInRoot()
+        val next = rule.onNodeWithText("Next").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("$text is over $search", text.left > search.right || next.right < search.left)
+        assertTrue("The card ends at ${next.bottom}, off the screen", next.bottom <= 360.dp)
+        go(2)
+        val account = rule.onNodeWithTag("account").getUnclippedBoundsInRoot()
+        val signIn = rule.onNodeWithText("Next").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("$signIn is over $account", signIn.right < account.left)
+    }
+
+    @Test
     fun `a stop whose thing isn't on screen still shows its card`() {
         showAccount = false
         show()
