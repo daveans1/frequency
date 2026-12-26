@@ -10,6 +10,10 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.68
+- Improved: In word by word lyrics, a slight zoom now glides from letter to letter with the highlight.
+- Improved: Each new lyrics line zooms in a little and settles as it arrives.
+
 ## 0.1.67
 - New: Not interested now hides a song everywhere the app suggests music, not only in radio.
 - New: Mark albums and artists as Not interested from their menus.

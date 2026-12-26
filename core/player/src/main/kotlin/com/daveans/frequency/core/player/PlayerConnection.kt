@@ -172,6 +172,9 @@ class PlayerConnection(private val context: Context) {
     /** The position this very moment, for something drawn anew on every frame. */
     fun positionNow(): Long = controller?.currentPosition ?: 0L
 
+    /** How fast the position moves on while music plays: 1 is the song's own speed. */
+    fun speedNow(): Float = controller?.playbackParameters?.speed ?: 1f
+
     fun connect() {
         if (controller != null || connecting) return
         connecting = true
