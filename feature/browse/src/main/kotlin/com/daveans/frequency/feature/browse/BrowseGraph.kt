@@ -31,6 +31,7 @@ import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.BounceInPage
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.OpeningPage
+import com.daveans.frequency.core.design.component.pageHasOpened
 import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.pullLead
 import com.daveans.frequency.core.design.component.rememberPageListState
@@ -113,6 +114,10 @@ sealed interface Load<out T> {
     data object Failed : Load<Nothing>
     data class Ready<T>(val value: T) : Load<T>
 }
+
+/** What to show of a page: its placeholder until it has finished opening, then what loaded. */
+@Composable
+internal fun <T> Load<T>.onceOpened(): Load<T> = if (pageHasOpened()) this else Load.Loading
 
 /**
  * Loads one page. [load] shows a placeholder first; [refresh] (pull to refresh) keeps the page on

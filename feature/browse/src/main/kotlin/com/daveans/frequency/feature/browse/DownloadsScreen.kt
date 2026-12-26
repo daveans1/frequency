@@ -49,6 +49,7 @@ import com.daveans.frequency.core.design.component.DetailsText
 import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.pageHasOpened
 import com.daveans.frequency.core.design.component.HeaderStat
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SecondaryButton
@@ -60,6 +61,7 @@ import com.daveans.frequency.core.design.music.CoverStyle
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.SongListRow
+import com.daveans.frequency.core.design.music.SongRowsPlaceholder
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -140,6 +142,7 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
     var finding by rememberSaveable { mutableStateOf(false) }
     var showVideos by rememberSaveable { mutableStateOf(false) }
 
+    val opened = pageHasOpened()
     val listState = rememberPageListState(ready = list != null)
     PageFrame(onBack = onBack, ready = list != null, listState = listState) {
         val all = list ?: return@PageFrame
@@ -182,6 +185,10 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
                 modifier = Modifier.bounceIn(0, glide = true).padding(bottom = 8.dp),
                 emptyIcon = Icons.Rounded.DownloadDone,
             )
+        }
+        if (!opened && all.isNotEmpty()) {
+            item(key = "opening") { SongRowsPlaceholder() }
+            return@PageFrame
         }
         // Songs and videos apart: a video is ten times the size and plays differently.
         if (videos.isNotEmpty()) {

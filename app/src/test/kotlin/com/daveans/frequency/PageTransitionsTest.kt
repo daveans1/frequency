@@ -28,6 +28,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.daveans.frequency.core.design.component.LocalPageOpenings
 import com.daveans.frequency.core.design.component.OpeningPage
 import com.daveans.frequency.core.design.component.PageOpenings
+import com.daveans.frequency.core.design.component.pageHasOpened
 import com.daveans.frequency.core.design.component.rememberPageSource
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import org.junit.Assert.assertEquals
@@ -71,6 +72,7 @@ class PageTransitionsTest {
                                 OpeningPage(entry.id) {
                                     Column(Modifier.fillMaxSize().testTag(route)) {
                                         Text("On $route")
+                                        if (pageHasOpened()) Text("Songs of $route")
                                         if (next != null) {
                                             val source = rememberPageSource(20.dp)
                                             Box(Modifier.padding(start = 40.dp, top = 300.dp).size(100.dp).then(source.modifier).testTag("card to $next"))
@@ -139,6 +141,30 @@ class PageTransitionsTest {
         settle()
         assertWholeScreen("home")
         rule.onNodeWithText("On home").assertIsDisplayed()
+    }
+
+    @Test
+    fun `what is slow to build waits until the page is open, and stays while it closes`() {
+        show()
+        tap("Tap album")
+        repeat(15) {
+            rule.onNodeWithText("Songs of album").assertDoesNotExist()
+            frames(1)
+        }
+        settle()
+        rule.onNodeWithText("Songs of album").assertIsDisplayed()
+        tap("Tap artist")
+        settle()
+        back()
+        rule.onNodeWithText("Songs of album").assertExists()
+        settle()
+        back()
+        frames(4)
+        rule.onNodeWithText("Songs of album").assertExists()
+        // Nothing grows here, so there is nothing to wait for.
+        settle()
+        tap("Menu album")
+        rule.onNodeWithText("Songs of album").assertExists()
     }
 
     @Test
