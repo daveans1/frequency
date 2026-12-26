@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -27,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -47,11 +49,13 @@ import com.daveans.frequency.core.design.theme.FrequencyTheme
 import kotlinx.coroutines.launch
 
 /**
- * The mini player inside the dock. Tap or drag up to open the player; drag down past a short
+ * The mini player, in its card above the tab bar. Tap or drag up to open the player; drag down past a short
  * distance and let go to stop playback and clear it. Sliding back up before letting go undoes
  * the pull, so letting go above the line cancels; only movement beyond that opens the player.
- * While pulled down the song slides and fades inside its own slot (it used to slide over the
- * tabs), and stays faint once past the line so it's clear that letting go will clear it.
+ * While pulled down the song slides and fades inside its own card (it used to slide over
+ * the tabs), and stays faint once past the line so it's clear that letting go will clear it.
+ *
+ * As the player opens, each part marked with [miniPart] travels to its place there (see [PlayerMorph]).
  */
 @Composable
 fun MiniPlayer(
@@ -78,7 +82,7 @@ fun MiniPlayer(
             .graphicsLayer {
                 val pulled = downDrag.coerceAtLeast(0f)
                 val swipeFade = if (pulled > swipeAwayPx) 0.35f else 1f - 0.5f * (pulled / swipeAwayPx)
-                alpha = (1f - sheet.fraction * 2f).coerceIn(0f, 1f) * swipeFade
+                alpha = swipeFade
                 translationY = pulled * 0.5f
             }
             .draggable(
@@ -123,38 +127,47 @@ fun MiniPlayer(
             .semantics { onClick(label = openLabel) { sheet.expand(); true } },
     ) {
         Row(
-            Modifier.padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 6.dp),
+            Modifier.padding(start = 9.dp, end = 4.dp, top = 7.dp, bottom = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Cover(url = resizeThumbnail(song.thumbnailUrl, 120), size = 44.dp, shape = FrequencyShapes.Small)
+            Cover(
+                url = resizeThumbnail(song.thumbnailUrl, MINI_COVER_PX),
+                size = 44.dp,
+                shape = FrequencyShapes.Small,
+                modifier = Modifier.miniPart(sheet.morph, MorphPart.Cover),
+            )
             Column(Modifier.weight(1f)) {
-                Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.onDock, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.artistsText, style = FrequencyTheme.type.caption, color = colors.onDockSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.onDock, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.miniPart(sheet.morph, MorphPart.Title))
+                Text(song.artistsText, style = FrequencyTheme.type.caption, color = colors.onDockSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.miniPart(sheet.morph, MorphPart.Artist))
             }
             FrequencyIconButton(
                 icon = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = stringResource(if (state.isPlaying) R.string.player_pause else R.string.player_play),
                 onClick = viewModel.connection::togglePlay,
+                modifier = Modifier.miniPart(sheet.morph, MorphPart.Play),
                 tint = colors.onDock,
-                iconSize = 32.dp,
+                iconSize = MINI_PLAY_ICON,
             )
             FrequencyIconButton(
                 icon = Icons.Rounded.SkipNext,
                 contentDescription = stringResource(R.string.player_next),
                 onClick = viewModel.connection::next,
+                modifier = Modifier.miniPart(sheet.morph, MorphPart.Next),
                 tint = colors.onDock,
                 enabled = state.hasNext,
-                iconSize = 30.dp,
+                iconSize = MINI_NEXT_ICON,
             )
         }
-        // A thin progress line along the bottom of the mini player.
+        // A thin progress line along the bottom of the mini player, clear of the card's corners.
         val fraction = if (state.durationMs > 0) (position.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
         Box(
             Modifier
-                .padding(horizontal = 14.dp)
+                .padding(start = 18.dp, end = 18.dp, bottom = 6.dp)
                 .fillMaxWidth()
+                .miniPart(sheet.morph, MorphPart.Progress)
                 .height(2.dp)
+                .clip(CircleShape)
                 .background(colors.onDockSecondary.copy(alpha = 0.3f)),
         ) {
             Box(
@@ -166,6 +179,9 @@ fun MiniPlayer(
         }
     }
 }
+
+internal val MINI_PLAY_ICON = 32.dp
+internal val MINI_NEXT_ICON = 30.dp
 
 /** How far down the mini player is pulled before letting go clears it: about its own height. */
 private val SWIPE_AWAY = 60.dp

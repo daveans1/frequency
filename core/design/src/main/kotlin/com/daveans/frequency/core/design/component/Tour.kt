@@ -77,7 +77,7 @@ enum class TourAnchor(internal val marginX: Dp, internal val marginY: Dp) {
     Search(25.dp, 11.dp),
     Library(25.dp, 11.dp),
     Account(8.dp, 8.dp),
-    MiniPlayer(2.dp, 2.dp),
+    MiniPlayer(5.dp, 5.dp),
 }
 
 /** Where each [TourAnchor] is right now. Things report their place only while the tour runs. */

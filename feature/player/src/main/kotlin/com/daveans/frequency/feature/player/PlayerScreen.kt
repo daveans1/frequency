@@ -68,11 +68,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -80,9 +89,12 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -91,20 +103,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
-import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.FilledRoundButton
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.SecondaryButton
-import com.daveans.frequency.core.design.component.largeThumbnail
+import com.daveans.frequency.core.design.component.miniPlayerCard
 import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.design.music.nowPlayingGlow
@@ -116,11 +130,14 @@ import com.daveans.frequency.core.player.PlaybackError
 import com.daveans.frequency.core.player.PlaybackState
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The full player, drawn over everything while [PlayerSheetState.fraction] is above zero.
- * It slides up from the dock with the finger and back down on a downward drag or Back.
+ * The full player. The mini player turns into it: its card grows to the whole screen, and its
+ * cover, title, artist, buttons and progress line move to their places in it (see
+ * [PlayerMorph]). It follows the finger, plays the same way on a tap, and goes back the same way on
+ * a downward drag or Back.
  */
 @Composable
 fun PlayerOverlay(
@@ -144,23 +161,38 @@ fun PlayerOverlay(
     BackHandler(enabled = sheet.isExpanded && !showLyrics) { sheet.collapse() }
     // Back on the lyrics returns to the song front, not out of the player.
     BackHandler(enabled = sheet.isExpanded && showLyrics) { showLyrics = false }
-    if (!sheet.isExpanded && showLyrics && sheet.fraction <= 0f) showLyrics = false
+    if (!sheet.isVisible && showLyrics && !sheet.isExpanded) showLyrics = false
     // Fullscreen ends with the video: the switch went back to Song, or the next song has none.
     if (fullscreen && (song == null || !state.video.wanted || !state.video.available || !sheet.isExpanded)) fullscreen = false
-    if (song == null || sheet.fraction <= 0f) return
+    // Built a moment after the mini player shows, out of sight. Building it takes longer than a
+    // frame, so doing it as the player starts to open held up the first part of the movement.
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(song != null) {
+        if (song != null) {
+            delay(BUILD_AHEAD_MS)
+            ready = true
+        }
+    }
+    val visible = sheet.isVisible
+    if (song == null || (!ready && !visible)) return
+    // Fully open since it last was closed. What takes work to show waits for this.
+    var landed by remember { mutableStateOf(false) }
+    LaunchedEffect(sheet) {
+        snapshotFlow { sheet.fraction }.collect { if (it >= 1f) landed = true else if (it <= 0f) landed = false }
+    }
     // While a video plays, its lyrics come with it, for captions and for the lyrics screen.
     val lyricsSong = lyricsSongFor(song, state)
-    LaunchedEffect(lyricsSong.id, state.video.playing) { if (state.video.playing) lyrics.load(lyricsSong) }
+    LaunchedEffect(lyricsSong.id, state.video.playing, visible) { if (state.video.playing && visible) lyrics.load(lyricsSong) }
 
     // Leaving the app while a video is on screen and playing keeps it going in a small window.
     PictureInPictureOnLeave(
-        enabled = videoOptions.pictureInPicture && state.video.playing && state.isPlaying,
+        enabled = visible && videoOptions.pictureInPicture && state.video.playing && state.isPlaying,
         aspect = state.videoAspect(),
         connection = viewModel.connection,
         lyrics = lyrics,
         captions = videoOptions.captions,
     )
-    if (rememberIsInPictureInPicture()) {
+    if (visible && rememberIsInPictureInPicture()) {
         // The small window shows only the video and its captions. Its ✕ stops the activity, which drops the
         // picture, and the song plays on.
         PictureInPictureVideo(viewModel, lyrics, state, captions = videoOptions.captions)
@@ -170,9 +202,16 @@ fun PlayerOverlay(
     val tint by rememberPlayerTint(song.thumbnailUrl, tintFromCover)
     val scope = rememberCoroutineScope()
     val reduceMotion = rememberReduceMotion()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val morph = sheet.morph
+    val colors = FrequencyTheme.colors
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { morph.setOverlay(it.positionInRoot(), it.size) }
+            // The page steps back as the player comes over it.
+            .drawBehind { if (visible) drawRect(Color.Black, alpha = 0.3f * sheet.fraction) },
+    ) {
         val height = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        sheet.heightPx = height
         // Lyrics are a layer over Now playing: 0 is fully open, [height] is closed. Swiping it
         // down (from anywhere, or past the top of the lines) or Back slides it off and shows
         // the song front again; only a swipe on the front collapses the player.
@@ -224,11 +263,11 @@ fun PlayerOverlay(
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    translationY = (1f - sheet.fraction) * size.height
-                    alpha = (sheet.fraction * 1.5f).coerceAtMost(1f)
-                }
-                .background(tint)
+                // Until it opens, screen readers have only the mini player.
+                .then(if (visible) Modifier else Modifier.clearAndSetSemantics { })
+                .graphicsLayer { clipCard(morph) }
+                .morphContent(morph)
+                .drawBehind { drawCard(morph, colors.miniPlayerCard, colors.dockEdge, tint) }
                 .draggable(
                     orientation = Orientation.Vertical,
                     state = rememberDraggableState { delta -> sheet.dragBy(delta) },
@@ -237,6 +276,8 @@ fun PlayerOverlay(
         ) {
             PlayerContent(
                 viewModel = viewModel,
+                sheet = sheet,
+                landed = landed,
                 comments = comments,
                 state = state,
                 song = song,
@@ -254,11 +295,16 @@ fun PlayerOverlay(
                 lyrics = lyrics,
                 videoOptions = videoOptions,
             )
+            MiniPictures(morph)
             if (lyricsOffset < height) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer { translationY = lyricsOffset }
+                        .graphicsLayer {
+                            translationY = lyricsOffset
+                            // Closing the player from here: the lyrics clear first, then the rest moves.
+                            alpha = smooth(sheet.fraction, 0.6f, 1f)
+                        }
                         .background(tint)
                         .nestedScroll(lyricsScroll)
                         .draggable(
@@ -285,9 +331,59 @@ fun PlayerOverlay(
     }
 }
 
+/** The mini player's card as it turns into the player: see-through and edged at first, then the player's own colour. */
+private fun DrawScope.drawCard(morph: PlayerMorph, mini: Color, edge: Color, player: Color) {
+    val at = morph.fraction
+    val solid = lerp(mini.copy(alpha = 1f), player, smooth(at, 0f, 0.7f))
+    drawRect(solid.copy(alpha = lerp(mini.alpha, 1f, smooth(at, 0f, 0.3f))))
+    val edgeShown = 1f - smooth(at, 0f, 0.6f)
+    if (edgeShown > 0f) {
+        val card = morph.card(at)
+        val stroke = 1.dp.toPx()
+        drawRoundRect(
+            edge,
+            topLeft = card.topLeft + Offset(stroke / 2, stroke / 2),
+            size = Size(card.width - stroke, card.height - stroke),
+            cornerRadius = CornerRadius(cardCorner(at) - stroke / 2),
+            style = Stroke(stroke),
+            alpha = edgeShown,
+        )
+    }
+}
+
+/** The mini player's own parts on their way, until their counterparts have taken over. */
+@Composable
+private fun MiniPictures(morph: PlayerMorph) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val title = titleSizes()
+    val artist = artistSizes()
+    MiniPicture(morph, MorphPart.Progress) { moveSeekBarPicture(morph) }
+    MiniPicture(morph, MorphPart.Next) { moveButtonPicture(morph, MorphPart.Next, NEXT_RATIO) }
+    MiniPicture(morph, MorphPart.Play) { moveButtonPicture(morph, MorphPart.Play, PLAY_RATIO) }
+    MiniPicture(morph, MorphPart.Cover) { moveCoverPicture(morph) }
+    MiniPicture(morph, MorphPart.Title) { moveTextPicture(morph, MorphPart.Title, title, rtl) }
+    MiniPicture(morph, MorphPart.Artist) { moveTextPicture(morph, MorphPart.Artist, artist, rtl) }
+}
+
+@Composable
+private fun titleSizes(): TextSizes = textSizes(FrequencyTheme.type.bodyStrong, FrequencyTheme.type.title)
+
+@Composable
+private fun artistSizes(): TextSizes = textSizes(FrequencyTheme.type.caption, FrequencyTheme.type.body)
+
+@Composable
+private fun textSizes(mini: TextStyle, full: TextStyle): TextSizes {
+    val density = LocalDensity.current
+    return remember(density, mini, full) {
+        with(density) { TextSizes(mini.fontSize.toPx(), mini.lineHeight.toPx(), full.fontSize.toPx(), full.lineHeight.toPx()) }
+    }
+}
+
 @Composable
 private fun PlayerContent(
     viewModel: PlayerViewModel,
+    sheet: PlayerSheetState,
+    landed: Boolean,
     comments: CommentsViewModel,
     state: PlaybackState,
     song: Song,
@@ -309,8 +405,12 @@ private fun PlayerContent(
     val actions = LocalMusicActions.current
     val source by viewModel.source.collectAsStateWithLifecycle()
     val commentState by comments.state.collectAsStateWithLifecycle()
+    val morph = sheet.morph
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val titleSizes = titleSizes()
+    val artistSizes = artistSizes()
     // The first page of comments loads while the player is open, for the count and the dots.
-    LaunchedEffect(song.id) { comments.ensureFor(song) }
+    LaunchedEffect(song.id, landed) { if (landed) comments.ensureFor(song) }
     val liked by viewModel.isLiked.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -324,7 +424,7 @@ private fun PlayerContent(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Top bar: collapse, where it's playing from, audio output.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().graphicsLayer { revealWithTop(morph) }, verticalAlignment = Alignment.CenterVertically) {
             FrequencyIconButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.player_collapse), onCollapse)
             val from = source
             Text(
@@ -343,17 +443,20 @@ private fun PlayerContent(
         }
 
         // Song or Video, when the song has a music video.
-        SongVideoSwitch(state, onChange = connection::setPlayVideos, modifier = Modifier.padding(top = 4.dp))
+        SongVideoSwitch(state, onChange = connection::setPlayVideos, modifier = Modifier.padding(top = 4.dp).graphicsLayer { revealWithTop(morph) })
 
         // The cover sits centred in whatever height is left, so the controls hug the bottom
         // instead of leaving an empty band under them on tall phones.
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
             CoverStack(
+                sheet = sheet,
+                landed = landed,
                 state = state,
                 player = viewModel,
                 lyrics = lyrics,
                 videoOptions = videoOptions,
-                showVideo = state.video.playing && showVideo,
+                // The cover makes the trip; the video starts once it is there.
+                showVideo = state.video.playing && showVideo && landed,
                 onFullscreen = onFullscreen,
                 onSkipNext = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -370,35 +473,64 @@ private fun PlayerContent(
         // Title, artist and like.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(song.title, style = FrequencyTheme.type.title, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    song.title,
+                    style = FrequencyTheme.type.title,
+                    color = colors.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fullPart(morph, MorphPart.Title) { moveText(morph, MorphPart.Title, titleSizes, rtl) },
+                )
                 Text(
                     song.artistsText,
                     style = FrequencyTheme.type.body,
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (song.artists.any { it.id != null }) {
-                        Modifier.clickable(onClickLabel = stringResource(R.string.player_open_artist, song.artistsText)) { actions.chooseArtist(song.artists) }
-                    } else {
-                        Modifier
-                    },
+                    modifier = Modifier
+                        .fullPart(morph, MorphPart.Artist) { moveText(morph, MorphPart.Artist, artistSizes, rtl) }
+                        .then(
+                            if (song.artists.any { it.id != null }) {
+                                Modifier.clickable(onClickLabel = stringResource(R.string.player_open_artist, song.artistsText)) { actions.chooseArtist(song.artists) }
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
             }
-            LikeButton(liked = liked) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.toggleLike(song)
+            Box(Modifier.graphicsLayer { revealBeside(morph, MorphPart.Progress) }) {
+                LikeButton(liked = liked) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.toggleLike(song)
+                }
             }
         }
 
+        // The top of whichever of the two shows, down to twice the depth of the seek bar's track, so
+        // its middle is the track. Measured outside the box that moves, which would count the move.
+        Spacer(
+            Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val depth = ((SEEK_TOP + SEEK_TOUCH_HEIGHT / 2) * 2).roundToPx()
+                    val placeable = measurable.measure(constraints.copy(minHeight = depth, maxHeight = depth))
+                    layout(placeable.width, 0) { placeable.place(0, 0) }
+                }
+                .fullPart(morph, MorphPart.Progress),
+        )
         val error = state.error
         if (error != null) {
-            ErrorCard(error, onRetry = connection::retry, onTryAnother = onTryAnotherMethod, onSkip = connection::next)
+            Box(Modifier.graphicsLayer { revealBeside(morph, MorphPart.Progress) }) {
+                ErrorCard(error, onRetry = connection::retry, onTryAnother = onTryAnotherMethod, onSkip = connection::next)
+            }
         } else {
-            SeekBar(
-                viewModel,
-                state,
-                moments = if (showCommentDots && commentState.songId == song.id) commentState.songMoments else emptyList(),
-            )
+            Box(Modifier.graphicsLayer { moveSeekBar(morph) }) {
+                SeekBar(
+                    viewModel,
+                    state,
+                    moments = if (showCommentDots && commentState.songId == song.id) commentState.songMoments else emptyList(),
+                )
+            }
         }
 
         // Controls: shuffle, previous, play/pause, next, repeat.
@@ -407,26 +539,34 @@ private fun PlayerContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val beside = Modifier.graphicsLayer { revealBeside(morph, MorphPart.Play) }
             FrequencyIconButton(
                 Icons.Rounded.Shuffle,
                 stringResource(if (state.shuffle) R.string.player_shuffle_on else R.string.player_shuffle_off),
                 { connection.setShuffle(!state.shuffle) },
+                beside,
                 tint = if (state.shuffle) colors.accentStrong else colors.textSecondary,
             )
             FrequencyIconButton(
                 Icons.Rounded.SkipPrevious,
                 stringResource(R.string.player_previous),
                 connection::previous,
-                iconSize = 44.dp,
+                beside,
+                iconSize = PLAYER_SKIP_ICON,
                 buttonSize = 64.dp,
             )
-            PlayPauseButton(isPlaying = state.isPlaying, onClick = connection::togglePlay)
+            PlayPauseButton(
+                isPlaying = state.isPlaying,
+                onClick = connection::togglePlay,
+                modifier = Modifier.fullPart(morph, MorphPart.Play) { moveButton(morph, MorphPart.Play, PLAY_RATIO) },
+            )
             FrequencyIconButton(
                 Icons.Rounded.SkipNext,
                 stringResource(R.string.player_next),
                 connection::next,
+                Modifier.fullPart(morph, MorphPart.Next) { moveButton(morph, MorphPart.Next, NEXT_RATIO) },
                 enabled = state.hasNext,
-                iconSize = 44.dp,
+                iconSize = PLAYER_SKIP_ICON,
                 buttonSize = 64.dp,
             )
             FrequencyIconButton(
@@ -439,13 +579,14 @@ private fun PlayerContent(
                     },
                 ),
                 connection::cycleRepeat,
+                beside,
                 tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) colors.accentStrong else colors.textSecondary,
             )
         }
 
         // Tool row: labelled tiles for lyrics, the queue, comments and more.
         Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().graphicsLayer { revealFromBottom(morph) }.padding(top = 8.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ToolTile(Icons.Rounded.FormatQuote, stringResource(R.string.player_lyrics), onOpenLyrics, Modifier.weight(1f))
@@ -480,6 +621,8 @@ private fun PlayerContent(
  */
 @Composable
 private fun CoverStack(
+    sheet: PlayerSheetState,
+    landed: Boolean,
     state: PlaybackState,
     player: PlayerViewModel,
     lyrics: LyricsViewModel,
@@ -501,28 +644,45 @@ private fun CoverStack(
         onSkip = { way -> if (way == CoverSwipe.Next) onSkipNext() else onSkipPrevious() },
     )
 
-    // A playing video takes its own shape (usually 16:9) instead of the square cover.
-    val aspect = if (showVideo) state.videoAspect() else 1f
-    Box(modifier.fitAspect(aspect).coverSwipe(swipe)) {
-        if (!reduceMotion) {
-            CoverBehind(before) { width -> swipe.offset / width }
-            CoverBehind(after) { width -> -swipe.offset / width }
+    val morph = sheet.morph
+    val reconnects = rememberReconnects()
+    // A playing video takes its own shape (usually 16:9) instead of the square cover, from the
+    // start, so nothing changes size when the picture comes on.
+    val aspect = if (state.video.playing) state.videoAspect() else 1f
+    val miniCorner = with(LocalDensity.current) { MINI_COVER_CORNER.toPx() }
+    val fullCorner = with(LocalDensity.current) { COVER_CORNER.toPx() }
+    Box(
+        modifier
+            .fitAspect(aspect)
+            .fullPart(morph, MorphPart.Cover) { moveCover(morph) }
+            .coverSwipe(swipe),
+    ) {
+        // The neighbours show only in a swipe, so they needn't be ready while the player opens.
+        if (!reduceMotion && landed) {
+            CoverBehind(before, reconnects) { width -> swipe.offset / width }
+            CoverBehind(after, reconnects) { width -> -swipe.offset / width }
         }
         val front = Modifier
             .fillMaxSize()
             .absoluteOffset { IntOffset(swipe.offset.roundToInt(), 0) }
             .graphicsLayer { rotationZ = if (reduceMotion || size.width <= 0f) 0f else swipe.offset / size.width * 6f }
-        // The same glow the playing song's cover has elsewhere in the app (when on in Settings).
-        val glowing = front.nowPlayingGlow(COVER_CORNER) { glow -> state.current?.let { glow.isSong(it.id) } == true }
+        val picture = front.graphicsLayer { clipCover(morph, miniCorner, fullCorner) }
         if (showVideo) {
-            InlineVideo(player, lyrics, videoOptions, state, state.current, onFullscreen, glowing.clip(FrequencyShapes.Card))
+            InlineVideo(player, lyrics, videoOptions, state, state.current, onFullscreen, picture.clip(FrequencyShapes.Card))
         } else {
-            Cover(
-                url = largeThumbnail(state.current?.thumbnailUrl),
-                fallbackUrl = state.current?.thumbnailUrl,
-                size = null,
-                shape = FrequencyShapes.Card,
-                modifier = glowing,
+            PlayerCover(state.current?.thumbnailUrl, reconnects, picture)
+        }
+        // The same glow the playing song's cover has elsewhere in the app (when on in Settings),
+        // once the cover is nearly in its place.
+        if (sheet.isVisible) {
+            Box(
+                front
+                    .graphicsLayer {
+                        alpha = smooth(morph.fraction, 0.75f, 1f)
+                        // The glow is drawn past the edges, which its own layer would cut off.
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }
+                    .nowPlayingGlow(COVER_CORNER) { glow -> state.current?.let { glow.isSong(it.id) } == true },
             )
         }
     }
@@ -530,14 +690,12 @@ private fun CoverStack(
 
 /** A neighbouring song's cover behind the front one. It rises as [shown] goes from 0 (or below) to 1. */
 @Composable
-private fun CoverBehind(song: Song?, shown: (width: Float) -> Float) {
+private fun CoverBehind(song: Song?, reconnects: Int, shown: (width: Float) -> Float) {
     if (song == null) return
-    Cover(
-        url = largeThumbnail(song.thumbnailUrl),
-        fallbackUrl = song.thumbnailUrl,
-        size = null,
-        shape = FrequencyShapes.Card,
-        modifier = Modifier
+    PlayerCover(
+        song.thumbnailUrl,
+        reconnects,
+        Modifier
             .fillMaxSize()
             .graphicsLayer {
                 val fraction = if (size.width > 0f) shown(size.width).coerceIn(0f, 1f) else 0f
@@ -563,6 +721,22 @@ internal fun Modifier.fitAspect(aspect: Float): Modifier = layout { measurable, 
 
 /** The corner of [FrequencyShapes.Card], for the glow to follow. */
 private val COVER_CORNER = 20.dp
+
+/** The corner of [FrequencyShapes.Small], which the mini player's cover has. */
+private val MINI_COVER_CORNER = 14.dp
+
+/** Icon sizes in the mini player as a share of the same icon's size here. */
+private val PLAYER_PLAY_ICON = 36.dp
+private val PLAYER_SKIP_ICON = 44.dp
+private val PLAY_RATIO = MINI_PLAY_ICON / PLAYER_PLAY_ICON
+private val NEXT_RATIO = MINI_NEXT_ICON / PLAYER_SKIP_ICON
+
+/** The seek bar's track runs through the middle of a strip this high, this far down. */
+private val SEEK_TOP = 12.dp
+private val SEEK_TOUCH_HEIGHT = 48.dp
+
+/** After the mini player has come in, and before anyone is likely to open it. */
+private const val BUILD_AHEAD_MS = 700L
 
 /** The comments icon with its count; dimmed with no number when comments are off. */
 @Composable
@@ -630,11 +804,11 @@ internal fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: 
     val thumb by animateFloatAsState(if (dragging != null) 16f else 10f, label = "thumb")
     val label = stringResource(R.string.player_seek)
 
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = SEEK_TOP)) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = SEEK_TOUCH_HEIGHT)
                 .semantics {
                     contentDescription = label
                     progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
@@ -690,14 +864,15 @@ internal fun SeekBar(viewModel: PlayerViewModel, state: PlaybackState, moments: 
 }
 
 @Composable
-internal fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
+internal fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = FrequencyTheme.colors
     FilledRoundButton(
         icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
         contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.player_play),
         onClick = onClick,
+        modifier = modifier,
         size = 72.dp,
-        iconSize = 36.dp,
+        iconSize = PLAYER_PLAY_ICON,
         container = colors.accent,
         contentColor = colors.onAccent,
     )

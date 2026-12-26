@@ -25,7 +25,8 @@ Pure black on pure white felt harsh (David, 13 December 2026), so the app has th
 | Placeholder | `#DCE2EA` | `#222B40` |
 | Divider | `#E1E6ED` | `#1F283B` |
 | Sheet and dialog | `#FFFFFF` | `#121A2B` |
-| Dock (mini player + tabs) | `#FFFFFF` with an 8% navy hairline and a soft shadow | `#1B2438` with an 8% white hairline |
+| Mini player card, 97% opaque | `#FFFFFF` with an 8% navy hairline and a soft shadow | `#1B2438` with an 8% white hairline |
+| Tab bar, 84% opaque | `#FFFFFF` with an 8% navy hairline on top | `#1B2438` with an 8% white hairline on top |
 | Accent | `#1EC3F5` (brand cyan) | `#1EC3F5` |
 | On accent | `#10182D` (brand navy) | `#0D1321` |
 | Accent strong | `#0A7699` | `#4FD3FA` |
@@ -79,7 +80,7 @@ The logo is a hand-drawn "f" whose crossbar flows into a sound wave, in a cyan-t
 
 ## How the app is organised
 
-- **Three tabs:** Home, Search, Library, shown as icons in one floating dock at the bottom. The dock also holds the mini player, so the common actions sit within thumb reach.
+- **Three tabs:** Home, Search, Library, shown as icons in a see-through bar across the whole bottom of the screen. The page passes faintly behind it. The mini player is a card of its own that floats just above the bar, nearly solid, with the glow running around it alone (David's request, 26 December 2026, in place of one floating dock that held both). There is no blur behind either: it would cost smoothness while scrolling.
 - **Your photo, top right of every tab,** opens the account menu as a bottom sheet.
 - **One options sheet for every song:** the player's More button, the three dots on any song in a list, and a long press on any song anywhere open the same sheet, which includes Details. A long press on an album, playlist or artist opens a matching sheet: Play, Shuffle (Start radio for an artist), Play next, Add to queue, Add to playlist, Download, Save to library, Share, Go to artist.
 - **Progressive disclosure:** only what you use every few seconds is big on screen; occasional actions live one tap away.
@@ -159,7 +160,7 @@ Full screen on the player's cover tint: small song header, synced lines in big E
 ### First-time tour
 The first start after installing takes you through the app in six short cards (David's request, 25 December 2026). The page dims, a cyan ring lights up the thing being explained and a card beside it says what it's for, while the tour opens the tab it talks about:
 1. **Welcome:** the logo, "Welcome to Frequency", and Show me.
-2. **Home, 3. Search, 4. Library:** the tab's icon in the dock.
+2. **Home, 3. Search, 4. Library:** the tab's icon in the bar at the bottom.
 5. **Your account:** the photo, top right.
 6. **Now playing:** the mini player when a song is loaded, otherwise a card on its own (a new install has nothing playing yet). It shows the player's four tools with their names: Lyrics, Up next, Comments, More.
 
@@ -196,7 +197,9 @@ Motion explains where things come from and where they go. It never decorates, an
 - Predictive back (Android 14+): the page follows the back swipe, shrinking towards the cover it came from (or fading and shifting if it didn't come from one), and only leaves when you let go; cancelling puts it back.
 
 **Player**
-- The mini player in the dock and the full player are one surface. Dragging the mini player up opens the player in step with your finger; the small cover grows into the big cover card. On release it finishes opening or springs back, based on how far and how fast you moved. Tapping does the same in 320 ms. Dragging down, or Back, closes it the same way.
+- The mini player turns into the full player (David's request, 26 December 2026: "not like I'm pulling a whole new page"). Its card grows to fill the screen, its top edge under your finger, and every part of it goes gradually to the place of its counterpart: the small cover grows into the big one, the title and artist slide out from beside it to under it, play and next move to the controls, and the progress line becomes the seek bar. What only the full player has fades in around them, and the tab bar sinks away. On release it finishes opening or springs back, based on how far and how fast you moved. A tap plays the same movement in about 350 ms; dragging down, or Back, plays it in reverse.
+  - The full player is built out of sight shortly after a song loads, and nothing is composed or laid out again on the way: parts are only shifted, scaled and faded. A video starts once its cover has landed.
+  - The small cover fills the big one's place until the full picture is there. Without a connection it stays, and the full one is fetched when the phone is back online.
 - Swiping the mini player down about its own height stops playback and clears it, with a haptic tick at the line. Sliding back up before letting go cancels.
 - **Swipe the cover to skip:** the cover follows your finger sideways and the cover you're heading to (next on a swipe left, previous on a swipe right) rises from 92% size behind it. Let go past a third of the width, or with a flick (400 dp a second, after at least 24 dp), and it skips; moving back towards the centre cancels, and anything else springs back, so the cover never rests off-centre. With no song on that side it only gives a little. The gesture locks to one direction after the first few pixels, so a downward drag closes the player and never skips by accident. A light haptic tick confirms the skip. The previous and next buttons play the same card animation.
 - Like: the heart pops (1 → 1.2 → 1) with a haptic tick. Play and pause morph into each other.

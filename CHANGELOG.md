@@ -10,6 +10,12 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.72
+- New: The mini player turns into the full player, each part gliding to its place, by pull or by tap.
+- New: The mini player floats on its own, with the glow running around it alone.
+- New: The tabs sit in a see-through bar across the bottom of the screen.
+- Improved: Offline, the small cover fills the player until the full one can load.
+
 ## 0.1.71
 - Improved: Albums, playlists and Liked songs open more smoothly, without a stutter as the songs load.
 

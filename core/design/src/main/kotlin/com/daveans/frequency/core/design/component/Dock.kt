@@ -1,17 +1,24 @@
 package com.daveans.frequency.core.design.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,9 +38,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -43,7 +61,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.daveans.frequency.core.design.theme.FrequencyColors
 import com.daveans.frequency.core.design.theme.FrequencyDimens
+import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import kotlinx.coroutines.launch
@@ -57,14 +77,21 @@ data class DockTab(
 )
 
 /**
- * The floating dock: the mini player (once something has played) above the three tabs.
- * The active tab gets a filled icon inside a soft cyan pill that slides between tabs, its
- * leading edge first, so the change reads as movement and not colour alone.
- * Above 150% text size the tabs also show their labels.
+ * What stays at the bottom of the app: the mini player (once something has played), a card that
+ * floats on its own, and under it the tab bar, across the whole width down to the screen's edge.
+ * The bar is see-through, so the page passes faintly behind it; the card nearly isn't.
  *
- * The dock follows the theme: in light mode it's a white card lifted off the page by a hairline
- * edge and a soft shadow, in dark mode a raised navy. While music plays, [aura] draws a slow glow
- * in the cover's colours around its edge (see [Modifier.aura]).
+ * The active tab gets a filled icon inside a soft cyan pill that slides between tabs, its leading
+ * edge first, so the change reads as movement and not colour alone. Above 150% text size the tabs
+ * also show their labels.
+ *
+ * Both follow the theme: white in light mode, where the card lifts off the page with a hairline
+ * edge and a soft shadow, and a raised navy in dark mode. While music plays, [aura] draws a slow
+ * glow in the cover's colours around the mini player (see [Modifier.aura]).
+ *
+ * The mini player's card turns into the full player as that opens. [expansion] is how far it has
+ * got, from 0 to 1: from the first step the player draws the card and what is on it, the glow and
+ * the shadow left here fade, and the tab bar sinks out of the way.
  */
 @Composable
 fun Dock(
@@ -75,28 +102,76 @@ fun Dock(
     miniPlayer: (@Composable () -> Unit)? = null,
     aura: AuraColors? = null,
     auraActive: Boolean = false,
+    /** On the mini player's card itself, without the room around it. */
+    cardModifier: Modifier = Modifier,
+    expansion: () -> Float = { 0f },
 ) {
+    Column(modifier.fillMaxWidth()) {
+        AnimatedVisibility(
+            visible = miniPlayer != null,
+            enter = fadeIn(FrequencyMotion.enter()) + slideInVertically(FrequencyMotion.enter()) { it / 2 },
+            // Cleared by a swipe down, which has already moved the song out of its card.
+            exit = ExitTransition.None,
+        ) {
+            MiniPlayerCard(aura, auraActive, cardModifier, expansion) { miniPlayer?.invoke() }
+        }
+        TabBar(
+            tabs,
+            selectedIndex,
+            onSelect,
+            Modifier.graphicsLayer {
+                val gone = expansion()
+                translationY = size.height * (1f - (1f - gone) * (1f - gone))
+            },
+        )
+    }
+}
+
+@Composable
+private fun MiniPlayerCard(
+    aura: AuraColors?,
+    auraActive: Boolean,
+    cardModifier: Modifier,
+    expansion: () -> Float,
+    content: @Composable () -> Unit,
+) {
+    val colors = FrequencyTheme.colors
+    // The glow and the shadow are drawn past the card's edges, which a layer would cut off.
+    val around = Modifier.graphicsLayer {
+        alpha = (1f - expansion() * 5f).coerceIn(0f, 1f)
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+    }
+    Box(
+        Modifier
+            .padding(start = FrequencyDimens.DockMargin, end = FrequencyDimens.DockMargin, bottom = FrequencyDimens.MiniPlayerGap)
+            .fillMaxWidth(),
+    ) {
+        if (!colors.isDark) Box(Modifier.matchParentSize().then(around).shadowAround())
+        Box(
+            cardModifier
+                .fillMaxWidth()
+                .graphicsLayer { alpha = if (expansion() > 0f) 0f else 1f }
+                .clip(FrequencyShapes.Dock)
+                .background(colors.miniPlayerCard)
+                .border(1.dp, colors.dockEdge, FrequencyShapes.Dock),
+        ) { content() }
+        Box(Modifier.matchParentSize().then(around).aura(aura, auraActive, cornerRadius = FrequencyDimens.DockCornerRadius))
+    }
+}
+
+@Composable
+private fun TabBar(tabs: List<DockTab>, selectedIndex: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = FrequencyTheme.colors
     val showLabels = LocalDensity.current.fontScale > 1.5f
     Column(
-        modifier = modifier
-            .padding(horizontal = FrequencyDimens.DockMargin, vertical = FrequencyDimens.DockMargin)
+        modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = if (colors.isDark) 0.dp else 14.dp,
-                shape = FrequencyShapes.Dock,
-                ambientColor = Color.Black.copy(alpha = 0.10f),
-                spotColor = Color.Black.copy(alpha = 0.16f),
-                // No clip here: the aura draws just outside the dock's edge.
-                clip = false,
-            )
-            .aura(aura, auraActive, cornerRadius = FrequencyDimens.DockCornerRadius)
-            .clip(FrequencyShapes.Dock)
-            .background(colors.dock)
-            .border(1.dp, colors.dockEdge, FrequencyShapes.Dock),
+            .background(colors.dock.copy(alpha = TAB_BAR_OPACITY))
+            // Touches between the tabs, and beside the system's bar, stay off the page behind.
+            .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        miniPlayer?.invoke()
-        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = FrequencyDimens.DockTabsHeight)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.dockEdge))
+        BoxWithConstraints(Modifier.navigationBarsPadding().fillMaxWidth().heightIn(min = FrequencyDimens.DockTabsHeight)) {
             if (tabs.isNotEmpty() && selectedIndex in tabs.indices) {
                 SelectionPill(
                     count = tabs.size,
@@ -110,6 +185,29 @@ fun Dock(
         }
     }
 }
+
+/** The mini player's card lets only a hint of the page through, so the song stays easy to read. */
+val FrequencyColors.miniPlayerCard: Color
+    get() = dock.copy(alpha = MINI_PLAYER_OPACITY)
+
+private const val MINI_PLAYER_OPACITY = 0.97f
+
+/** The page passes behind the tabs as faintly as lyrics do behind their bars. */
+private const val TAB_BAR_OPACITY = 0.84f
+
+/** The light card's shadow, only around it: under a see-through card it would make the card grey. */
+private fun Modifier.shadowAround(): Modifier = this
+    .drawWithCache {
+        val card = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(FrequencyDimens.DockCornerRadius.toPx()))) }
+        onDrawWithContent { clipPath(card, ClipOp.Difference) { this@onDrawWithContent.drawContent() } }
+    }
+    .shadow(
+        elevation = 14.dp,
+        shape = FrequencyShapes.Dock,
+        ambientColor = Color.Black.copy(alpha = 0.10f),
+        spotColor = Color.Black.copy(alpha = 0.16f),
+        clip = false,
+    )
 
 /**
  * The highlight behind the active tab. Its two ends move on separate springs: the end in the
