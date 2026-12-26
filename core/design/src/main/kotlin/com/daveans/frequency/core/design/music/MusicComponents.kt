@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -62,6 +63,7 @@ import com.daveans.frequency.core.design.component.tappedCover
 import com.daveans.frequency.core.design.theme.BrandColors
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.design.theme.isSideways
 import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
@@ -279,11 +281,15 @@ fun ShelfRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             itemsIndexed(shelf.items, key = { i, item -> "$i-${item.id}" }) { _, item ->
-                ItemTile(item = item, onClick = { onItemClick(item) }, onLongClick = { onItemLongClick(item) })
+                ItemTile(item = item, onClick = { onItemClick(item) }, onLongClick = { onItemLongClick(item) }, width = shelfTileWidth())
             }
         }
     }
 }
+
+/** How wide a cover in a shelf is. Smaller on a phone held sideways, so a whole shelf fits over the mini player. */
+@Composable
+fun shelfTileWidth(): Dp = if (isSideways()) 116.dp else 140.dp
 
 /** Grey shapes in the layout of a shelf, while it loads. */
 @Composable
@@ -293,9 +299,9 @@ fun ShelfPlaceholder(modifier: Modifier = Modifier, horizontalPadding: Dp = 20.d
             Placeholder(Modifier.padding(horizontal = horizontalPadding).width(160.dp).height(18.dp))
             Spacer(Modifier.height(12.dp))
             Row(Modifier.padding(horizontal = horizontalPadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(3) {
+                repeat(if (isSideways()) 5 else 3) {
                     Column {
-                        Placeholder(Modifier.size(140.dp), FrequencyShapes.Card)
+                        Placeholder(Modifier.size(shelfTileWidth()), FrequencyShapes.Card)
                         Spacer(Modifier.height(8.dp))
                         Placeholder(Modifier.width(110.dp).height(12.dp))
                     }
@@ -335,6 +341,36 @@ private val CardCorner = 20.dp
 enum class CoverStyle { Square, Round, Mosaic }
 
 /**
+ * The cover at the top of a collection page and what belongs with it: under it, or beside it on a
+ * phone held sideways, where a cover alone would fill the page.
+ */
+@Composable
+private fun CoverWithWords(
+    modifier: Modifier,
+    cover: @Composable (Modifier) -> Unit,
+    words: @Composable ColumnScope.(sideways: Boolean) -> Unit,
+) {
+    if (isSideways()) {
+        Row(
+            modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            cover(Modifier.size(SidewaysCover))
+            Column(Modifier.weight(1f)) { words(true) }
+        }
+    } else {
+        Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            cover(Modifier.fillMaxWidth(0.62f).widthIn(max = 280.dp).aspectRatio(1f))
+            Spacer(Modifier.height(16.dp))
+            words(false)
+        }
+    }
+}
+
+private val SidewaysCover = 172.dp
+
+/**
  * The shared top of album, artist and playlist pages: cover, ExtraBold title, one line of
  * details, then secondary actions as icons on the left and Shuffle and a big round Play on the right.
  */
@@ -356,11 +392,8 @@ fun CollectionHeader(
 ) {
     val colors = FrequencyTheme.colors
     val previewUrl = tappedCover()?.url
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        val coverModifier = Modifier
-            .fillMaxWidth(0.62f)
-            .widthIn(max = 280.dp)
-            .aspectRatio(1f)
+    CoverWithWords(modifier, cover = { place ->
+        val coverModifier = place
             .pageCover()
             .nowPlayingGlow(if (coverStyle == CoverStyle.Round) 140.dp else CardCorner) { source != null && it.isSource(source) }
         // An empty collection (Liked songs, Downloads) shows its own icon instead of a blank tile.
@@ -373,13 +406,14 @@ fun CollectionHeader(
             CoverStyle.Square -> Cover(coverUrls.firstOrNull()?.let { resizeThumbnail(it, 600) }, coverModifier, size = null, shape = FrequencyShapes.Card, previewUrl = previewUrl)
             CoverStyle.Mosaic -> Mosaic(coverUrls, coverModifier)
         }
-        Spacer(Modifier.height(16.dp))
+    }) { sideways ->
+        val align = if (sideways) TextAlign.Start else TextAlign.Center
         Text(
             title,
             style = FrequencyTheme.type.display,
             color = colors.text,
-            textAlign = TextAlign.Center,
-            maxLines = 3,
+            textAlign = align,
+            maxLines = if (sideways) 2 else 3,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics { heading() },
         )
@@ -389,8 +423,8 @@ fun CollectionHeader(
                 style = FrequencyTheme.type.body,
                 color = colors.textSecondary,
                 strong = colors.text,
-                textAlign = TextAlign.Center,
-                maxLines = 3,
+                textAlign = align,
+                maxLines = if (sideways) 2 else 3,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
@@ -446,23 +480,25 @@ private fun Mosaic(urls: List<String?>, modifier: Modifier) {
 fun CollectionPlaceholder(modifier: Modifier = Modifier) {
     val tapped = tappedCover()
     SharedPulse {
-        Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            val coverModifier = Modifier.fillMaxWidth(0.62f).widthIn(max = 280.dp).aspectRatio(1f).pageCover()
-            if (tapped != null) {
-                Cover(
-                    resizeThumbnail(tapped.url, 600),
-                    coverModifier,
-                    size = null,
-                    shape = if (tapped.round) CircleShape else FrequencyShapes.Card,
-                    previewUrl = tapped.url,
-                )
-            } else {
-                Placeholder(coverModifier, FrequencyShapes.Card)
+        Column(modifier) {
+            CoverWithWords(Modifier, cover = { place ->
+                val coverModifier = place.pageCover()
+                if (tapped != null) {
+                    Cover(
+                        resizeThumbnail(tapped.url, 600),
+                        coverModifier,
+                        size = null,
+                        shape = if (tapped.round) CircleShape else FrequencyShapes.Card,
+                        previewUrl = tapped.url,
+                    )
+                } else {
+                    Placeholder(coverModifier, FrequencyShapes.Card)
+                }
+            }) {
+                Placeholder(Modifier.fillMaxWidth(0.6f).height(28.dp))
+                Spacer(Modifier.height(8.dp))
+                Placeholder(Modifier.fillMaxWidth(0.4f).height(14.dp))
             }
-            Spacer(Modifier.height(16.dp))
-            Placeholder(Modifier.fillMaxWidth(0.6f).height(28.dp))
-            Spacer(Modifier.height(8.dp))
-            Placeholder(Modifier.fillMaxWidth(0.4f).height(14.dp))
             Spacer(Modifier.height(24.dp))
             SongRowsPlaceholder()
         }

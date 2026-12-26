@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,6 +66,7 @@ import com.daveans.frequency.core.design.component.NavigationRow
 import com.daveans.frequency.core.design.component.bounceIn
 import com.daveans.frequency.core.design.component.bouncesInParts
 import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.design.component.sheetBarsPadding
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.design.music.formatDuration
 import com.daveans.frequency.core.design.music.itemSubtitle
@@ -132,7 +132,7 @@ fun SongOptionsSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
+                .sheetBarsPadding()
                 .padding(bottom = 16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -240,7 +240,7 @@ fun AddToPlaylistSheet(
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
     ) {
-        BounceInColumn(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+        BounceInColumn(Modifier.padding(horizontal = 20.dp).sheetBarsPadding().padding(bottom = 16.dp)) {
             Text(stringResource(R.string.playlist_sheet_title), style = FrequencyTheme.type.title, color = colors.text)
             NavigationRow(
                 stringResource(R.string.playlist_sheet_new),
@@ -302,7 +302,7 @@ fun ArtistChoiceSheet(artists: List<ArtistRef>, onPick: (String) -> Unit, onDism
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
+                .sheetBarsPadding()
                 .padding(bottom = 16.dp),
         ) {
             Text(
@@ -364,7 +364,7 @@ fun ItemOptionsSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
+                .sheetBarsPadding()
                 .padding(bottom = 16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -457,7 +457,7 @@ fun SongInfoSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
+                .sheetBarsPadding()
                 .padding(bottom = 16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

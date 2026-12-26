@@ -19,6 +19,8 @@ object FrequencyDimens {
     /** The mini player's card: its cover's corner and the room around that. */
     val DockCornerRadius = 22.dp
     val DockTabsHeight = 64.dp
+    /** The tabs of a phone held sideways, in a bar down its start edge. */
+    val SideBarWidth = 76.dp
     /** Beside the mini player's card. */
     val DockMargin = 10.dp
 

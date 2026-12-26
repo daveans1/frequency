@@ -19,6 +19,7 @@
     <string name="tour_account_text">Sign in to YouTube Music to sync your library and post comments. History and Settings are here too.</string>
     <string name="tour_player">Now playing</string>
     <string name="tour_player_text">The song you play sits just above the tabs. Tap it to open the player, then swipe the cover to skip.</string>
+    <string name="tour_player_text_sideways">The song you play sits at the bottom. Tap it to open the player, then swipe the cover to skip.</string>
 
     <string name="options_add_to_playlist">Add to playlist</string>
     <string name="options_download">Download</string>

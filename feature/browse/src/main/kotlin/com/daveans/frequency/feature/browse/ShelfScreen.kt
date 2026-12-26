@@ -27,6 +27,7 @@ import com.daveans.frequency.core.design.music.ShelfPlaceholder
 import com.daveans.frequency.core.design.music.SongListRow
 import com.daveans.frequency.core.design.music.longPress
 import com.daveans.frequency.core.design.music.open
+import com.daveans.frequency.core.design.theme.tilesAcross
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.NotInterested
 import com.daveans.frequency.core.model.QueueSource
@@ -165,6 +166,7 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
     val allRelated by viewModel.related.collectAsStateWithLifecycle()
     val related = remember(allRelated, hidden) { allRelated.without(hidden) }
     val relatedTitle = stringResource(R.string.browse_more_like_these)
+    val columns = tilesAcross(upright = 2, wide = 125.dp)
     PageFrame(
         onBack = onBack,
         ready = load is Load.Ready,
@@ -178,7 +180,7 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
                 ErrorState(stringResource(R.string.browse_load_failed), stringResource(R.string.browse_try_again), viewModel::load)
             }
             is Load.Ready -> {
-                shelfItems(state.value.without(hidden).items, QueueSource(title, QueueSource.Kind.Mood, null))
+                shelfItems(state.value.without(hidden).items, QueueSource(title, QueueSource.Kind.Mood, null), columns)
                 if (related.isNotEmpty()) {
                     item(key = "related-header") { SectionHeader(title = relatedTitle, modifier = Modifier.padding(top = 16.dp)) }
                     val source = QueueSource(relatedTitle, QueueSource.Kind.Mood, null)
@@ -196,8 +198,8 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
     }
 }
 
-/** Songs as a list; albums, playlists and artists as a two-column grid. */
-private fun LazyListScope.shelfItems(all: List<BrowseItem>, source: QueueSource) {
+/** Songs as a list; albums, playlists and artists as a grid of [columns]. */
+private fun LazyListScope.shelfItems(all: List<BrowseItem>, source: QueueSource, columns: Int) {
     val songs = all.filterIsInstance<SongItem>()
     if (songs.size == all.size) {
         val list = songs.map { it.song }
@@ -212,12 +214,12 @@ private fun LazyListScope.shelfItems(all: List<BrowseItem>, source: QueueSource)
         }
         return
     }
-    val rows = all.chunked(2)
+    val rows = all.chunked(columns)
     itemsIndexed(rows, key = { i, row -> "row-$i-${row.first().id}" }) { i, row ->
         val actions = LocalMusicActions.current
         BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             val gap = 12.dp
-            val width = (maxWidth - gap) / 2
+            val width = (maxWidth - gap * (columns - 1)) / columns
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 row.forEachIndexed { column, item ->
                     ItemTile(
@@ -225,7 +227,7 @@ private fun LazyListScope.shelfItems(all: List<BrowseItem>, source: QueueSource)
                         onClick = { actions.open(item, all, source) },
                         onLongClick = { actions.longPress(item) },
                         width = width,
-                        modifier = Modifier.bounceIn(i * 2 + column),
+                        modifier = Modifier.bounceIn(i * columns + column),
                     )
                 }
             }

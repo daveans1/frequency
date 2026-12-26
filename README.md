@@ -38,6 +38,7 @@
 **Player**
 - The mini player turns into the full player as you pull it up. Swipe the cover to skip.
 - Lyrics light up word by word where the timing is known, and line by line otherwise.
+- Turn the phone sideways: the cover goes on one side and the controls on the other, and a music video fills the screen.
 - A queue you can reorder, autoplay of similar songs, song radio, a sleep timer, an equalizer, fades between songs, even volume and skip silence.
 
 **Music videos**

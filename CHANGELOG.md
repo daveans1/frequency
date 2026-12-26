@@ -10,6 +10,13 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.76
+- New: Turn the phone sideways and the player puts the cover on one side and the controls on the other.
+- New: Turn the phone while a music video plays to see it full screen, and turn it back to return.
+- Improved: Sideways, lyrics, comments and Up next open beside the song instead of being squeezed.
+- Improved: Sideways, the tabs move to the edge and every page shows more at once.
+- Fixed: Sideways, the sleep timer and account menu can be scrolled to their last row.
+
 ## 0.1.75
 - Improved: Menus and lists take less work to bounce in, which helps slower phones.
 

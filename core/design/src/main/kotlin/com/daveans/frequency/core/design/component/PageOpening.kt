@@ -225,17 +225,20 @@ fun AnimatedVisibilityScope.OpeningPage(pageId: String, content: @Composable () 
         }
     }
     val frame = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    // Where the page itself is, before any of this moves it: beside the tab bar when the phone is sideways.
+    val place = remember { arrayOf(Offset.Zero) }
     val background = FrequencyTheme.colors.background
     CompositionLocalProvider(LocalOpenPage provides page) {
         Box(
             Modifier
                 .fillMaxSize()
+                .onPlaced { place[0] = it.positionInRoot() }
                 // The page behind dims by drawing over it, so it never has to be drawn again itself.
                 .drawBehind { if (page.moves) drawRect(background, alpha = DIMMED * progress.value) }
                 .graphicsLayer {
                     // Read even when the page stays put, so the layer hears of the next time it moves.
                     val at = progress.value
-                    if (page.moves) growFrom(page, frame[0], at)
+                    if (page.moves) growFrom(page, frame[0], place[0], at)
                 }
                 // While it moves, the page is one picture that the phone only scales: without this,
                 // it would draw every letter again at each new size.
@@ -251,14 +254,14 @@ fun AnimatedVisibilityScope.OpeningPage(pageId: String, content: @Composable () 
     }
 }
 
-/** Draws the page at [progress] (0 on its source, 1 open), moving nothing but the layer. */
-private fun GraphicsLayerScope.growFrom(page: OpenPage, frame: LayoutCoordinates?, progress: Float) {
+/** Draws the page, which is at [place], at [progress] (0 on its source, 1 open), moving nothing but the layer. */
+private fun GraphicsLayerScope.growFrom(page: OpenPage, frame: LayoutCoordinates?, place: Offset, progress: Float) {
     if (progress >= 1f || size.isEmpty()) return
     val origin = page.origin
     // The window changed size since (the phone was turned): the source isn't there any more, so only fade.
     val window = frame?.takeIf { it.isAttached }?.findRootCoordinates()?.size
     if (window != null && window != origin.window) return
-    val growth = growth(size, origin.bounds, coverIn(frame, page.cover), progress)
+    val growth = growth(size, origin.bounds.translate(-place), coverIn(frame, page.cover), progress)
     transformOrigin = TransformOrigin(0f, 0f)
     scaleX = growth.scale
     scaleY = growth.scale

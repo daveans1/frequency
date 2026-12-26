@@ -129,16 +129,51 @@ internal class PlayerMorph(private val progress: () -> Float) {
      * The first line of the title or artist: its start edge and the height of its middle. The two
      * start beside the cover and end between it and the progress line. They hold their height while
      * the cover rises past them, and then keep to that gap, so nothing lies over the words for long.
+     * On a phone held sideways they end beside the cover too, and go straight there.
      */
     fun textAnchor(part: MorphPart, sizes: TextSizes, rtl: Boolean, at: Float = fraction): Offset? {
         val to = full(part) ?: return null
         val end = Offset(if (rtl) to.right else to.left, to.top + sizes.fullLine / 2)
         val from = mini(part) ?: return end
         val start = Offset(if (rtl) from.right else from.left, from.top + sizes.miniLine / 2)
+        if (endsBesideCover()) return lerp(start, end, at)
         return Offset(
             lerp(start.x, end.x, smooth(at, 0.05f, 0.7f)),
             lerp(start.y, betweenCoverAndLine(start.y, end.y, sizes.scale(at), at), smooth(at, 0f, 0.3f)),
         )
+    }
+
+    /**
+     * The progress line on its way, a rectangle with no height. Under the cover in the mini player,
+     * it ends beside it on a phone held sideways: then its end at the cover steps aside at once,
+     * and stays clear of the cover as that grows.
+     */
+    fun line(at: Float = fraction): Rect? {
+        val to = full(MorphPart.Progress) ?: return null
+        val from = mini(MorphPart.Progress) ?: to
+        val y = center(MorphPart.Progress, at)?.y ?: return null
+        val evenly = Rect(lerp(from.left, to.left, at), y, lerp(from.right, to.right, at), y)
+        val cover = cover(at)?.takeIf { endsBesideCover() } ?: return evenly
+        val coverEnd = full(MorphPart.Cover) ?: return evenly
+        val aside = smooth(at, 0f, 0.2f)
+        return if (to.left >= coverEnd.right) {
+            evenly.copy(left = lerp(from.left, cover.right + to.left - coverEnd.right, aside))
+        } else {
+            evenly.copy(right = lerp(from.right, cover.left + to.right - coverEnd.left, aside))
+        }
+    }
+
+    /** How much wider or narrower the full player's seek bar is on its way than in its place. */
+    fun lineStretch(at: Float = fraction): Float {
+        val width = full(MorphPart.Progress)?.width ?: return 1f
+        return if (at < 1f && width > 0f) (line(at)?.width ?: width) / width else 1f
+    }
+
+    /** Beside the cover in both players, the words stay clear of it all the way as it grows. */
+    private fun endsBesideCover(): Boolean {
+        val cover = full(MorphPart.Cover) ?: return false
+        val title = full(MorphPart.Title) ?: return false
+        return title.left >= cover.right || title.right <= cover.left
     }
 
     private fun betweenCoverAndLine(start: Float, end: Float, scale: Float, at: Float): Float {
@@ -346,27 +381,25 @@ internal fun GraphicsLayerScope.moveSeekBar(morph: PlayerMorph) {
     val at = morph.fraction
     if (at >= 1f) return
     val full = morph.full(MorphPart.Progress) ?: return
-    val now = morph.center(MorphPart.Progress, at) ?: return
-    val mini = morph.mini(MorphPart.Progress)
-    if (mini != null && full.width > 0f) scaleX = lerp(mini.width / full.width, 1f, at)
-    translationX = now.x - full.center.x
-    translationY = now.y - full.center.y
+    val now = morph.line(at) ?: return
+    scaleX = morph.lineStretch(at)
+    translationX = now.center.x - full.center.x
+    translationY = now.top - full.center.y
     alpha = arrivingSame(at)
 }
 
 internal fun GraphicsLayerScope.moveSeekBarPicture(morph: PlayerMorph) {
     val at = morph.fraction
     val mini = morph.mini(MorphPart.Progress)
-    val full = morph.full(MorphPart.Progress)
-    val now = morph.center(MorphPart.Progress, at)
-    if (mini == null || full == null || now == null || mini.width <= 0f) {
+    val now = morph.line(at)
+    if (mini == null || now == null || mini.width <= 0f) {
         alpha = 0f
         return
     }
-    scaleX = lerp(1f, full.width / mini.width, at)
+    scaleX = now.width / mini.width
     scaleY = lerp(1f, 2f, at)
-    translationX = now.x - mini.width * scaleX / 2
-    translationY = now.y - mini.height * scaleY / 2
+    translationX = now.left
+    translationY = now.top - mini.height * scaleY / 2
     alpha = leavingSame(at)
 }
 

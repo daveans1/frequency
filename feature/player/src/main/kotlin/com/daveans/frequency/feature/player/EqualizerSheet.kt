@@ -4,7 +4,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +29,7 @@ import com.daveans.frequency.core.design.component.BounceInColumn
 import com.daveans.frequency.core.design.component.FrequencyChip
 import com.daveans.frequency.core.design.component.NavigationRow
 import com.daveans.frequency.core.design.component.SwitchRow
+import com.daveans.frequency.core.design.component.sheetBarsPadding
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.UserSettings
@@ -62,7 +62,7 @@ fun EqualizerSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
+                .sheetBarsPadding()
                 .padding(bottom = 16.dp),
         ) {
             Text(stringResource(R.string.eq_title), style = FrequencyTheme.type.title, color = colors.text)

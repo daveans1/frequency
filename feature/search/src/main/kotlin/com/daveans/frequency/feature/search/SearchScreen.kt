@@ -95,11 +95,14 @@ import com.daveans.frequency.core.design.music.SongRowsPlaceholder
 import com.daveans.frequency.core.design.music.itemSubtitle
 import com.daveans.frequency.core.design.music.longPress
 import com.daveans.frequency.core.design.music.nowPlayingGlow
+import com.daveans.frequency.core.design.music.shelfTileWidth
 import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.LocalDockClearance
+import com.daveans.frequency.core.design.theme.isSideways
+import com.daveans.frequency.core.design.theme.tilesAcross
 import com.daveans.frequency.core.innertube.Chart
 import com.daveans.frequency.core.innertube.YouTubeMusic
 import com.daveans.frequency.core.model.ArtistItem
@@ -168,6 +171,9 @@ fun SearchScreen(
         (state.trending as? Trending.Loaded)?.chart?.songs.orEmpty().withIndex().filterNot { hidden.hides(it.value) }
     }
 
+    // A phone held sideways has the room beside the title for the field, and more tiles in a row.
+    val sideways = isSideways()
+    val columns = tilesAcross(upright = 2, wide = 140.dp)
     val listState = rememberPageListState(
         ready = state.submittedQuery != null || state.trending != Trending.Loading || state.moods != Moods.Loading,
     )
@@ -193,6 +199,17 @@ fun SearchScreen(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
+    // Moods and genres bounce by themselves (their rows animate into place), below Trending.
+    // Results, suggestions and recent searches bounce from the search field down.
+    val browsing = state.submittedQuery == null && !showRecent && (state.query.isBlank() || state.suggestions.isEmpty())
+    val field = @Composable { place: Modifier ->
+        SearchField(
+            query = state.query,
+            onQueryChange = onQueryChange,
+            onSubmit = ::submit,
+            modifier = place.onFocusChanged { fieldFocused = it.hasFocus },
+        )
+    }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -204,22 +221,15 @@ fun SearchScreen(
                 (state.submittedQuery != null && state.results == Results.Loading)
             TabHeader(
                 title = stringResource(R.string.search_title),
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = (if (sideways && !browsing) pullLead() else Modifier).padding(top = 8.dp, bottom = if (sideways) 8.dp else 0.dp),
                 loading = loading,
+                beside = if (sideways) { { field(Modifier) } } else null,
             ) {
                 AccountAvatarButton(stringResource(R.string.account_menu), onOpenAccount)
             }
         }
-        item(key = "field") {
-            // Moods and genres bounce by themselves (their rows animate into place), below Trending.
-            // Results, suggestions and recent searches bounce from the search field down.
-            val browsing = state.submittedQuery == null && !showRecent && (state.query.isBlank() || state.suggestions.isEmpty())
-            SearchField(
-                query = state.query,
-                onQueryChange = onQueryChange,
-                onSubmit = ::submit,
-                modifier = (if (browsing) Modifier else pullLead()).padding(vertical = 12.dp).onFocusChanged { fieldFocused = it.hasFocus },
-            )
+        if (!sideways) {
+            item(key = "field") { field((if (browsing) Modifier else pullLead()).padding(vertical = 12.dp)) }
         }
         if (state.submittedQuery != null) {
             results(state, onFilter, onRetry, actions, searchSource)
@@ -278,6 +288,7 @@ fun SearchScreen(
                 browseSection(
                     key = "mood-$index",
                     title = section.title,
+                    columns = columns,
                     items = popularFirst(section.categories) { it.title },
                     name = { it.title },
                     expanded = section.title in openSections,
@@ -299,6 +310,7 @@ fun SearchScreen(
                 browseSection(
                     key = "genres",
                     title = browseTitle,
+                    columns = columns,
                     items = genres,
                     name = { it },
                     expanded = false,
@@ -449,6 +461,7 @@ private fun TrendingRow(
 ) {
     val colors = FrequencyTheme.colors
     val title = stringResource(R.string.search_trending)
+    val tile = shelfTileWidth()
     Column(Modifier.padding(bottom = 8.dp)) {
         SectionHeader(title = title) { SeeAllButton(title, onSeeAll) }
         Text(
@@ -464,14 +477,14 @@ private fun TrendingRow(
                 val rank = stringResource(R.string.search_trending_rank, place + 1)
                 Column(
                     Modifier
-                        .width(TrendingTileWidth)
+                        .width(tile)
                         .combinedClickable(onClick = { onPlay(index) }, onLongClick = { onMore(song) })
                         .semantics(mergeDescendants = true) { stateDescription = rank },
                 ) {
                     Cover(
                         resizeThumbnail(song.thumbnailUrl, 400),
                         Modifier.nowPlayingGlow(TrendingCorner) { it.isSong(song.id) },
-                        size = TrendingTileWidth,
+                        size = tile,
                         shape = FrequencyShapes.Card,
                     )
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -492,7 +505,6 @@ private fun TrendingRow(
     }
 }
 
-private val TrendingTileWidth = 140.dp
 private val TrendingCorner = 20.dp
 
 /** A suggestion: the typed part dimmed, the completion bold, and an arrow to fill the field. */
@@ -536,7 +548,7 @@ private fun SearchField(
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
         textStyle = FrequencyTheme.type.bodyStrong,
-        placeholder = { Text(stringResource(R.string.search_hint), style = FrequencyTheme.type.body) },
+        placeholder = { Text(stringResource(R.string.search_hint), style = FrequencyTheme.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {

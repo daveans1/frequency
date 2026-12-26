@@ -63,6 +63,7 @@ import com.daveans.frequency.core.design.theme.BrandColors
 import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.design.theme.isSideways
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -238,8 +239,9 @@ private fun Rect.scaledFromCenter(scale: Float) = Rect(
 
 /**
  * Places the card above [spot] when that is in the lower half of the screen, below it otherwise,
- * and in the middle without one. The card gets only the room on that side, so it never covers
- * what it explains; a card too tall for it scrolls.
+ * and in the middle without one. On a phone held sideways there is more room beside the spot than
+ * over it, so the card goes there unless the spot takes most of the width. The card gets only the
+ * room on that side, so it never covers what it explains; a card too tall for it scrolls.
  */
 @Composable
 private fun BesideSpot(spot: Rect?, card: @Composable () -> Unit) {
@@ -248,17 +250,25 @@ private fun BesideSpot(spot: Rect?, card: @Composable () -> Unit) {
     if (spot != null) lastSpot[0] = spot
     val placed = lastSpot[0]
     val insets = WindowInsets.safeDrawing
+    val sideways = isSideways()
     Layout(content = { Box { card() } }, modifier = Modifier.fillMaxSize()) { measurables, constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val margin = CardMargin.roundToPx()
-        val left = insets.getLeft(this, layoutDirection) + margin
-        val right = width - insets.getRight(this, layoutDirection) - margin
+        var left = insets.getLeft(this, layoutDirection) + margin
+        var right = width - insets.getRight(this, layoutDirection) - margin
         var top = insets.getTop(this) + margin
         var bottom = height - insets.getBottom(this) - margin
         val above = placed != null && placed.center.y > height / 2f
+        val beside = placed != null && sideways && placed.width < width / 2f
         if (placed != null) {
-            if (above) {
+            if (beside) {
+                if (placed.center.x > width / 2f) {
+                    right = min(right, placed.left.roundToInt() - margin)
+                } else {
+                    left = max(left, placed.right.roundToInt() + margin)
+                }
+            } else if (above) {
                 bottom = min(bottom, placed.top.roundToInt() - margin)
             } else {
                 top = max(top, placed.bottom.roundToInt() + margin)
@@ -272,6 +282,8 @@ private fun BesideSpot(spot: Rect?, card: @Composable () -> Unit) {
             .coerceIn(left, max(left, right - cardWidth))
         val y = when {
             placed == null -> (top + bottom - placeable.height) / 2
+            // Level with the spot, as far as the screen's edges allow.
+            beside -> (placed.center.y - placeable.height / 2f).roundToInt().coerceIn(top, max(top, bottom - placeable.height))
             above -> bottom - placeable.height
             else -> top
         }

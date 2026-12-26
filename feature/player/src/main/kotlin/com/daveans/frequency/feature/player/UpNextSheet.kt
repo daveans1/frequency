@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -68,6 +69,7 @@ import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.nowPlayingGlow
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.design.theme.isSideways
 import com.daveans.frequency.core.model.Song
 import kotlin.math.roundToInt
 
@@ -113,16 +115,21 @@ fun UpNextSheet(
         }
     }
 
+    val sideways = isSideways()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = if (sideways) SideSheet else Modifier,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = if (sideways) sideSheetWidth() else BottomSheetDefaults.SheetMaxWidth,
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
+        contentWindowInsets = { if (sideways) sideSheetInsets else BottomSheetDefaults.windowInsets },
     ) {
         BounceIn {
-            Box(Modifier.fillMaxHeight(0.85f).dismissMessageOnTapElsewhere(messages.hostState, messages.area)) {
+            Box(Modifier.fillMaxHeight(if (sideways) 1f else 0.85f).dismissMessageOnTapElsewhere(messages.hostState, messages.area)) {
                 Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding()) {
-                    state.current?.let { current ->
+                    // Sideways the height goes to the queue: the playing song's cover is beside the sheet.
+                    state.current?.takeUnless { sideways }?.let { current ->
                         Text(stringResource(R.string.up_next_now_playing), style = FrequencyTheme.type.label, color = colors.textSecondary, modifier = Modifier.bounceIn(0, glide = true))
                         QueueRow(current, highlighted = true, onClick = {}, handle = null, modifier = Modifier.bounceIn(1))
                     }

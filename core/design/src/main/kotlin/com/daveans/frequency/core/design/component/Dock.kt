@@ -15,13 +15,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -54,18 +65,21 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.theme.FrequencyColors
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.design.theme.isSideways
 import kotlinx.coroutines.launch
 
 data class DockTab(
@@ -92,6 +106,9 @@ data class DockTab(
  * The mini player's card turns into the full player as that opens. [expansion] is how far it has
  * got, from 0 to 1: from the first step the player draws the card and what is on it, the glow and
  * the shadow left here fade, and the tab bar sinks out of the way.
+ *
+ * On a phone held sideways the tab bar stands along the start edge instead, over the whole height,
+ * and only the card stays at the bottom, beside it: stacked, the two took nearly half the screen.
  */
 @Composable
 fun Dock(
@@ -106,7 +123,7 @@ fun Dock(
     cardModifier: Modifier = Modifier,
     expansion: () -> Float = { 0f },
 ) {
-    Column(modifier.fillMaxWidth()) {
+    val card = @Composable {
         AnimatedVisibility(
             visible = miniPlayer != null,
             enter = fadeIn(FrequencyMotion.enter()) + slideInVertically(FrequencyMotion.enter()) { it / 2 },
@@ -115,17 +132,33 @@ fun Dock(
         ) {
             MiniPlayerCard(aura, auraActive, cardModifier, expansion) { miniPlayer?.invoke() }
         }
+    }
+    if (isSideways()) {
+        val away = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else -1f
+        Row(modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
+            SideTabBar(tabs, selectedIndex, onSelect, Modifier.graphicsLayer { translationX = away * size.width * leaving(expansion()) })
+            Box(
+                Modifier
+                    .weight(1f)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
+                    .navigationBarsPadding(),
+            ) { card() }
+        }
+        return
+    }
+    Column(modifier.fillMaxWidth()) {
+        card()
         TabBar(
             tabs,
             selectedIndex,
             onSelect,
-            Modifier.graphicsLayer {
-                val gone = expansion()
-                translationY = size.height * (1f - (1f - gone) * (1f - gone))
-            },
+            Modifier.graphicsLayer { translationY = size.height * leaving(expansion()) },
         )
     }
 }
+
+/** How much of the tab bar is off the screen once the player has opened by [expansion]: quick at first. */
+private fun leaving(expansion: Float): Float = 1f - (1f - expansion) * (1f - expansion)
 
 @Composable
 private fun MiniPlayerCard(
@@ -173,11 +206,13 @@ private fun TabBar(tabs: List<DockTab>, selectedIndex: Int, onSelect: (Int) -> U
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.dockEdge))
         BoxWithConstraints(Modifier.navigationBarsPadding().fillMaxWidth().heightIn(min = FrequencyDimens.DockTabsHeight)) {
             if (tabs.isNotEmpty() && selectedIndex in tabs.indices) {
+                val tab = maxWidth / tabs.size
                 SelectionPill(
                     count = tabs.size,
                     selectedIndex = selectedIndex,
-                    tabWidth = maxWidth / tabs.size,
-                    height = if (showLabels) 58.dp else 40.dp,
+                    tabLength = tab,
+                    length = minOf(tab - 12.dp, 68.dp),
+                    breadth = if (showLabels) 58.dp else 40.dp,
                     modifier = Modifier.align(Alignment.CenterStart),
                 )
             }
@@ -185,6 +220,56 @@ private fun TabBar(tabs: List<DockTab>, selectedIndex: Int, onSelect: (Int) -> U
         }
     }
 }
+
+/** The tab bar of a phone held sideways: the same tabs under each other, in the middle of the start edge. */
+@Composable
+private fun SideTabBar(tabs: List<DockTab>, selectedIndex: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val colors = FrequencyTheme.colors
+    val showLabels = LocalDensity.current.fontScale > 1.5f
+    Row(
+        modifier
+            .fillMaxHeight()
+            .background(colors.dock.copy(alpha = TAB_BAR_OPACITY))
+            // Touches between the tabs, and beside a camera cutout, stay on the bar.
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
+        Box(
+            Modifier
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+                .width(FrequencyDimens.SideBarWidth)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.fillMaxWidth().height(SideTabHeight * tabs.size)) {
+                if (tabs.isNotEmpty() && selectedIndex in tabs.indices) {
+                    SelectionPill(
+                        count = tabs.size,
+                        selectedIndex = selectedIndex,
+                        tabLength = SideTabHeight,
+                        length = if (showLabels) 58.dp else 40.dp,
+                        breadth = 60.dp,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        vertical = true,
+                    )
+                }
+                Column(Modifier.fillMaxWidth().selectableGroup()) {
+                    tabs.forEachIndexed { index, tab ->
+                        DockTabItem(
+                            tab = tab,
+                            selected = index == selectedIndex,
+                            showLabel = showLabels,
+                            onClick = { onSelect(index) },
+                            modifier = Modifier.fillMaxWidth().height(SideTabHeight),
+                        )
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxHeight().width(1.dp).background(colors.dockEdge))
+    }
+}
+
+private val SideTabHeight = FrequencyDimens.DockTabsHeight
 
 /** The mini player's card lets only a hint of the page through, so the song stays easy to read. */
 val FrequencyColors.miniPlayerCard: Color
@@ -210,31 +295,39 @@ private fun Modifier.shadowAround(): Modifier = this
     )
 
 /**
- * The highlight behind the active tab. Its two ends move on separate springs: the end in the
- * direction of travel moves first and the other catches up, so the pill stretches as it slides.
+ * The highlight behind the active tab, [length] long in the direction the tabs run and [breadth]
+ * across it. Its two ends move on separate springs: the end in the direction of travel moves first
+ * and the other catches up, so the pill stretches as it slides.
  */
 @Composable
-private fun SelectionPill(count: Int, selectedIndex: Int, tabWidth: Dp, height: Dp, modifier: Modifier = Modifier) {
-    val width = minOf(tabWidth - 12.dp, 68.dp)
-    fun startOf(index: Int) = tabWidth * index.coerceIn(0, count - 1) + (tabWidth - width) / 2
+private fun SelectionPill(
+    count: Int,
+    selectedIndex: Int,
+    tabLength: Dp,
+    length: Dp,
+    breadth: Dp,
+    modifier: Modifier = Modifier,
+    vertical: Boolean = false,
+) {
+    fun startOf(index: Int) = tabLength * index.coerceIn(0, count - 1) + (tabLength - length) / 2
     val start = remember { Animatable(startOf(selectedIndex), Dp.VectorConverter) }
-    val end = remember { Animatable(startOf(selectedIndex) + width, Dp.VectorConverter) }
-    LaunchedEffect(selectedIndex, tabWidth) {
+    val end = remember { Animatable(startOf(selectedIndex) + length, Dp.VectorConverter) }
+    LaunchedEffect(selectedIndex, tabLength) {
         val targetStart = startOf(selectedIndex)
         val forward = targetStart > start.value
         val lead = spring<Dp>(dampingRatio = 0.78f, stiffness = 900f)
         val trail = spring<Dp>(dampingRatio = 0.85f, stiffness = 300f)
         launch { start.animateTo(targetStart, if (forward) trail else lead) }
-        launch { end.animateTo(targetStart + width, if (forward) lead else trail) }
+        launch { end.animateTo(targetStart + length, if (forward) lead else trail) }
     }
     Box(
         modifier
-            .offset { IntOffset(start.value.roundToPx(), 0) }
+            .offset { start.value.roundToPx().let { if (vertical) IntOffset(0, it) else IntOffset(it, 0) } }
             .layout { measurable, _ ->
-                val w = (end.value - start.value).coerceAtLeast(0.dp).roundToPx()
-                val h = height.roundToPx()
-                val placeable = measurable.measure(Constraints.fixed(w, h))
-                layout(w, h) { placeable.place(0, 0) }
+                val along = (end.value - start.value).coerceAtLeast(0.dp).roundToPx()
+                val across = breadth.roundToPx()
+                val placeable = measurable.measure(if (vertical) Constraints.fixed(across, along) else Constraints.fixed(along, across))
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             }
             .clip(CircleShape)
             .background(FrequencyTheme.colors.tabPill),
