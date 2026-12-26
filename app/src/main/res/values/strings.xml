@@ -44,7 +44,7 @@
     <string name="song_info_length">Length</string>
     <string name="song_info_plays">Plays</string>
     <string name="song_info_released">Released</string>
-    <string name="song_info_published">Published</string>
+    <string name="song_info_published">On YouTube since</string>
     <string name="song_info_audio">Audio</string>
     <string name="song_info_audio_value">%1$s · %2$d kbps</string>
     <string name="song_info_credits">Credits</string>
@@ -120,9 +120,9 @@
     <string name="download_quality_lines">%1$dp</string>
     <string name="download_cancel">Cancel</string>
     <string name="download_confirm">Download</string>
-    <string name="download_cost_storage">Uses about %1$s of your %2$s limit. %3$s free on this phone.</string>
-    <string name="download_cost_near_limit">Uses about %1$s of your %2$s limit. Almost full.</string>
-    <string name="download_cost_over_limit">Needs about %1$s, over your %2$s limit.</string>
+    <string name="download_cost_storage">%1$s of your %2$s limit used so far. %3$s free on this phone.</string>
+    <string name="download_cost_near_limit">Your downloads will take up about %1$s of your %2$s limit. Almost full.</string>
+    <string name="download_cost_over_limit">Your downloads would take up about %1$s, over your %2$s limit.</string>
     <string name="download_cost_offline">You\'re offline. Starts when you\'re back.</string>
     <string name="download_cost_waits_wifi">On mobile data. Waits for Wi-Fi.</string>
     <string name="download_cost_uses_data">Uses about %1$s of mobile data.</string>

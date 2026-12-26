@@ -15,6 +15,7 @@ import com.daveans.frequency.core.design.music.MusicActions
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
+import com.daveans.frequency.core.model.ArtistRef
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadSizes
 import com.daveans.frequency.core.model.DownloadedVideo
@@ -23,6 +24,7 @@ import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
+import com.daveans.frequency.core.model.withPages
 import com.daveans.frequency.feature.browse.AlbumRoute
 import com.daveans.frequency.feature.browse.ArtistRoute
 import com.daveans.frequency.feature.browse.DownloadsRoute
@@ -68,6 +70,9 @@ class AppMusicActions(
 
     /** The song whose details sheet is open, if any. */
     var songInfo by mutableStateOf<Song?>(null)
+
+    /** The artists of a song or album, while the person picks which one to open. */
+    var artistChoice by mutableStateOf<List<ArtistRef>?>(null)
 
     /** Songs waiting for the person to pick a playlist. */
     var addingToPlaylist by mutableStateOf<List<Song>?>(null)
@@ -190,6 +195,10 @@ class AppMusicActions(
 
     override fun openAlbum(id: String) = navigate(AlbumRoute(id))
     override fun openArtist(id: String) = navigate(ArtistRoute(id))
+    override fun chooseArtist(artists: List<ArtistRef>) {
+        val open = artists.withPages()
+        if (open.size > 1) artistChoice = open else super.chooseArtist(open)
+    }
     override fun openPlaylist(id: String) =
         if (id == PlaylistRoute.LIKED || LibraryRepository.isLocalPlaylist(id)) inLibrary(PlaylistRoute(id)) else navigate(PlaylistRoute(id))
     override fun openMood(browseId: String, params: String?, title: String) = navigate(MoodRoute(browseId, params, title))

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -137,7 +138,7 @@ internal class PageLoader<T>(private val scope: CoroutineScope, private val fetc
 
 /**
  * The frame of a page opened from a tab: back (and optional actions) at the top, then a list
- * padded so its last row clears the dock.
+ * padded so its last row clears the dock. With the keyboard open, the list ends above it.
  */
 @Composable
 internal fun PageFrame(
@@ -150,7 +151,7 @@ internal fun PageFrame(
     content: LazyListScope.() -> Unit,
 ) {
     val pad = FrequencyDimens.ScreenPadding
-    val frame = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)
+    val frame = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).imePadding()
     if (onRefresh != null) {
         RefreshBox(refreshing = refreshing, onRefresh = onRefresh, modifier = frame) {
             PageList(listState, pad, title, onBack, actions, content)

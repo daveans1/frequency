@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -113,7 +114,6 @@ import com.daveans.frequency.core.design.theme.rememberReduceMotion
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.player.PlaybackError
 import com.daveans.frequency.core.player.PlaybackState
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -361,7 +361,7 @@ private fun PlayerContent(
                 },
                 onSkipPrevious = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    connection.previous()
+                    connection.previousSong()
                 },
                 modifier = Modifier.widthIn(max = 420.dp),
             )
@@ -371,15 +371,14 @@ private fun PlayerContent(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(song.title, style = FrequencyTheme.type.title, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val artistId = song.artists.firstNotNullOfOrNull { it.id }
                 Text(
                     song.artistsText,
                     style = FrequencyTheme.type.body,
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (artistId != null) {
-                        Modifier.clickable(onClickLabel = stringResource(R.string.player_open_artist, song.artistsText)) { actions.openArtist(artistId) }
+                    modifier = if (song.artists.any { it.id != null }) {
+                        Modifier.clickable(onClickLabel = stringResource(R.string.player_open_artist, song.artistsText)) { actions.chooseArtist(song.artists) }
                     } else {
                         Modifier
                     },
@@ -475,9 +474,9 @@ private fun PlayerContent(
 }
 
 /**
- * The cover card stack. The cover follows a sideways drag; past a third of its width, or on a
- * fast fling, it skips and the next cover rises from 92% behind it. The drag locks to one
- * direction, so a downward drag closes the player instead.
+ * The cover card stack. The cover follows a sideways drag; let go past a third of its width, or
+ * with a flick, it skips to the song whose cover rises from 92% behind it, and otherwise it goes
+ * back to its place. The drag locks to one direction, so a downward drag closes the player instead.
  */
 @Composable
 private fun CoverStack(
@@ -492,51 +491,27 @@ private fun CoverStack(
     onSkipPrevious: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    val offset = remember { Animatable(0f) }
     val reduceMotion = rememberReduceMotion()
-    val nextSong = state.queue.getOrNull(state.currentIndex + 1)
+    val before = state.songBefore
+    val after = state.songAfter
+    val swipe = rememberCoverSwipeState(
+        songKey = state.currentIndex to state.current?.id,
+        hasPrevious = before != null,
+        hasNext = after != null,
+        onSkip = { way -> if (way == CoverSwipe.Next) onSkipNext() else onSkipPrevious() },
+    )
 
     // A playing video takes its own shape (usually 16:9) instead of the square cover.
     val aspect = if (showVideo) state.videoAspect() else 1f
-    BoxWithConstraints(modifier.fitAspect(aspect)) {
-        val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-        val dragFraction = (abs(offset.value) / widthPx).coerceIn(0f, 1f)
-        if (nextSong != null && !reduceMotion) {
-            Cover(
-                url = largeThumbnail(nextSong.thumbnailUrl),
-                fallbackUrl = nextSong.thumbnailUrl,
-                size = null,
-                shape = FrequencyShapes.Card,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val scale = 0.92f + 0.08f * dragFraction
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = dragFraction
-                    },
-            )
+    Box(modifier.fitAspect(aspect).coverSwipe(swipe)) {
+        if (!reduceMotion) {
+            CoverBehind(before) { width -> swipe.offset / width }
+            CoverBehind(after) { width -> -swipe.offset / width }
         }
         val front = Modifier
             .fillMaxSize()
-            .offset { IntOffset(offset.value.roundToInt(), 0) }
-            .graphicsLayer { rotationZ = if (reduceMotion) 0f else offset.value / widthPx * 6f }
-            .draggable(
-                orientation = Orientation.Horizontal,
-                state = rememberDraggableState { delta -> scope.launch { offset.snapTo(offset.value + delta) } },
-                onDragStopped = { velocity ->
-                    val passed = abs(offset.value) > widthPx / 3 || abs(velocity) > 1500f
-                    if (passed) {
-                        val toNext = (offset.value + velocity * 0.05f) < 0
-                        if (!reduceMotion) offset.animateTo(if (toNext) -widthPx * 1.2f else widthPx * 1.2f)
-                        if (toNext) onSkipNext() else onSkipPrevious()
-                        offset.snapTo(0f)
-                    } else {
-                        offset.animateTo(0f, spring(dampingRatio = 0.8f))
-                    }
-                },
-            )
+            .absoluteOffset { IntOffset(swipe.offset.roundToInt(), 0) }
+            .graphicsLayer { rotationZ = if (reduceMotion || size.width <= 0f) 0f else swipe.offset / size.width * 6f }
         // The same glow the playing song's cover has elsewhere in the app (when on in Settings).
         val glowing = front.nowPlayingGlow(COVER_CORNER) { glow -> state.current?.let { glow.isSong(it.id) } == true }
         if (showVideo) {
@@ -551,6 +526,27 @@ private fun CoverStack(
             )
         }
     }
+}
+
+/** A neighbouring song's cover behind the front one. It rises as [shown] goes from 0 (or below) to 1. */
+@Composable
+private fun CoverBehind(song: Song?, shown: (width: Float) -> Float) {
+    if (song == null) return
+    Cover(
+        url = largeThumbnail(song.thumbnailUrl),
+        fallbackUrl = song.thumbnailUrl,
+        size = null,
+        shape = FrequencyShapes.Card,
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val fraction = if (size.width > 0f) shown(size.width).coerceIn(0f, 1f) else 0f
+                val scale = 0.92f + 0.08f * fraction
+                scaleX = scale
+                scaleY = scale
+                alpha = fraction
+            },
+    )
 }
 
 /**

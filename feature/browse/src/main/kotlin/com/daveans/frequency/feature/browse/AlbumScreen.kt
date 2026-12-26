@@ -30,12 +30,16 @@ import com.daveans.frequency.core.design.music.open
 import com.daveans.frequency.core.innertube.AlbumPage
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -63,7 +67,21 @@ internal class AlbumViewModel(private val id: String, private val deps: BrowseDe
     val refreshing: StateFlow<Boolean> = loader.refreshing
     val saved: StateFlow<Boolean> = deps.library.isAlbumSaved(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    init { load() }
+    private val _released = MutableStateFlow<LocalDate?>(null)
+
+    /** The day a single came out. The page itself only gives the year; the song knows the rest. */
+    val released: StateFlow<LocalDate?> = _released.asStateFlow()
+
+    init {
+        load()
+        viewModelScope.launch {
+            val single = page.filterIsInstance<Load.Ready<AlbumPage>>().first().value
+            val song = single.songs.singleOrNull() ?: return@launch
+            if (offline.value) return@launch
+            _released.value = deps.youTube.songFacts(song.id, creditsId = song.songVersionId).releaseDate
+                ?.takeIf { single.album.year == null || it.year == single.album.year }
+        }
+    }
 
     fun load() = loader.load()
 
@@ -89,6 +107,7 @@ internal fun AlbumScreen(id: String, deps: BrowseDependencies, onBack: () -> Uni
     val saved by viewModel.saved.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val offline by viewModel.offline.collectAsStateWithLifecycle()
+    val released by viewModel.released.collectAsStateWithLifecycle()
     val actions = LocalMusicActions.current
 
     PageFrame(onBack = onBack, refreshing = refreshing, onRefresh = viewModel::refresh) {
@@ -103,7 +122,7 @@ internal fun AlbumScreen(id: String, deps: BrowseDependencies, onBack: () -> Uni
                 item(key = "header") {
                     val details = listOfNotNull(
                         page.album.artists.joinToString(", ") { it.name }.ifEmpty { null },
-                        page.album.year?.toString(),
+                        released?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)) ?: page.album.year?.toString(),
                         if (offline) {
                             pluralStringResource(R.plurals.browse_offline_song_count, page.songs.size, page.songs.size)
                         } else {
