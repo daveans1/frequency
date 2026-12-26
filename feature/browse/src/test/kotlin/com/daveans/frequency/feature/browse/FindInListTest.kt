@@ -83,6 +83,20 @@ class FindInListTest {
         }
     }
 
+    /** Taps "Find in downloads" and brings the keyboard up in [steps], once the field has asked for it. */
+    private fun open(steps: Int) {
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Find in downloads").performClick()
+        // As on a phone, the keyboard only comes up because the field took focus.
+        rule.mainClock.advanceTimeBy(32)
+        field.assertIsFocused()
+        for (step in 1..steps) {
+            keyboard(KEYBOARD * (step / steps.toFloat()))
+            rule.mainClock.advanceTimeByFrame()
+        }
+        rule.mainClock.autoAdvance = true
+    }
+
     private val field get() = rule.onNode(hasSetTextAction())
 
     private fun assertFieldAtTop(whenever: String) {
@@ -96,32 +110,23 @@ class FindInListTest {
         show()
         val start = rule.onNodeWithText("Find in downloads").getUnclippedBoundsInRoot()
         assertTrue("The keyboard wouldn't cover it at ${start.top}", start.bottom > SCREEN - KEYBOARD)
-        rule.onNodeWithText("Find in downloads").performClick()
-        keyboard(KEYBOARD)
+        open(steps = 1)
         assertFieldAtTop("With the keyboard open")
         field.assertIsFocused()
         rule.onNodeWithText(songs[0]).assertIsDisplayed()
     }
 
     @Test
-    fun `a keyboard that comes up mid-move doesn't stop it`() {
+    fun `a keyboard that slides up during the move doesn't stop it`() {
         show()
-        rule.mainClock.autoAdvance = false
-        rule.onNodeWithText("Find in downloads").performClick()
-        rule.mainClock.advanceTimeBy(32)
-        for (step in 1..5) {
-            keyboard(KEYBOARD * (step / 5f))
-            rule.mainClock.advanceTimeByFrame()
-        }
-        rule.mainClock.autoAdvance = true
+        open(steps = 5)
         assertFieldAtTop("After the keyboard came up")
     }
 
     @Test
     fun `it stays there while typing narrows the list, and with the keyboard put away`() {
         show()
-        rule.onNodeWithText("Find in downloads").performClick()
-        keyboard(KEYBOARD)
+        open(steps = 1)
         for (text in listOf("Song", "number 5", "number 59", "nothing like it", "")) {
             field.performTextReplacement(text)
             assertFieldAtTop("Finding \"$text\"")
