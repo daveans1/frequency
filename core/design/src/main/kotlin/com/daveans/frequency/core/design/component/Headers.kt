@@ -31,6 +31,8 @@ fun TabHeader(
     modifier: Modifier = Modifier,
     showMark: Boolean = true,
     loading: Boolean = false,
+    /** Fills the room between the title and the actions, on a phone held sideways. */
+    beside: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -42,7 +44,7 @@ fun TabHeader(
             BrandMark(size = 34.dp)
             Spacer(Modifier.width(10.dp))
         }
-        Box(Modifier.weight(1f)) {
+        Box(if (beside == null) Modifier.weight(1f) else Modifier) {
             Text(
                 text = title,
                 style = FrequencyTheme.type.display,
@@ -50,6 +52,7 @@ fun TabHeader(
                 modifier = pullTitleSlide().semantics { heading() }.then(brandFlow(loading)),
             )
         }
+        if (beside != null) Box(Modifier.weight(1f).padding(start = 20.dp, end = 8.dp)) { beside() }
         Row(verticalAlignment = Alignment.CenterVertically, content = actions)
     }
 }

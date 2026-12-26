@@ -36,6 +36,7 @@ import com.daveans.frequency.core.design.component.TourStop
 import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.design.theme.isSideways
 import com.daveans.frequency.feature.player.R as PlayerR
 
 /**
@@ -78,7 +79,8 @@ internal fun AppTour(step: TourStep?, anchors: TourAnchors, onStep: (TourStep) -
             stops = TourStep.entries.map { stop ->
                 TourStop(
                     title = stringResource(stop.title),
-                    text = stringResource(stop.text),
+                    // Held sideways, the tabs are beside the mini player instead of under it.
+                    text = stringResource(if (stop == TourStep.Player && isSideways()) R.string.tour_player_text_sideways else stop.text),
                     next = stringResource(stop.next),
                     anchor = stop.anchor,
                     logo = stop == TourStep.Welcome,

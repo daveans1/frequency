@@ -129,16 +129,25 @@ internal class PlayerMorph(private val progress: () -> Float) {
      * The first line of the title or artist: its start edge and the height of its middle. The two
      * start beside the cover and end between it and the progress line. They hold their height while
      * the cover rises past them, and then keep to that gap, so nothing lies over the words for long.
+     * On a phone held sideways they end beside the cover too, and go straight there.
      */
     fun textAnchor(part: MorphPart, sizes: TextSizes, rtl: Boolean, at: Float = fraction): Offset? {
         val to = full(part) ?: return null
         val end = Offset(if (rtl) to.right else to.left, to.top + sizes.fullLine / 2)
         val from = mini(part) ?: return end
         val start = Offset(if (rtl) from.right else from.left, from.top + sizes.miniLine / 2)
+        if (endsBesideCover()) return lerp(start, end, at)
         return Offset(
             lerp(start.x, end.x, smooth(at, 0.05f, 0.7f)),
             lerp(start.y, betweenCoverAndLine(start.y, end.y, sizes.scale(at), at), smooth(at, 0f, 0.3f)),
         )
+    }
+
+    /** Beside the cover in both players, the words stay clear of it all the way as it grows. */
+    private fun endsBesideCover(): Boolean {
+        val cover = full(MorphPart.Cover) ?: return false
+        val title = full(MorphPart.Title) ?: return false
+        return title.left >= cover.right || title.right <= cover.left
     }
 
     private fun betweenCoverAndLine(start: Float, end: Float, scale: Float, at: Float): Float {

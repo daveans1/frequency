@@ -14,11 +14,15 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -87,6 +91,7 @@ import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.LocalDockClearance
+import com.daveans.frequency.core.design.theme.isSideways
 import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
 import com.daveans.frequency.core.model.BrowseItem
@@ -423,14 +428,21 @@ fun FrequencyApp(
                     .dismissMessageOnTapElsewhere(snackbar, messageArea)
                     .background(FrequencyTheme.colors.background),
             ) {
-                val clearance = FrequencyDimens.DockClearance +
-                    (if (playback.current != null) FrequencyDimens.MiniPlayerHeight else 0.dp) +
+                val dockShown = currentTab != null || destination.isBrowsePage() || destination.isSettingsPage()
+                // Held sideways, the tabs stand beside the page and only the mini player is over it.
+                val sideways = isSideways()
+                val beside = if (sideways && dockShown) FrequencyDimens.SideBarWidth else 0.dp
+                val clearance = clearanceAboveDock(playback.current != null, sideways) +
                     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 CompositionLocalProvider(LocalDockClearance provides clearance) {
                     NavHost(
                         navController = navController,
                         startDestination = HomeRoute,
-                        modifier = Modifier.fillMaxSize(),
+                        // Clear of a camera cutout, and of a navigation bar that is at the side.
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(start = beside),
                         enterTransition = { pageTransitions.enter(this) },
                         exitTransition = { pageTransitions.exit(this) },
                         popEnterTransition = { pageTransitions.popEnter(this) },
@@ -475,10 +487,10 @@ fun FrequencyApp(
                 }
 
                 AnimatedVisibility(
-                    visible = currentTab != null || destination.isBrowsePage() || destination.isSettingsPage(),
-                    enter = fadeIn(FrequencyMotion.enter()) + slideInVertically(FrequencyMotion.enter()) { it },
+                    visible = dockShown,
+                    enter = fadeIn(FrequencyMotion.enter()) + slideInVertically(FrequencyMotion.enter()) { if (sideways) 0 else it },
                     exit = fadeOut(FrequencyMotion.exit(FrequencyMotion.SHORT)) +
-                        slideOutVertically(FrequencyMotion.exit(FrequencyMotion.SHORT)) { it },
+                        slideOutVertically(FrequencyMotion.exit(FrequencyMotion.SHORT)) { if (sideways) 0 else it },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
                     Dock(
@@ -515,6 +527,7 @@ fun FrequencyApp(
                     onOpenSleepTimer = { showSleepTimer = true },
                     onOpenEqualizer = { showEqualizer = true },
                     onTryAnotherMethod = { openPage { navController.navigate(StreamingMethodRoute) } },
+                    covered = showUpNext || showComments || showSleepTimer || showEqualizer || actions.options != null,
                     videoOptions = VideoOptions(
                         captions = settings.videoCaptions,
                         quality = settings.videoQuality,
@@ -532,8 +545,13 @@ fun FrequencyApp(
                     snackbar,
                     Modifier
                         .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                         .navigationBarsPadding()
-                        .padding(bottom = clearanceAboveDock(playback.current != null && !playerSheet.isExpanded), start = 16.dp, end = 16.dp),
+                        .padding(
+                            bottom = clearanceAboveDock(playback.current != null && !playerSheet.isExpanded, sideways),
+                            start = 16.dp + beside,
+                            end = 16.dp,
+                        ),
                     area = messageArea,
                 )
             }
@@ -739,9 +757,10 @@ fun FrequencyApp(
 }
 }
 
-/** Snackbars sit above the dock (and the mini player when it shows). */
-private fun clearanceAboveDock(withMiniPlayer: Boolean) =
-    FrequencyDimens.DockClearance + (if (withMiniPlayer) FrequencyDimens.MiniPlayerHeight else 0.dp)
+/** The room the dock takes at the bottom. Held [sideways], that is only the mini player, when it shows. */
+private fun clearanceAboveDock(withMiniPlayer: Boolean, sideways: Boolean) =
+    (if (sideways) FrequencyDimens.MiniPlayerGap else FrequencyDimens.DockClearance) +
+        (if (withMiniPlayer) FrequencyDimens.MiniPlayerHeight else 0.dp)
 
 internal fun NavDestination.isAnyTab(): Boolean = TopLevel.entries.any { isTab(it) }
 

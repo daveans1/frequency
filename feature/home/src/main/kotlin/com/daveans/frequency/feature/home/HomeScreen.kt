@@ -482,9 +482,15 @@ fun HomeScreen(
                         )
                     },
                 )
-                // Three tiles fill the width; more scroll sideways, with the fourth peeking in.
+                // Three tiles fill the width (more of them on a wide screen); the rest scroll sideways,
+                // with the next one peeking in.
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val tile = if (recent.size > 3) (maxWidth - pad - 36.dp) / 3.3f else (maxWidth - pad * 2 - 24.dp) / 3
+                    val across = (maxWidth / 128.dp).toInt().coerceAtLeast(3)
+                    val tile = if (recent.size > across) {
+                        (maxWidth - pad - 12.dp * across) / (across + 0.3f)
+                    } else {
+                        (maxWidth - pad * 2 - 12.dp * (across - 1)) / across
+                    }
                     LazyRow(
                         contentPadding = PaddingValues(start = pad, end = pad, bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

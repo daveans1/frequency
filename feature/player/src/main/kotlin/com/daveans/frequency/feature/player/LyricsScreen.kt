@@ -20,12 +20,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,9 +41,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -57,6 +64,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -65,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,7 +113,8 @@ internal fun LyricsBackdrop(coverUrl: String?, tint: Color) {
  * Lyrics, full screen on the player's tint: a small song header, synced lines in big type with
  * the current line larger and full contrast (it glides to the middle, and its words light up as
  * they are sung when their times are known), tap a line to jump there,
- * and a compact seek bar and controls at the bottom. Plain lyrics simply scroll. It is a layer
+ * and a compact seek bar and controls at the bottom (beside the lines on a phone held [sideways]).
+ * Plain lyrics simply scroll. It is a layer
  * over Now playing: swipe down or Back returns to the song front (see PlayerOverlay).
  */
 @Composable
@@ -113,13 +123,15 @@ internal fun LyricsContent(
     player: PlayerViewModel,
     state: PlaybackState,
     song: Song,
+    sideways: Boolean,
     onClose: () -> Unit,
 ) {
     LaunchedEffect(song.id) { lyrics.load(song) }
     val lyricsState by lyrics.state.collectAsStateWithLifecycle()
 
     LyricsPage(
-        header = { LyricsHeader(song, onClose) },
+        sideways = sideways,
+        header = { LyricsHeader(song, onClose, sideways) },
         controls = {
             SeekBar(player, state, moments = emptyList())
             Row(
@@ -158,28 +170,60 @@ internal fun LyricsContent(
 /** How far lines take to go from full strength to faint, just before a bar. */
 private val LyricsFade = 28.dp
 
+private enum class LyricsPart { Header, Controls, Lines }
+
+/** On a phone held sideways: the width of the header and the controls beside the lines. */
+private val LyricsSide = 324.dp
+
 /**
  * The lyrics fill the screen and pass behind the header and the controls, as the comments do
  * behind their bars. There is no single colour to fade into over the blurred cover, so here the
  * lines themselves go faint behind the bars and the cover shows through untouched.
+ *
+ * Held [sideways], the header and the controls stand at the start and the lines have the rest of
+ * the width over the whole height. The parts are the same in both, so the lines stay where they
+ * are in the song when the phone is turned.
  */
 @Composable
 internal fun LyricsPage(
     header: @Composable () -> Unit,
     controls: @Composable ColumnScope.() -> Unit,
+    sideways: Boolean = false,
     lyrics: @Composable (bars: PaddingValues) -> Unit,
 ) {
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = FrequencyTheme.colors.text,
-        contentWindowInsets = WindowInsets(0),
-        // An empty pointer input keeps a tap between the controls from reaching the line behind.
-        topBar = { Box(Modifier.pointerInput(Unit) {}.statusBarsPadding().padding(horizontal = 20.dp)) { header() } },
-        bottomBar = {
-            Column(Modifier.pointerInput(Unit) {}.navigationBarsPadding().padding(horizontal = 20.dp), content = controls)
-        },
-    ) { bars ->
-        Box(Modifier.fillMaxSize().faintBehind(bars).padding(horizontal = 20.dp)) { lyrics(bars) }
+    val above = WindowInsets.statusBars
+    val below = WindowInsets.navigationBars
+    CompositionLocalProvider(LocalContentColor provides FrequencyTheme.colors.text) {
+        SubcomposeLayout(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        ) { constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val side = if (sideways) LyricsSide.roundToPx().coerceAtMost(width / 2) else width
+            val barRoom = Constraints(minWidth = side, maxWidth = side, maxHeight = height)
+            val edge = PaddingValues(start = 20.dp, end = if (sideways) 0.dp else 20.dp)
+            // An empty pointer input keeps a tap between the controls from reaching the line behind.
+            val headerPlaced = subcompose(LyricsPart.Header) {
+                Box(Modifier.pointerInput(Unit) {}.statusBarsPadding().padding(edge)) { header() }
+            }.single().measure(barRoom)
+            val controlsPlaced = subcompose(LyricsPart.Controls) {
+                Column(Modifier.pointerInput(Unit) {}.navigationBarsPadding().padding(edge), content = controls)
+            }.single().measure(barRoom)
+            val bars = if (sideways) {
+                PaddingValues(top = above.getTop(this).toDp(), bottom = below.getBottom(this).toDp())
+            } else {
+                PaddingValues(top = headerPlaced.height.toDp(), bottom = controlsPlaced.height.toDp())
+            }
+            val start = if (sideways) side else 0
+            val lines = subcompose(LyricsPart.Lines) {
+                Box(Modifier.fillMaxSize().faintBehind(bars).padding(start = if (sideways) 32.dp else 20.dp, end = 20.dp)) { lyrics(bars) }
+            }.single().measure(Constraints.fixed(width - start, height))
+            layout(width, height) {
+                lines.placeRelative(start, 0)
+                headerPlaced.placeRelative(0, 0)
+                controlsPlaced.placeRelative(0, height - controlsPlaced.height)
+            }
+        }
     }
 }
 
@@ -207,13 +251,22 @@ private fun Modifier.faintBehind(bars: PaddingValues): Modifier = this
     }
 
 @Composable
-internal fun LyricsHeader(song: Song, onClose: () -> Unit) {
+internal fun LyricsHeader(song: Song, onClose: () -> Unit, sideways: Boolean = false) {
     val colors = FrequencyTheme.colors
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = if (sideways) 8.dp else 0.dp),
+        verticalAlignment = if (sideways) Alignment.Top else Alignment.CenterVertically,
+    ) {
         FrequencyIconButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.lyrics_close), onClose)
-        Cover(resizeThumbnail(song.thumbnailUrl, 120), Modifier.padding(start = 4.dp), size = 40.dp, shape = FrequencyShapes.Small)
+        // Beside the lines there is room for more of the song.
+        Cover(
+            resizeThumbnail(song.thumbnailUrl, if (sideways) 300 else 120),
+            Modifier.padding(start = 4.dp),
+            size = if (sideways) 88.dp else 40.dp,
+            shape = FrequencyShapes.Small,
+        )
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, style = FrequencyTheme.type.bodyStrong, color = colors.text, maxLines = if (sideways) 3 else 1, overflow = TextOverflow.Ellipsis)
             Text(song.artistsText, style = FrequencyTheme.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -286,6 +339,10 @@ internal fun SyncedLines(
         // A third of the way down the part between the bars. Offsets count from below the top bar.
         val clear = (maxHeight - top - bottom).coerceAtLeast(0.dp)
         val middle = with(LocalDensity.current) { (clear / 3).roundToPx() }
+        // Opened, or the phone was turned: straight to the current line, wherever that is now.
+        LaunchedEffect(maxWidth, maxHeight) {
+            if (current >= 0) listState.scrollToItem(current, -middle)
+        }
         LaunchedEffect(current) {
             if (current < 0 || System.currentTimeMillis() - lastTouched < FOLLOW_PAUSE_MS) return@LaunchedEffect
             // One glide to the new line on a soft spring, at the pace of the line's own growing,

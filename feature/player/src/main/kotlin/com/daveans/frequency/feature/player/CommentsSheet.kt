@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -115,6 +116,7 @@ import com.daveans.frequency.core.design.component.rememberFrequencyMessages
 import com.daveans.frequency.core.design.theme.FrequencyColors
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
+import com.daveans.frequency.core.design.theme.isSideways
 import com.daveans.frequency.core.model.Comment
 import kotlin.math.roundToInt
 
@@ -133,7 +135,7 @@ sealed interface CommentPosting {
  * to the linked music video's comments; tap a moment to jump there. Reading needs no account;
  * posting, replying and liking use the YouTube Music sign-in.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CommentsSheet(
     viewModel: CommentsViewModel,
@@ -247,7 +249,8 @@ fun CommentsSheet(
         CommentsPage(
             below = below,
             listState = listState,
-            topBar = { CommentsTopBar(state.order, state.countText, viewModel::setOrder) },
+            // Sideways, the keyboard leaves room for the text being written and little else.
+            topBar = { if (!isSideways() || !WindowInsets.isImeVisible) CommentsTopBar(state.order, state.countText, viewModel::setOrder) },
             message = { FrequencySnackbarHost(messages.hostState, Modifier.padding(16.dp), area = messages.area) },
             modifier = Modifier.dismissMessageOnTapElsewhere(messages.hostState, messages.area),
             bottomBar = {
@@ -364,7 +367,8 @@ private val HandleHeight = 16.dp
 /**
  * The sheet. It opens to half the screen, with the song still in view, and scrolling or dragging
  * up takes it to just under the status bar before the comments themselves scroll. Typing opens it
- * fully too, so the keyboard doesn't squeeze it.
+ * fully too, so the keyboard doesn't squeeze it. On a phone held sideways half the screen is too
+ * little: there it opens fully at once, beside the cover.
  *
  * [content] is always laid out at full height. It's given how much of it is below the screen's
  * edge, so what belongs at the bottom can stay in view at any height.
@@ -374,12 +378,14 @@ private val HandleHeight = 16.dp
 internal fun CommentsFrame(onDismiss: () -> Unit, content: @Composable (below: () -> Int) -> Unit) {
     val colors = FrequencyTheme.colors
     val gap = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sideways = isSideways()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = sideways)
     val density = LocalDensity.current
     val gapPx = with(density) { gap.roundToPx() }
     val handlePx = with(density) { HandleHeight.roundToPx() }
     var pagePx by remember { mutableIntStateOf(0) }
-    val below = remember(sheetState, gapPx, handlePx) {
+    val below = remember(sheetState, gapPx, handlePx, sideways) {
+        if (sideways) return@remember { 0 }
         {
             // Material rests a half-open sheet with its top at the middle of the screen. Further
             // down it is being put away, and the bottom bar then leaves with it.
@@ -391,7 +397,9 @@ internal fun CommentsFrame(onDismiss: () -> Unit, content: @Composable (below: (
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = if (sideways) SideSheet else Modifier,
         sheetState = sheetState,
+        sheetMaxWidth = if (sideways) sideSheetWidth() else BottomSheetDefaults.SheetMaxWidth,
         shape = FrequencyShapes.Sheet,
         containerColor = colors.sheet,
         dragHandle = {
@@ -405,7 +413,7 @@ internal fun CommentsFrame(onDismiss: () -> Unit, content: @Composable (below: (
             }
         },
         // The bottom bar keeps clear of the navigation bar itself, so comments show behind both.
-        contentWindowInsets = { WindowInsets(0) },
+        contentWindowInsets = { if (sideways) sideSheetInsets else WindowInsets(0) },
     ) {
         val typing = WindowInsets.isImeVisible
         LaunchedEffect(typing) { if (typing) sheetState.expand() }

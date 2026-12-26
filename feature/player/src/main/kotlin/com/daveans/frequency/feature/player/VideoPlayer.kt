@@ -593,7 +593,8 @@ internal fun SongVideoSwitch(state: PlaybackState, onChange: (Boolean) -> Unit, 
 }
 
 /**
- * The video over the whole screen, turned sideways, with the system bars hidden. A tap shows or
+ * The video over the whole screen, turned sideways (by itself with [turnScreen], otherwise the
+ * phone already is), with the system bars hidden. A tap shows or
  * hides the controls, which also fade by themselves while it plays. Back or the corner button
  * returns to Now playing.
  */
@@ -604,6 +605,7 @@ internal fun FullscreenVideo(
     options: VideoOptions,
     state: PlaybackState,
     song: Song,
+    turnScreen: Boolean,
     onExit: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -611,7 +613,7 @@ internal fun FullscreenVideo(
     DisposableEffect(Unit) {
         val activity = context.findActivity()
         val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (turnScreen) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         val bars = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars?.hide(WindowInsetsCompat.Type.systemBars())

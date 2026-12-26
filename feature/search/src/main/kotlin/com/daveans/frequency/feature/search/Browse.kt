@@ -54,11 +54,11 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Tiles a section shows before "Show all": three rows of two. */
-internal const val SHORT_SECTION = 6
+/** Rows a section shows before "Show all": three of two tiles, or two of the longer ones on a phone held sideways. */
+private fun shortRows(columns: Int): Int = if (columns > 2) 2 else 3
 
 /** Whether a section of [size] tiles starts short. A button that reveals a single row isn't worth its space. */
-internal fun startsShort(size: Int): Boolean = size > SHORT_SECTION + 2
+internal fun startsShort(size: Int, columns: Int = 2): Boolean = size > (shortRows(columns) + 1) * columns
 
 /**
  * [items] with the most listened-to moods and genres first, so a short section isn't just the
@@ -85,6 +85,8 @@ private val POPULAR = listOf(
 internal fun <T> LazyListScope.browseSection(
     key: String,
     title: String,
+    /** Tiles in a row: two, or more on a phone held sideways. */
+    columns: Int,
     items: List<T>,
     name: (T) -> String,
     expanded: Boolean,
@@ -93,24 +95,25 @@ internal fun <T> LazyListScope.browseSection(
     wave: BounceWave?,
     onOpen: (T) -> Unit,
 ) {
-    val short = startsShort(items.size)
-    val rows = (if (short && !expanded) items.take(SHORT_SECTION) else items).chunked(2)
+    val short = startsShort(items.size, columns)
+    val first = shortRows(columns)
+    val rows = (if (short && !expanded) items.take(first * columns) else items).chunked(columns)
     item(key = "$key-header") {
         SectionHeader(title = title, modifier = Modifier.animateItem().padding(top = 12.dp))
     }
-    itemsIndexed(rows, key = { index, _ -> "$key-row-$index" }) { index, pair ->
+    itemsIndexed(rows, key = { index, _ -> "$key-row-$index" }) { index, row ->
         Row(
             horizontalArrangement = Arrangement.spacedBy(TileGap),
             modifier = Modifier
                 .animateItem()
-                .then(if (wave != null && index >= SHORT_SECTION / 2) Modifier.bounceIn(wave, index - SHORT_SECTION / 2) else Modifier)
+                .then(if (wave != null && index >= first) Modifier.bounceIn(wave, index - first) else Modifier)
                 .padding(top = if (index == 0) 0.dp else TileGap)
                 .height(IntrinsicSize.Min),
         ) {
-            pair.forEach { item ->
+            row.forEach { item ->
                 BrowseTile(label = name(item), onClick = { onOpen(item) }, modifier = Modifier.weight(1f).fillMaxHeight())
             }
-            if (pair.size == 1) Box(Modifier.weight(1f))
+            repeat(columns - row.size) { Box(Modifier.weight(1f)) }
         }
     }
     if (short) {
