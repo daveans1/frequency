@@ -35,6 +35,7 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import com.daveans.frequency.core.innertube.StreamUnavailableException
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.without
 import com.google.common.collect.ImmutableList
@@ -67,8 +68,15 @@ class PlaybackService : MediaLibraryService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var saveJob: Job? = null
 
-    /** The song whose link was just refreshed after an error, so a second failure skips it. */
+    /** The song whose video got fresh links after an error; a second failure plays it as a song. */
     private var retriedSongId: String? = null
+
+    /** The song that was started over in another format, so it can't go back and forth. */
+    private var reformattedSongId: String? = null
+
+    /** Tries a song again by itself after every streaming method was refused. */
+    private var blockedJob: Job? = null
+    private var blockedTries = 0
 
     private lateinit var deps: PlaybackDependencies
 
@@ -400,6 +408,8 @@ class PlaybackService : MediaLibraryService() {
                 switchingSongId = null
                 if (!switched) {
                     retriedSongId = null
+                    reformattedSongId = null
+                    stopRetrying()
                     recorded = false
                     listenJob?.cancel()
                 }
@@ -434,6 +444,7 @@ class PlaybackService : MediaLibraryService() {
             if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_TIMELINE_CHANGED)) {
                 publishNowPlaying()
             }
+            if (player.isPlaying) stopRetrying()
             if (player.isPlaying || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) publishError(null)
         }
 
@@ -452,20 +463,11 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onPlayerError(error: PlaybackException) {
             val songId = player.currentMediaItem?.mediaId ?: return
-            val message = generateSequence<Throwable>(error) { it.cause }.mapNotNull { it.message }.joinToString(" | ")
-            publishError(
-                when {
-                    message.contains("Removed:") -> ERROR_UNAVAILABLE
-                    message.contains("Blocked:") || message.contains("AgeRestricted:") -> ERROR_BLOCKED
-                    message.contains("Network:") || isNetworkError(error) -> ERROR_NETWORK
-                    else -> null
-                },
-            )
-            val expired = generateSequence<Throwable>(error) { it.cause }
-                .any { it is HttpDataSource.InvalidResponseCodeException && it.responseCode in listOf(403, 410) }
+            val unavailable = error.findCause<StreamUnavailableException>()?.kind
             val playingVideo = player.currentMediaItem?.localConfiguration?.uri?.playingVideoId()
             if (playingVideo != null) {
-                if (expired && retriedSongId != songId) {
+                val refused = error.findCause<HttpDataSource.InvalidResponseCodeException>()?.responseCode
+                if (refused != null && MethodSwitchingDataSource.isRefusal(refused) && retriedSongId != songId) {
                     retriedSongId = songId
                     streams.invalidateVideo(playingVideo, player.currentMediaItem!!.localConfiguration!!.uri.videoMaxHeight())
                     player.prepare()
@@ -475,29 +477,64 @@ class PlaybackService : MediaLibraryService() {
                 // The video won't play: carry on with the song from the same moment. A downloaded
                 // song plays even offline; otherwise the song waits for the connection, which then
                 // brings the video back.
-                if (errorKind == ERROR_NETWORK) videoOffline += songId else videoFailed += songId
+                val offline = unavailable == StreamUnavailableException.Kind.Network || isNetworkError(error)
+                if (offline) videoOffline += songId else videoFailed += songId
                 publishError(null)
                 switchCurrent(playModeFor(player.currentMediaItem!!), prepare = true)
                 return
             }
-            when {
-                // A link that expired or was refused: fetch a fresh one once, from another method.
-                expired && retriedSongId != songId -> {
-                    retriedSongId = songId
-                    streams.invalidate(songId)
-                    player.prepare()
-                    player.play()
+            // The method that works now has the song in another format: load it from the start, and
+            // go on from the same moment.
+            if (error.findCause<FormatChangedException>() != null && reformattedSongId != songId) {
+                reformattedSongId = songId
+                scope.launch {
+                    withContext(Dispatchers.IO) { runCatching { streams.forgetCached(songId) } }
+                    if (player.playerError != null && player.currentMediaItem?.mediaId == songId) player.prepare()
                 }
+                return
+            }
+            when (unavailable) {
                 // The song itself is gone: move on to the next one.
-                message.contains("Removed:") && player.hasNextMediaItem() -> {
-                    player.seekToNextMediaItem()
-                    player.prepare()
-                    player.play()
+                StreamUnavailableException.Kind.Removed -> {
+                    publishError(ERROR_UNAVAILABLE)
+                    if (player.hasNextMediaItem()) {
+                        player.seekToNextMediaItem()
+                        player.prepare()
+                        player.play()
+                    }
                 }
+                StreamUnavailableException.Kind.AgeRestricted -> publishError(ERROR_AGE_RESTRICTED)
+                StreamUnavailableException.Kind.Blocked -> retryBlocked(songId)
                 // Otherwise the error stays on the player, and the screen shows it with Try again.
-                else -> Unit
+                else -> publishError(
+                    if (unavailable == StreamUnavailableException.Kind.Network || isNetworkError(error)) ERROR_NETWORK else null,
+                )
             }
         }
+    }
+
+    /**
+     * Every method was refused. YouTube often gives way moments later, so all of them are tried
+     * again by themselves, further and further apart. The first times the screens only show the
+     * song as loading; they say what's wrong once it lasts.
+     */
+    private fun retryBlocked(songId: String) {
+        val quiet = blockedTries < QUIET_RETRIES
+        publishError(if (quiet) ERROR_RETRYING else ERROR_BLOCKED)
+        val wait = BLOCKED_RETRY_MS.getOrNull(blockedTries++) ?: return
+        blockedJob?.cancel()
+        blockedJob = scope.launch {
+            delay(wait)
+            val stillBlocked = player.playerError != null && player.currentMediaItem?.mediaId == songId
+            // A song that was paused in the meantime waits for its play button.
+            if (stillBlocked && (quiet || player.playWhenReady)) player.prepare()
+        }
+    }
+
+    private fun stopRetrying() {
+        blockedJob?.cancel()
+        blockedJob = null
+        blockedTries = 0
     }
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
@@ -1144,6 +1181,16 @@ class PlaybackService : MediaLibraryService() {
         const val FADE_TICK_MS = 100L
         const val ERROR_BLOCKED = "blocked"
         const val ERROR_UNAVAILABLE = "unavailable"
+        const val ERROR_AGE_RESTRICTED = "age"
+
+        /** Every method was refused a moment ago, and they are about to be tried again. */
+        const val ERROR_RETRYING = "retrying"
+
+        /** How long to wait before trying every method again, each time they were all refused. */
+        val BLOCKED_RETRY_MS = longArrayOf(2_000, 6_000, 20_000, 60_000, 120_000)
+
+        /** How many of those tries go by before the screens show an error. */
+        const val QUIET_RETRIES = 2
 
         /** Offline, or a connection too weak to reach YouTube. */
         const val ERROR_NETWORK = "network"

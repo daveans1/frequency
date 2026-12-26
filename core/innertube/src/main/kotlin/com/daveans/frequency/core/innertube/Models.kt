@@ -73,6 +73,12 @@ sealed interface PlayerResponse {
             get() = status == "LOGIN_REQUIRED" && reason.orEmpty().contains("age", ignoreCase = true) ||
                 status == "AGE_CHECK_REQUIRED" || status == "AGE_VERIFICATION_REQUIRED"
         val isRemoved: Boolean get() = status == "ERROR"
+
+        /** "Sign in to confirm you're not a bot": about this visit, not about the song. */
+        val isBotCheck: Boolean
+            get() = !isAgeRestricted &&
+                // The reason comes in the person's language, so the code is what counts most.
+                (status == "LOGIN_REQUIRED" || Regex("\\bbot\\b", RegexOption.IGNORE_CASE).containsMatchIn(reason.orEmpty()))
     }
 }
 

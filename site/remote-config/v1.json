@@ -3,6 +3,7 @@
   "minAppVersionCode": 1,
   "streamClientOrder": [
     "VISIONOS",
+    "IOS_PRODUCER",
     "WEB_REMIX",
     "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
     "TVHTML5",

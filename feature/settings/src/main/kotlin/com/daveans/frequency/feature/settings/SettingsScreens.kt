@@ -70,7 +70,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsRoute
 @Serializable internal data object AppearanceRoute
 @Serializable data object PlaybackRoute
-/** Streaming method and the Piped proxy: what "Try another method" on the player opens. */
+/** Which streaming method goes first, and the Piped proxy. */
 @Serializable data object StreamingMethodRoute
 @Serializable internal data object MusicVideosRoute
 /** Content language and country, and what search shows. */

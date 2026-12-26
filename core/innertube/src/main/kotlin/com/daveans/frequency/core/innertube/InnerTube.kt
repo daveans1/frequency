@@ -115,17 +115,19 @@ class InnerTube(
      * One InnerTube call. With [asAccount] a signed-in request also names the account the way the
      * music web app does (its visitor id, and the channel's page when there is one), so likes,
      * library pages and plays all belong to the channel the person uses. Stream lookups turn it
-     * off, keeping the visitor id their tokens were made for.
+     * off, keeping the visitor id their tokens were made for. [visitor] is the visitor id to send
+     * when the account doesn't bring its own; null sends none, as a first visit does.
      */
     suspend fun post(
         client: YouTubeClient,
         endpoint: String,
         query: Map<String, String> = emptyMap(),
         asAccount: Boolean = true,
+        visitor: String? = visitorData,
         body: JsonObjectBuilder.() -> Unit,
     ): JsonObject = withContext(Dispatchers.IO) {
         val account = identity?.takeIf { asAccount && client.sendsCookie && cookie != null }
-        val visitor = account?.visitorData ?: visitorData
+        val visitorId = account?.visitorData ?: visitor
         val payload = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
@@ -138,7 +140,7 @@ class InnerTube(
                     client.deviceMake?.let { put("deviceMake", it) }
                     client.deviceModel?.let { put("deviceModel", it) }
                     client.androidSdkVersion?.let { put("androidSdkVersion", it) }
-                    visitor?.let { put("visitorData", it) }
+                    visitorId?.let { put("visitorData", it) }
                 }
                 account?.onBehalfOfUser?.let { putJsonObject("user") { put("onBehalfOfUser", it) } }
             }
@@ -169,7 +171,7 @@ class InnerTube(
                         account?.pageId?.let { header("X-Goog-PageId", it) }
                     }
                 }
-                visitor?.let { header("X-Goog-Visitor-Id", it) }
+                visitorId?.let { header("X-Goog-Visitor-Id", it) }
             }
             .build()
 

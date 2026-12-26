@@ -288,6 +288,9 @@ internal object Parsers {
         )
     }
 
+    /** The visitor id YouTube hands out with an answer. */
+    fun visitorData(root: JsonObject): String? = root.at("responseContext", "visitorData").str
+
     /** A player response's view count (plays), when it has one. */
     fun viewCount(root: JsonObject): Long? =
         root.at("videoDetails", "viewCount").str?.toLongOrNull()?.takeIf { it >= 0 }

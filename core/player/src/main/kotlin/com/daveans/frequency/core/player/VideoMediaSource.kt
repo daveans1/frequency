@@ -27,7 +27,7 @@ internal class QueueMediaSourceFactory(
     songs: DataSource.Factory,
     videos: DataSource.Factory,
 ) : MediaSource.Factory {
-    private val songFactory = DefaultMediaSourceFactory(songs)
+    private val songFactory = DefaultMediaSourceFactory(songs).setLoadErrorHandlingPolicy(SongLoadErrorPolicy())
     private val videoFactory = ProgressiveMediaSource.Factory(videos)
 
     override fun setDrmSessionManagerProvider(drmSessionManagerProvider: DrmSessionManagerProvider): MediaSource.Factory {

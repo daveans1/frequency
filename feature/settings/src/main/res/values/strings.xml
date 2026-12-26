@@ -43,7 +43,7 @@
     <string name="settings_playback">Playback and audio</string>
     <string name="settings_playback_summary">Autoplay, quality, normalize volume, crossfade</string>
     <string name="playback_method">Streaming method</string>
-    <string name="playback_method_note">Automatic finds what works on your network. Change it only to troubleshoot.</string>
+    <string name="playback_method_note">The one you pick is tried first, then the others by themselves. Automatic is best for most people.</string>
     <string name="playback_method_automatic">Automatic (recommended)</string>
     <string name="playback_hide_video_only">Hide video-only results</string>
     <string name="playback_hide_video_only_summary">Hide videos that have no song version</string>

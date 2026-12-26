@@ -281,15 +281,39 @@ class YouTubeMusic(val innerTube: InnerTube) {
         return SongFacts(parsed.releaseDate, parsed.releaseYear, published, plays, parsed.credits)
     }
 
-    private suspend fun playerRoot(client: YouTubeClient, videoId: String) =
-        innerTube.post(client, "player", asAccount = false) {
+    private suspend fun playerRoot(client: YouTubeClient, videoId: String, visitor: String? = innerTube.visitorData) =
+        innerTube.post(client, "player", asAccount = false, visitor = visitor) {
             put("videoId", videoId)
             put("contentCheckOk", true)
             put("racyCheckOk", true)
         }
 
-    suspend fun player(client: YouTubeClient, videoId: String): PlayerResponse =
-        Parsers.player(playerRoot(client, videoId), videoId)
+    /** Visitor ids for the clients that use their own, by client name. */
+    private val streamVisitors = ConcurrentHashMap<String, String>()
+
+    /**
+     * Asks [client] for a song's formats. When YouTube takes the visit for a bot, it is asked once
+     * more as a new visitor, which is often all it takes.
+     */
+    suspend fun player(client: YouTubeClient, videoId: String): PlayerResponse {
+        if (!client.ownVisitor) return Parsers.player(playerRoot(client, videoId), videoId)
+        val known = streamVisitors[client.name]
+        val visitor = known ?: newVisitor(client)
+        val answer = Parsers.player(playerRoot(client, videoId, visitor), videoId)
+        if (known == null || answer !is PlayerResponse.Blocked || !answer.isBotCheck) return answer
+        val fresh = newVisitor(client) ?: return answer
+        return Parsers.player(playerRoot(client, videoId, fresh), videoId)
+    }
+
+    /** A visitor id from YouTube for [client]; null when it gives none, and requests then go without. */
+    private suspend fun newVisitor(client: YouTubeClient): String? {
+        val root = try {
+            innerTube.post(client, "visitor_id", asAccount = false, visitor = null) {}
+        } catch (_: InnerTubeException) {
+            return null
+        }
+        return Parsers.visitorData(root)?.also { streamVisitors[client.name] = it }
+    }
 
     /** Who is signed in, or null when YouTube Music answers as signed out. */
     suspend fun accountInfo(): AccountInfo? {

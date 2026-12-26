@@ -10,6 +10,12 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.77
+- Improved: When YouTube refuses a song, the app tries every other way to play it by itself.
+- Improved: If every way is refused, the app keeps trying for a while before it shows a message.
+- Improved: A streaming method you pick goes first, and the others follow if it fails.
+- Improved: The ways to play songs are brought up to date with recent changes at YouTube.
+
 ## 0.1.76
 - New: Turn the phone sideways and the player puts the cover on one side and the controls on the other.
 - New: Turn the phone while a music video plays to see it full screen, and turn it back to return.

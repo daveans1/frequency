@@ -59,17 +59,19 @@ The app is split into small modules with one job each, so a bug or a YouTube cha
 
 1. **Last good client first.** The app remembers which client worked most recently and starts there, so a song usually starts in one request.
 2. **Ordered client list from remote config.** The same kinds of clients as the old app, but the list and order live in the remote config file. When YouTube breaks one, it is moved down or removed for everyone within a day, with no app update.
-3. **Health tracking.** A client that fails twice in a row is skipped for 30 minutes, so the app doesn't waste seconds retrying a dead one on every song.
+3. **Health tracking.** A client that fails twice in a row goes to the end of the line for 30 minutes, so the app doesn't waste seconds on a dead one with every song, yet still tries it when nothing else works. A client counts as working once one of its links opens, not when it merely gives one.
 4. **Special cases:** age-restricted songs go straight to the clients that can play them; private or uploaded songs go to the signed-in clients.
 5. **Decoding and tokens:** NewPipe Extractor (GPL-3.0) decodes signatures; a WebView token generator (GPL-3.0, from NewPipe as in the old app) is used only for clients that need it, and only while needed.
 6. **Optional proxy (off by default):** a Piped instance chosen by the person. It streams through a third-party server, which helps when YouTube blocks a whole network or region, but it is slower and that server sees what you play, so it is opt-in with a clear note.
-7. **Then an honest error** with "Try again" and "Report playback problem" (which saves a short log without personal data).
+7. **Refused links.** When YouTube refuses a link (HTTP 403 and the like), `MethodSwitchingDataSource` asks the next method at once, on the loading thread, so the music goes on and no message shows. If only another audio format is left, the song is loaded anew in it and goes on from the same moment.
+8. **New visitor.** Each app client keeps its own visitor id. When YouTube answers "Sign in to confirm you're not a bot", it is asked once more as a new visitor.
+9. **Again by itself.** When every method was refused, all of them are tried again after 2, 6, 20, 60 and 120 seconds. The error shows from the third time on.
+10. **Then an honest error** with "Try again" and "Report playback problem" (which saves a short log without personal data).
 
 **Person-selectable options** in Settings › Playback and audio › **Streaming method**:
 - **Automatic** (default and recommended): the chain above.
-- **Choose a client:** pin one client from the list, for testing or when one is known to work best on your network.
+- **Choose a client:** this one goes first, and the others follow by themselves when it fails.
 - **Use a Piped proxy:** enter or pick an instance.
-- **Try another method** button in the playback error banner, which jumps to the next client immediately.
 
 All of this is clean to reuse: the old app's client list and NewPipe-based code are GPL-3.0. Only the JioSaavn code was off-limits. A freshly written JioSaavn source would not break that licence, but it would rely on JioSaavn's unofficial API, so it is left out unless David decides otherwise.
 
@@ -188,7 +190,7 @@ A small JSON file (InnerTube client versions, feature switches, minimum supporte
 
 ## 9c. Edge cases handled
 
-- **Expired or IP-bound stream links:** on a 403 during playback or a download, the link is fetched again once, then the song is skipped with a message.
+- **Expired or IP-bound stream links:** on a 403 during playback or a download, the link is fetched again, from every method in turn (section 2).
 - **Song removed from YouTube:** downloaded copies keep playing; online playback shows "no longer available".
 - **YouTube Music sign-in expires:** the sync outbox keeps changes, retries with backoff, and a banner asks you to sign in again. Nothing is lost.
 - **Comments turned off or the comment format changes:** the sheet shows "Comments are off" or "Comments couldn't load" with Try again; playback is never affected.
@@ -206,7 +208,7 @@ A small JSON file (InnerTube client versions, feature switches, minimum supporte
 This happens to every unofficial YouTube Music app a few times a year, usually for days, not months.
 
 1. **What people notice:** songs won't start, or stop after a moment. Browsing and search often still work. **Downloaded songs keep playing**, because they are already on the phone.
-2. **Automatic fallback:** the app walks the client chain (section 2), skipping clients that just failed, and offers the optional Piped proxy if it is set up, before showing an error. People can also pick a client themselves.
+2. **Automatic fallback:** the app walks the client chain (section 2), with clients that just failed last, and the optional Piped proxy if it is set up, and goes through all of them a few times before showing an error. People can also pick the client that goes first.
 3. **Remote fix:** if YouTube only changed a version number or a client detail, the remote config file is updated and every app picks it up within a day, without an update.
 4. **App update:** if the change is deeper, a fixed version is released on GitHub and IzzyOnDroid. The daily canary check usually finds the problem before users do.
 5. **Telling people:** the remote config can show a banner explaining what's happening.

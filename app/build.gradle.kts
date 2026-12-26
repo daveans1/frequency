@@ -27,8 +27,8 @@ android {
 
     defaultConfig {
         applicationId = "com.daveans.frequency"
-        versionCode = 77
-        versionName = "0.1.76"
+        versionCode = 78
+        versionName = "0.1.77"
     }
 
     signingConfigs {
@@ -74,6 +74,9 @@ android {
         buildConfig = true
     }
 
+    // NewPipe Extractor uses Java calls that phones before Android 13 don't have.
+    compileOptions.isCoreLibraryDesugaringEnabled = true
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -109,6 +112,8 @@ dependencies {
     implementation(project(":feature:settings"))
     implementation(project(":feature:player"))
     implementation(project(":feature:browse"))
+
+    coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)

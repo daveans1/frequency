@@ -31,8 +31,16 @@ data class YouTubeClient(
      * web app for comments (the same Google sign-in covers both).
      */
     val sendsCookie: Boolean = false,
+    /**
+     * Uses a visitor id made for this client instead of the one shared with the music web app.
+     * YouTube answers "Sign in to confirm you're not a bot" far less often when the two match.
+     */
+    val ownVisitor: Boolean = false,
 ) {
     companion object {
+        /** Where YouTube's phone and headset apps send their requests. */
+        private const val APPS_HOST = "https://youtubei.googleapis.com"
+
         private const val WEB_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -62,13 +70,30 @@ data class YouTubeClient(
         val VISIONOS = YouTubeClient(
             name = "VISIONOS",
             clientName = "VISIONOS",
-            clientVersion = "0.1",
+            clientVersion = "1.04",
             clientId = 101,
-            userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+            userAgent = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)",
+            host = APPS_HOST,
             osName = "visionOS",
-            osVersion = "1.3.21O771",
+            osVersion = "26.6.0.23O770",
             deviceMake = "Apple",
-            deviceModel = "RealityDevice",
+            deviceModel = "RealityDevice17,1",
+            ownVisitor = true,
+        )
+
+        /** YouTube's filming app for iPhone. Gives AAC sound only, so it comes after VISIONOS. */
+        val IOS_PRODUCER = YouTubeClient(
+            name = "IOS_PRODUCER",
+            clientName = "IOS_PRODUCER",
+            clientVersion = "0.147.945",
+            clientId = 92,
+            userAgent = "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            host = APPS_HOST,
+            osName = "iPhone",
+            osVersion = "18.3.2.22D82",
+            deviceMake = "Apple",
+            deviceModel = "iPhone16,2",
+            ownVisitor = true,
         )
 
         val ANDROID_VR = YouTubeClient(
@@ -77,11 +102,13 @@ data class YouTubeClient(
             clientVersion = "1.62.27",
             clientId = 28,
             userAgent = "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            host = APPS_HOST,
             osName = "Android",
             osVersion = "12L",
             deviceMake = "Oculus",
             deviceModel = "Quest 3",
             androidSdkVersion = 32,
+            ownVisitor = true,
         )
 
         val IOS = YouTubeClient(
@@ -90,10 +117,12 @@ data class YouTubeClient(
             clientVersion = "20.10.4",
             clientId = 5,
             userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            host = APPS_HOST,
             osName = "iPhone",
             osVersion = "18.3.2.22D82",
             deviceMake = "Apple",
             deviceModel = "iPhone16,2",
+            ownVisitor = true,
         )
 
         val IPADOS = IOS.copy(
@@ -116,7 +145,7 @@ data class YouTubeClient(
 
         /** Clients this build knows how to call, by the names the remote config uses. */
         val known: Map<String, YouTubeClient> = listOf(
-            WEB_REMIX, VISIONOS, ANDROID_VR, IOS, IPADOS, TVHTML5_SIMPLY_EMBEDDED_PLAYER,
+            WEB_REMIX, VISIONOS, IOS_PRODUCER, ANDROID_VR, IOS, IPADOS, TVHTML5_SIMPLY_EMBEDDED_PLAYER,
         ).associateBy { it.name }
     }
 }

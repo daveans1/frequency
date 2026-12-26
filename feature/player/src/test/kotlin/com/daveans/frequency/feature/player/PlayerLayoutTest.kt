@@ -161,7 +161,7 @@ class PlayerLayoutTest {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 FrequencyTheme(darkTheme = true) {
                     Box(Modifier.width(320.dp).testTag("card")) {
-                        ErrorCard(PlaybackError.Offline, onRetry = onRetry, onTryAnother = {}, onSkip = {})
+                        ErrorCard(PlaybackError.Offline, onRetry = onRetry, onSkip = {})
                     }
                 }
             }
