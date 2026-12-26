@@ -356,7 +356,7 @@ fun CommentsSheet(
 private val BarFade = 20.dp
 
 /** Space between the top bar and the first comment, so the bar's fade doesn't touch it at rest. */
-private val FirstCommentGap = 12.dp
+private val FirstCommentGap = 8.dp
 
 /** The slim handle with the space around it. */
 private val HandleHeight = 16.dp
