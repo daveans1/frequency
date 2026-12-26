@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -62,6 +61,7 @@ import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.pullHeaderSpace
 import com.daveans.frequency.core.design.component.pullLead
 import com.daveans.frequency.core.design.component.SectionHeader
+import com.daveans.frequency.core.design.component.rememberPageListState
 import com.daveans.frequency.core.design.component.rememberPageSource
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.LocalMusicActions
@@ -113,8 +113,10 @@ fun NavGraphBuilder.homeScreen(
     notInterested: () -> NotInterested,
     onOpenAccount: () -> Unit,
     onFindMusic: () -> Unit,
+    tabBack: @Composable () -> Unit = {},
 ) {
     composable<HomeRoute> {
+        tabBack()
         val viewModel = viewModel { HomeViewModel(youTube, library, notInterested) }
         HomeScreen(viewModel = viewModel, onOpenAccount = onOpenAccount, onFindMusic = onFindMusic)
     }
@@ -355,7 +357,7 @@ fun HomeScreen(
     val personal = remember(built, hidden) { built.without(hidden) }
     val page = (state.feed as? HomeFeed.Loaded)?.page
     val shelves = remember(page, hidden) { page?.shelves.orEmpty().without(hidden) }
-    val listState = rememberLazyListState()
+    val listState = rememberPageListState(ready = page != null)
     val actions = LocalMusicActions.current
     val greeting = stringResource(rememberGreeting())
     val pad = FrequencyDimens.ScreenPadding

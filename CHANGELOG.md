@@ -10,6 +10,11 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.69
+- Improved: Back returns to the page you were on, exactly where you had scrolled to.
+- Improved: Back goes to the tab you came from, with the page you had open on it.
+- New: Open an artist or album from the player, and Back brings you back to the player.
+
 ## 0.1.68
 - Improved: In word by word lyrics, a slight zoom now glides from letter to letter with the highlight.
 - Improved: Each new lyrics line zooms in a little and settles as it arrives.

@@ -85,6 +85,7 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
 
     PageFrame(
         onBack = onBack,
+        ready = load is Load.Ready,
         refreshing = refreshing,
         onRefresh = viewModel::refresh,
         actions = {
@@ -188,7 +189,8 @@ internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Un
 @Composable
 private fun AboutText(text: String, modifier: Modifier = Modifier) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var overflows by remember { mutableStateOf(false) }
+    // Kept, so the page is as long as it was when the person comes back to its end.
+    var overflows by rememberSaveable { mutableStateOf(false) }
     val colors = FrequencyTheme.colors
     Column(
         modifier

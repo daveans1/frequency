@@ -307,9 +307,10 @@ fun NavGraphBuilder.settingsGraph(
         val focus = rememberSettingFocus(entry)
         val viewModel = viewModel { SettingsViewModel(settingsRepository) }
         val settings by viewModel.settings.collectAsStateWithLifecycle()
-        val hidden by library.hiddenCommentAuthors().collectAsStateWithLifecycle(initialValue = emptyList())
+        val hiddenPeople by remember { library.hiddenCommentAuthors() }.collectAsStateWithLifecycle(initialValue = null)
+        val hidden = hiddenPeople.orEmpty()
         val scope = rememberCoroutineScope()
-        SettingsPage(title = stringResource(R.string.settings_comments), onBack = back, focus = focus) {
+        SettingsPage(title = stringResource(R.string.settings_comments), onBack = back, focus = focus, ready = hiddenPeople != null) {
             settingsGroup {
                 row(Keys.COMMENT_DOTS) {
                     SwitchRow(

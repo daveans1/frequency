@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.Sort
@@ -53,6 +52,7 @@ import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
+import com.daveans.frequency.core.design.component.rememberPageListState
 import com.daveans.frequency.core.design.music.CollectionHeader
 import com.daveans.frequency.core.design.music.CollectionPlaceholder
 import com.daveans.frequency.core.design.music.CoverStyle
@@ -219,9 +219,10 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
     val title = if (kind == PlaylistKind.Liked) likedTitle else ui?.title.orEmpty()
 
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
+    val listState = rememberPageListState(ready = load is Load.Ready)
     PageFrame(
         onBack = onBack,
+        ready = load is Load.Ready,
         listState = listState,
         refreshing = refreshing,
         onRefresh = viewModel::refresh.takeIf { kind == PlaylistKind.YouTube },

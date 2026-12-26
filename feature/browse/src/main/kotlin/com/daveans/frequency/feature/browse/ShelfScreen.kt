@@ -166,6 +166,7 @@ internal fun ShelfScreen(route: ShelfRoute, deps: BrowseDependencies, onBack: ()
     val relatedTitle = stringResource(R.string.browse_more_like_these)
     PageFrame(
         onBack = onBack,
+        ready = load is Load.Ready,
         title = title,
         refreshing = refreshing,
         onRefresh = viewModel::refresh.takeIf { route.browseId != null },

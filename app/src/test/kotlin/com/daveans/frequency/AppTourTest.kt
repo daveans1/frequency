@@ -1,47 +1,19 @@
 package com.daveans.frequency
 
-import android.content.ComponentName
-import android.content.Intent
-import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.media3.session.MediaLibraryService
-import androidx.test.core.app.ActivityScenario
-import androidx.test.core.app.ApplicationProvider
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.daveans.frequency.core.player.PlaybackService
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
-import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.android.controller.ServiceController
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import org.robolectric.annotation.SQLiteMode
 
 /** The first-time tour in the real app: who gets it, where it goes, and that it's remembered. */
-@RunWith(AndroidJUnit4::class)
-@Config(sdk = [34], qualifiers = "w400dp-h800dp-xhdpi")
-@GraphicsMode(GraphicsMode.Mode.LEGACY)
-@SQLiteMode(SQLiteMode.Mode.LEGACY)
-class AppTourTest {
-    @get:Rule
-    val rule = createEmptyComposeRule()
-
+class AppTourTest : RealAppTest() {
     /** What each stop says, and its main button. */
     private val cards = listOf(
         "Welcome to Frequency" to "Show me",
@@ -51,28 +23,6 @@ class AppTourTest {
         "Sign in to YouTube Music to sync" to "Next",
         "The song you play sits just above the tabs" to "Start listening",
     )
-
-    private val app get() = ApplicationProvider.getApplicationContext<FrequencyApplication>()
-    private lateinit var playback: ServiceController<PlaybackService>
-    private lateinit var activity: ActivityScenario<MainActivity>
-
-    @Before
-    fun setUp() {
-        goOffline()
-        rule.mainClock.autoAdvance = false
-        playback = Robolectric.buildService(PlaybackService::class.java).create()
-        val binder = playback.get().onBind(Intent(MediaLibraryService.SERVICE_INTERFACE))
-        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, PlaybackService::class.java), binder)
-    }
-
-    @After
-    fun tearDown() {
-        if (::activity.isInitialized) activity.close()
-        // The app's background work would carry on into the next test, without its database.
-        app.container.appScope.cancel()
-        playback.destroy()
-        goOnline()
-    }
 
     @Test
     fun `a new install gets the tour once, and screen readers read only its card`() {
@@ -147,47 +97,10 @@ class AppTourTest {
         assertFalse(isShown("Take the tour"))
     }
 
-    private fun start() {
-        activity = ActivityScenario.launch(MainActivity::class.java)
-        settle(3_000)
-    }
-
-    private fun press(text: String) {
-        // Through semantics: Robolectric doesn't send touches into sheets.
-        rule.onAllNodesWithText(text).onFirst().performSemanticsAction(SemanticsActions.OnClick)
-        settle(1_000)
-    }
-
-    private fun back() {
-        activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        settle(1_000)
-    }
-
-    private fun isShown(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
-
     private fun finished() = runBlocking { app.container.settingsRepository.settings.first().hasFinishedWelcome }
 
     /** Ending the tour is saved in the background, which can take a moment on a busy machine. */
     private fun finishes() = runBlocking {
         withTimeoutOrNull(5_000) { app.container.settingsRepository.settings.first { it.hasFinishedWelcome } } != null
-    }
-
-    private fun settle(ms: Long) {
-        // Real threads (the database, the settings file) and the app's clock both move on.
-        repeat((ms / 50).toInt()) {
-            Thread.sleep(5)
-            shadowOf(Looper.getMainLooper()).idle()
-            rule.mainClock.advanceTimeBy(50)
-        }
-    }
-
-    /** Without a network, so the test doesn't depend on YouTube Music. */
-    private val proxy = mapOf("https.proxyHost" to "127.0.0.1", "https.proxyPort" to "9")
-    private val proxyBefore = proxy.keys.associateWith { System.getProperty(it) }
-
-    private fun goOffline() = proxy.forEach { (key, value) -> System.setProperty(key, value) }
-
-    private fun goOnline() = proxyBefore.forEach { (key, value) ->
-        if (value == null) System.clearProperty(key) else System.setProperty(key, value)
     }
 }

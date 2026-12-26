@@ -25,7 +25,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -72,7 +76,11 @@ internal fun FindInListRow(
     Row(modifier.fillMaxWidth().padding(top = if (finding) 8.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
         if (finding) {
             val focus = remember { FocusRequester() }
+            // Only when it opens: not on scrolling back up to it, or on Back from another page.
+            var opened by rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(Unit) {
+                if (opened) return@LaunchedEffect
+                opened = true
                 runCatching { focus.requestFocus() }
                 listState.bringFindToTop()
             }

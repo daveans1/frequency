@@ -59,7 +59,9 @@ class AppMusicActions(
     private val navController: NavHostController,
     private val scope: CoroutineScope,
     private val snackbar: SnackbarHostState,
-    private val onBeforeNavigate: () -> Unit,
+    /** Runs what opens a page, closing the player and sheets first; Back from the page brings the player back. */
+    private val openPage: (open: () -> Unit) -> Unit,
+    /** Closes the player and sheets, and switches to the tab. */
     private val openTab: (Tab) -> Unit,
     /** Asks for the notification permission (Android 13+) the first time something downloads. */
     private val requestNotifications: () -> Unit,
@@ -229,8 +231,7 @@ class AppMusicActions(
         addingToPlaylist = songs
     }
 
-    private fun navigate(route: Any) {
-        onBeforeNavigate()
+    private fun navigate(route: Any) = openPage {
         val from = navController.currentBackStackEntry?.id
         navController.navigate(route)
         navController.currentBackStackEntry?.let { pageOpenings.opened(it.id, from) }
@@ -285,8 +286,8 @@ class AppMusicActions(
             QueueSource.Kind.LikedSongs -> openPlaylist(PlaylistRoute.LIKED)
             QueueSource.Kind.History -> openHistory()
             QueueSource.Kind.Radio -> if (id != null && id.startsWith("UC")) openArtist(id)
-            QueueSource.Kind.Search -> { onBeforeNavigate(); openTab(Tab.Search) }
-            QueueSource.Kind.Home, QueueSource.Kind.Mood -> { onBeforeNavigate(); openTab(Tab.Home) }
+            QueueSource.Kind.Search -> openTab(Tab.Search)
+            QueueSource.Kind.Home, QueueSource.Kind.Mood -> openTab(Tab.Home)
             QueueSource.Kind.Downloads -> openDownloads()
         }
     }

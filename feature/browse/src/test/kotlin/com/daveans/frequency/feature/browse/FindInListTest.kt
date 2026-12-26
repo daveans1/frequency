@@ -50,7 +50,7 @@ class FindInListTest {
             view = LocalView.current
             FrequencyTheme(darkTheme = true) {
                 val listState = rememberLazyListState()
-                PageFrame(onBack = {}, listState = listState) {
+                PageFrame(onBack = {}, ready = true, listState = listState) {
                     val shown = songs.filter { it.contains(query) }
                     // Without matches there is nothing to play, so the header loses its buttons.
                     item(key = "header") { Spacer(Modifier.fillMaxWidth().height(if (shown.isEmpty()) 400.dp else 460.dp)) }
