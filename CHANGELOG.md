@@ -15,6 +15,10 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - Improved: Back goes to the tab you came from, with the page you had open on it.
 - New: Open an artist or album from the player, and Back brings you back to the player.
 
+## 0.1.68
+- Improved: In word by word lyrics, a slight zoom now glides from letter to letter with the highlight.
+- Improved: Each new lyrics line zooms in a little and settles as it arrives.
+
 ## 0.1.67
 - New: Not interested now hides a song everywhere the app suggests music, not only in radio.
 - New: Mark albums and artists as Not interested from their menus.
