@@ -107,6 +107,8 @@
     <string name="eq_unavailable">This phone has no equalizer for apps</string>
     <string name="eq_open_phone">Open the phone\'s equalizer</string>
     <string name="lyrics_close">Back to the player</string>
+    <string name="lyrics_full">Lyrics on the full screen</string>
+    <string name="lyrics_half">Lyrics on half the screen</string>
     <string name="lyrics_none">No lyrics for this song</string>
     <string name="lyrics_offline">Couldn\'t load lyrics. Check your connection.</string>
     <string name="lyrics_try_again">Try again</string>
