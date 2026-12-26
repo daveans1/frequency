@@ -79,6 +79,7 @@ import com.daveans.frequency.core.design.component.tourAnchor
 import com.daveans.frequency.core.design.music.DownloadsView
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.LocalNotInterested
 import com.daveans.frequency.core.design.music.LocalNowPlayingGlow
 import com.daveans.frequency.core.design.music.NowPlayingGlow
 import com.daveans.frequency.core.design.music.ShareLinks
@@ -100,6 +101,7 @@ import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
 import com.daveans.frequency.core.model.UserSettings
 import com.daveans.frequency.core.model.withPages
+import com.daveans.frequency.core.model.without
 import com.daveans.frequency.feature.browse.BrowseDependencies
 import com.daveans.frequency.feature.browse.PlaylistRoute
 import com.daveans.frequency.feature.browse.browseGraph
@@ -266,6 +268,7 @@ fun FrequencyApp(
             backup = container.backupManager,
             account = container.accountActions,
             updates = container.updateManager,
+            nameNotInterested = container::nameNotInterested,
         )
     }
     val browseDeps = remember {
@@ -360,6 +363,7 @@ fun FrequencyApp(
     CompositionLocalProvider(
         LocalMusicActions provides actions,
         LocalDownloads provides downloadsView,
+        LocalNotInterested provides settings.notInterested,
         LocalNowPlayingGlow provides nowPlayingGlow,
         LocalAccountPhoto provides account?.photoUrl,
         LocalPageOpenings provides pageOpenings,
@@ -389,6 +393,7 @@ fun FrequencyApp(
                         homeScreen(
                             youTube = container.youTubeMusic,
                             library = container.libraryRepository,
+                            notInterested = { container.settings.value.notInterested },
                             onOpenAccount = openAccount,
                             onFindMusic = findMusic,
                         )
@@ -511,7 +516,7 @@ fun FrequencyApp(
                     viewModel = playerViewModel,
                     autoplay = settings.autoplay,
                     onAutoplayChange = { enabled -> scope.launch { container.settingsRepository.setAutoplay(enabled) } },
-                    loadAutoplayPreview = { id -> container.youTubeMusic.radio(id).items },
+                    loadAutoplayPreview = { id -> container.youTubeMusic.radio(id).items.without(container.settings.value.notInterested) },
                     onDismiss = { showUpNext = false },
                 )
             }
@@ -600,7 +605,6 @@ fun FrequencyApp(
                         }.getOrNull()
                     }
                 }
-                val notInterestedText = stringResource(R.string.not_interested_done)
                 val removedFromLikedText = stringResource(R.string.options_removed_from_liked)
                 val liked by container.libraryRepository.isLiked(song.id).collectAsStateWithLifecycle(initialValue = false)
                 val downloadState = downloadStates[song.id]
@@ -628,15 +632,8 @@ fun FrequencyApp(
                         startRadio = { actions.startRadio(song) },
                         goToAlbum = albumId?.let { id -> { actions.openAlbum(id) } },
                         goToArtist = song.artists.withPages().takeIf { it.isNotEmpty() }?.let { artists -> { actions.chooseArtist(artists) } },
-                        notInterested = {
-                            container.appScope.launch {
-                                container.settingsRepository.update { s ->
-                                    s.copy(notInterested = (s.notInterested - song.id + song.id).takeLast(NOT_INTERESTED_MAX))
-                                }
-                            }
-                            if (playback.current?.id == song.id) container.playerConnection.next()
-                            actions.showMessage(notInterestedText)
-                        },
+                        notInterested = { actions.markNotInterested(SongItem(song)) },
+                        suggestAgain = { actions.suggestAgain(SongItem(song)) }.takeIf { SongItem(song) in settings.notInterested },
                         details = { actions.showSongDetails(song) },
                     ),
                     fromPlayer = request.fromPlayer,
@@ -646,7 +643,7 @@ fun FrequencyApp(
             }
 
             actions.itemOptions?.let { item ->
-                ItemOptionsHost(item, actions, container)
+                ItemOptionsHost(item, item in settings.notInterested, actions, container)
             }
 
             actions.artistChoice?.let { artists ->
@@ -740,16 +737,13 @@ private fun NavHostController.navigateToTab(tab: TopLevel) {
     }
 }
 
-/** How many "Not interested" songs are remembered; the oldest drop off. */
-private const val NOT_INTERESTED_MAX = 500
-
 private const val VIDEO_DOWNLOADS_DELAY_MS = 1_500L
 
 private val NO_VIDEOS: StateFlow<Map<String, DownloadedVideo>> = MutableStateFlow(emptyMap())
 
 /** The options sheet for a long-pressed album, playlist or artist, wired to the app's actions. */
 @Composable
-private fun ItemOptionsHost(item: BrowseItem, actions: AppMusicActions, container: AppContainer) {
+private fun ItemOptionsHost(item: BrowseItem, notInterested: Boolean, actions: AppMusicActions, container: AppContainer) {
     val library = container.libraryRepository
     val savedFlow = remember(item) {
         when (item) {
@@ -810,7 +804,9 @@ private fun ItemOptionsHost(item: BrowseItem, actions: AppMusicActions, containe
                 }
             },
             goToArtist = (item as? AlbumItem)?.album?.artists?.withPages()?.takeIf { it.isNotEmpty() }?.let { artists -> { actions.chooseArtist(artists) } },
-            open = { actions.open(item) },
+            open = { actions.open(item) }.takeUnless { actions.itemOptionsFromPage },
+            notInterested = { actions.markNotInterested(item) }.takeIf { item is AlbumItem || item is ArtistItem },
+            suggestAgain = { actions.suggestAgain(item) }.takeIf { notInterested },
         ),
         onDismiss = { actions.itemOptions = null },
     )

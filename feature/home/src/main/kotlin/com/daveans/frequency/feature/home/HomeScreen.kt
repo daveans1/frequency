@@ -65,6 +65,7 @@ import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.rememberPageSource
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.LocalNotInterested
 import com.daveans.frequency.core.design.music.ShelfPlaceholder
 import com.daveans.frequency.core.design.music.ShelfRow
 import com.daveans.frequency.core.design.music.itemSubtitle
@@ -78,11 +79,13 @@ import com.daveans.frequency.core.design.theme.LocalDockClearance
 import com.daveans.frequency.core.innertube.HomeChip
 import com.daveans.frequency.core.innertube.HomePage
 import com.daveans.frequency.core.innertube.YouTubeMusic
+import com.daveans.frequency.core.model.NotInterested
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
+import com.daveans.frequency.core.model.without
 import java.time.LocalTime
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Job
@@ -107,11 +110,12 @@ data object HomeRoute
 fun NavGraphBuilder.homeScreen(
     youTube: YouTubeMusic,
     library: LibraryRepository,
+    notInterested: () -> NotInterested,
     onOpenAccount: () -> Unit,
     onFindMusic: () -> Unit,
 ) {
     composable<HomeRoute> {
-        val viewModel = viewModel { HomeViewModel(youTube, library) }
+        val viewModel = viewModel { HomeViewModel(youTube, library, notInterested) }
         HomeScreen(viewModel = viewModel, onOpenAccount = onOpenAccount, onFindMusic = onFindMusic)
     }
 }
@@ -138,13 +142,23 @@ data class HomeUiState(
 data class PersonalShelves(
     /** Songs like several recent plays, blended. */
     val recommended: Shelf? = null,
-    /** Songs like the most recent play. */
+    /** Songs like the most recent play, [latest]. */
     val becauseYouPlayed: Shelf? = null,
-)
+    val latest: Song? = null,
+) {
+    /** Without what was marked "Not interested" since these were built. */
+    fun without(hidden: NotInterested) = PersonalShelves(
+        recommended = recommended?.without(hidden)?.takeIf { it.items.isNotEmpty() },
+        becauseYouPlayed = becauseYouPlayed?.takeUnless { latest != null && hidden.hides(latest) }
+            ?.without(hidden)?.takeIf { it.items.isNotEmpty() },
+        latest = latest,
+    )
+}
 
 class HomeViewModel(
     private val youTube: YouTubeMusic,
     library: LibraryRepository,
+    private val notInterested: () -> NotInterested,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
@@ -162,12 +176,13 @@ class HomeViewModel(
         viewModelScope.launch {
             // Builds once there is something played; kept for the same 30 minutes as Home.
             if (_personal.value.recommended != null) return@launch
-            val seeds = library.recentlyPlayed(RECENT_LIMIT).first { it.isNotEmpty() }
-            buildPersonal(seeds)
+            buildPersonal(library.recentlyPlayed(RECENT_LIMIT).first { it.without(notInterested()).isNotEmpty() })
         }
     }
 
-    private suspend fun buildPersonal(recent: List<Song>) {
+    /** Built from what was played lately, except what the person has since marked "Not interested". */
+    private suspend fun buildPersonal(played: List<Song>) {
+        val recent = played.without(notInterested()).ifEmpty { return }
         val shelves = runCatching { personalShelves(recent) }.getOrNull() ?: return
         personalCache = System.currentTimeMillis() to shelves
         _personal.value = shelves
@@ -202,6 +217,7 @@ class HomeViewModel(
             becauseYouPlayed = because.takeIf { it.isNotEmpty() && otherRadios.isNotEmpty() }?.let { songs ->
                 Shelf(title = latest.title, items = songs.map(::SongItem))
             },
+            latest = latest,
         )
     }
 
@@ -211,7 +227,7 @@ class HomeViewModel(
         val more = first.continuation?.takeIf { first.items.size < RECOMMENDED_SIZE }
             ?.let { runCatching { youTube.nextContinuation(it).items }.getOrNull() }
             .orEmpty()
-        return (first.items + more).distinctBy { it.id }
+        return (first.items + more).distinctBy { it.id }.without(notInterested())
     }
 
     /**
@@ -331,8 +347,14 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val recent by viewModel.recent.collectAsStateWithLifecycle()
-    val personal by viewModel.personal.collectAsStateWithLifecycle()
+    val played by viewModel.recent.collectAsStateWithLifecycle()
+    val built by viewModel.personal.collectAsStateWithLifecycle()
+    // Marking something "Not interested" takes it off Home at once; Undo brings it back.
+    val hidden = LocalNotInterested.current
+    val recent = remember(played, hidden) { played.without(hidden) }
+    val personal = remember(built, hidden) { built.without(hidden) }
+    val page = (state.feed as? HomeFeed.Loaded)?.page
+    val shelves = remember(page, hidden) { page?.shelves.orEmpty().without(hidden) }
     val listState = rememberLazyListState()
     val actions = LocalMusicActions.current
     val greeting = stringResource(rememberGreeting())
@@ -411,9 +433,8 @@ fun HomeScreen(
         }
 
         val feed = state.feed
-        val loaded = (feed as? HomeFeed.Loaded)?.page
-        val mix = loaded?.shelves?.flatMap { it.items }?.filterIsInstance<PlaylistItem>()
-            ?.let { playlists -> playlists.firstOrNull { it.title.contains("mix", ignoreCase = true) } ?: playlists.firstOrNull() }
+        val mix = shelves.flatMap { it.items }.filterIsInstance<PlaylistItem>()
+            .let { playlists -> playlists.firstOrNull { it.title.contains("mix", ignoreCase = true) } ?: playlists.firstOrNull() }
 
         when {
             feed is HomeFeed.Loading -> item(key = "hero-loading") {
@@ -499,7 +520,7 @@ fun HomeScreen(
                 }
             }
             is HomeFeed.Loaded -> {
-                if (feed.page.shelves.isEmpty()) {
+                if (shelves.isEmpty()) {
                     item(key = "empty") {
                         EmptyState(
                             message = stringResource(R.string.home_empty_title),
@@ -511,10 +532,10 @@ fun HomeScreen(
                     }
                 }
                 // "Because you played" goes in after YouTube Music's first two shelves.
-                val shelves = feed.page.shelves.toMutableList<Shelf>().apply {
+                val rows = shelves.toMutableList().apply {
                     if (because != null) add(minOf(2, size), because)
                 }
-                itemsIndexed(shelves, key = { i, shelf -> "shelf-$i-${shelf.title}" }) { _, shelf ->
+                itemsIndexed(rows, key = { i, shelf -> "shelf-$i-${shelf.title}" }) { _, shelf ->
                     ShelfRow(
                         shelf = shelf,
                         onItemClick = { actions.open(it, shelf.items, source.copy(title = shelf.title)) },

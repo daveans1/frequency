@@ -73,6 +73,6 @@ data class UserSettings(
     val equalizerPreset: Int = -1,
     /** Band levels in millibels, lowest band first, for a custom setting. */
     val equalizerLevels: List<Int> = emptyList(),
-    /** Songs marked "Not interested": left out of autoplay and radio. Newest last. */
-    val notInterested: List<String> = emptyList(),
+    /** What was marked "Not interested", left out of everything the app suggests. */
+    val notInterested: NotInterested = NotInterested.NONE,
 )

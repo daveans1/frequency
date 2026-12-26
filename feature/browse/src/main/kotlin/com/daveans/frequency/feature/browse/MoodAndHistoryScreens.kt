@@ -30,6 +30,7 @@ import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.StatusBanner
 import com.daveans.frequency.core.design.music.LocalMusicActions
+import com.daveans.frequency.core.design.music.LocalNotInterested
 import com.daveans.frequency.core.design.music.ShelfPlaceholder
 import com.daveans.frequency.core.design.music.ShelfRow
 import com.daveans.frequency.core.design.music.SongListRow
@@ -41,6 +42,7 @@ import com.daveans.frequency.core.innertube.MoodCategory
 import com.daveans.frequency.core.innertube.MoodPage
 import com.daveans.frequency.core.model.HistoryEntry
 import com.daveans.frequency.core.model.QueueSource
+import com.daveans.frequency.core.model.without
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -72,6 +74,7 @@ internal fun MoodScreen(route: MoodRoute, deps: BrowseDependencies, onBack: () -
     val actions = LocalMusicActions.current
     val title = (load as? Load.Ready)?.value?.title?.ifBlank { null } ?: route.title
     val source = QueueSource(title, QueueSource.Kind.Mood, null)
+    val hidden = LocalNotInterested.current
 
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     PageFrame(onBack = onBack, title = title, refreshing = refreshing, onRefresh = viewModel::refresh) {
@@ -80,7 +83,7 @@ internal fun MoodScreen(route: MoodRoute, deps: BrowseDependencies, onBack: () -
             Load.Failed -> item {
                 ErrorState(stringResource(R.string.browse_load_failed), stringResource(R.string.browse_try_again), viewModel::load)
             }
-            is Load.Ready -> state.value.shelves.forEachIndexed { i, shelf ->
+            is Load.Ready -> state.value.shelves.without(hidden).forEachIndexed { i, shelf ->
                 item(key = "shelf-$i") {
                     ShelfRow(
                         shelf = shelf,

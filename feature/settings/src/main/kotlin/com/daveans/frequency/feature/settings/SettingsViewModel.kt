@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.daveans.frequency.core.datastore.SettingsRepository
 import com.daveans.frequency.core.model.ColorStyle
+import com.daveans.frequency.core.model.NotInterested
 import com.daveans.frequency.core.model.ThemeMode
 import com.daveans.frequency.core.model.UserSettings
 import kotlinx.coroutines.flow.SharingStarted
@@ -50,6 +51,10 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
 
     fun update(transform: (UserSettings) -> UserSettings) {
         viewModelScope.launch { repository.update(transform) }
+    }
+
+    fun updateNotInterested(change: (NotInterested) -> NotInterested) {
+        update { it.copy(notInterested = change(it.notInterested)) }
     }
 
     fun setCommentDots(enabled: Boolean) {

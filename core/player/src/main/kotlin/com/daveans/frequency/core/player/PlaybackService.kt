@@ -36,6 +36,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.daveans.frequency.core.model.Song
+import com.daveans.frequency.core.model.without
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -612,8 +613,7 @@ class PlaybackService : MediaLibraryService() {
             val radio = runCatching { withContext(Dispatchers.IO) { deps.youTubeMusic.radio(last) } }.getOrNull() ?: return@launch
             if (player.currentMediaItem?.mediaId != last || player.hasNextMediaItem()) return@launch
             val have = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
-            val skip = have + deps.settings.value.notInterested
-            val fresh = radio.items.filter { it.id !in skip }.distinctBy { it.id }.take(AUTOPLAY_COUNT)
+            val fresh = radio.items.without(deps.settings.value.notInterested).filter { it.id !in have }.distinctBy { it.id }.take(AUTOPLAY_COUNT)
             if (fresh.isNotEmpty()) player.addMediaItems(fresh.map { playModeFor(it.toMediaItem()) })
         }
     }

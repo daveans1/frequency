@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.LibraryAddCheck
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,6 +93,8 @@ class SongOptionHandlers(
     val goToAlbum: (() -> Unit)?,
     val goToArtist: (() -> Unit)?,
     val notInterested: () -> Unit,
+    /** Undoes "Not interested", in its place; null when the song isn't marked. */
+    val suggestAgain: (() -> Unit)?,
     val details: () -> Unit,
 )
 
@@ -177,8 +180,18 @@ fun SongOptionsSheet(
                 NavigationRow(extra.label, run(extra.onClick), icon = extra.icon, showChevron = false, value = extra.value)
             }
             NavigationRow(stringResource(R.string.options_details), run(handlers.details), icon = Icons.Rounded.Info, showChevron = false)
-            NavigationRow(stringResource(R.string.options_not_interested), run(handlers.notInterested), icon = Icons.Rounded.Block, showChevron = false)
+            NotInterestedRow(handlers.notInterested, handlers.suggestAgain, ::run)
         }
+    }
+}
+
+/** "Not interested", or "Suggest again" on something already marked. */
+@Composable
+private fun NotInterestedRow(notInterested: () -> Unit, suggestAgain: (() -> Unit)?, run: (() -> Unit) -> () -> Unit) {
+    if (suggestAgain != null) {
+        NavigationRow(stringResource(R.string.options_suggest_again), run(suggestAgain), icon = Icons.Rounded.Restore, showChevron = false)
+    } else {
+        NavigationRow(stringResource(R.string.options_not_interested), run(notInterested), icon = Icons.Rounded.Block, showChevron = false)
     }
 }
 
@@ -314,7 +327,12 @@ class ItemOptionHandlers(
     /** Saves to or removes from the library; null where that doesn't apply (Liked songs, your own playlists). */
     val toggleSaved: (() -> Unit)?,
     val goToArtist: (() -> Unit)?,
-    val open: () -> Unit,
+    /** Null on the item's own page. */
+    val open: (() -> Unit)?,
+    /** Null for playlists. */
+    val notInterested: (() -> Unit)?,
+    /** Undoes "Not interested", in its place; null when the item isn't marked. */
+    val suggestAgain: (() -> Unit)?,
 )
 
 /**
@@ -383,22 +401,25 @@ fun ItemOptionsSheet(
                 )
             }
             handlers.goToArtist?.let { NavigationRow(stringResource(R.string.options_go_to_artist), run(it), icon = Icons.Rounded.Person, showChevron = false) }
-            NavigationRow(
-                stringResource(
-                    when (item) {
-                        is AlbumItem -> R.string.options_go_to_album
-                        is ArtistItem -> R.string.options_go_to_artist
-                        else -> R.string.item_options_open_playlist
+            handlers.open?.let { open ->
+                NavigationRow(
+                    stringResource(
+                        when (item) {
+                            is AlbumItem -> R.string.options_go_to_album
+                            is ArtistItem -> R.string.options_go_to_artist
+                            else -> R.string.item_options_open_playlist
+                        },
+                    ),
+                    run(open),
+                    icon = when (item) {
+                        is AlbumItem -> Icons.Rounded.Album
+                        is ArtistItem -> Icons.Rounded.Person
+                        else -> Icons.AutoMirrored.Rounded.QueueMusic
                     },
-                ),
-                run(handlers.open),
-                icon = when (item) {
-                    is AlbumItem -> Icons.Rounded.Album
-                    is ArtistItem -> Icons.Rounded.Person
-                    else -> Icons.AutoMirrored.Rounded.QueueMusic
-                },
-                showChevron = false,
-            )
+                    showChevron = false,
+                )
+            }
+            handlers.notInterested?.let { NotInterestedRow(it, handlers.suggestAgain, ::run) }
         }
     }
 }

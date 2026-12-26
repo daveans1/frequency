@@ -110,6 +110,7 @@ internal val SettingsIndex: List<SettingEntry> =
         SettingEntry(SettingsArea.Privacy, null, R.string.settings_privacy, R.string.settings_privacy_summary, keywords = R.string.search_kw_privacy),
         SettingEntry(SettingsArea.Privacy, Keys.PAUSE_HISTORY, R.string.history_pause, R.string.history_pause_summary, keywords = R.string.search_kw_pause_history),
         SettingEntry(SettingsArea.Privacy, Keys.CLEAR_HISTORY, R.string.history_clear, R.string.history_clear_summary, keywords = R.string.search_kw_clear_history),
+        SettingEntry(SettingsArea.Privacy, Keys.NOT_INTERESTED, R.string.not_interested, R.string.not_interested_summary, R.string.privacy_suggestions, R.string.search_kw_not_interested),
         // Backup and restore
         SettingEntry(SettingsArea.Backup, null, R.string.settings_backup, R.string.settings_backup_summary, keywords = R.string.search_kw_backup),
         SettingEntry(SettingsArea.Backup, Keys.BACKUP_NOW, R.string.backup_now, keywords = R.string.search_kw_backup),
@@ -156,6 +157,7 @@ internal object Keys {
     const val COMMENT_DOTS = "comment_dots"
     const val PAUSE_HISTORY = "pause_history"
     const val CLEAR_HISTORY = "clear_history"
+    const val NOT_INTERESTED = "not_interested"
     const val HIDDEN_PEOPLE = "hidden_people"
     const val BACKUP_NOW = "backup_now"
     const val RESTORE = "restore"

@@ -10,6 +10,7 @@ import com.daveans.frequency.core.model.ArtistRef
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.DownloadedVideo
+import com.daveans.frequency.core.model.NotInterested
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
@@ -45,8 +46,11 @@ interface MusicActions {
 
     fun showSongOptions(song: Song, extras: List<SongOptionExtra> = emptyList(), fromPlayer: Boolean = false)
 
-    /** Options for any item: a song's sheet, or play, queue, save and share for an album, playlist or artist. */
-    fun showItemOptions(item: BrowseItem) {
+    /**
+     * Options for any item: a song's sheet, or play, queue, save and share for an album, playlist or
+     * artist. [fromPage]: opened from the item's own page, so the row that opens it is left out.
+     */
+    fun showItemOptions(item: BrowseItem, fromPage: Boolean = false) {
         if (item is SongItem) showSongOptions(item.song)
     }
 
@@ -113,6 +117,9 @@ interface MusicActions {
 }
 
 val LocalMusicActions = staticCompositionLocalOf<MusicActions> { error("MusicActions not provided") }
+
+/** What the person marked "Not interested". Screens leave it out of whatever they suggest. */
+val LocalNotInterested = compositionLocalOf { NotInterested.NONE }
 
 /** Which songs are downloaded or downloading, for markers and the Download / Remove action. */
 @Immutable

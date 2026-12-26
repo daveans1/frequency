@@ -10,6 +10,11 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.67
+- New: Not interested now hides a song everywhere the app suggests music, not only in radio.
+- New: Mark albums and artists as Not interested from their menus.
+- New: Bring back anything you've hidden in Settings, under Listening history and privacy.
+
 ## 0.1.66
 - New: Lyrics light up word by word as they are sung, for songs where the timing is known.
 - New: Captions on music videos follow the words too, also in the small floating window.

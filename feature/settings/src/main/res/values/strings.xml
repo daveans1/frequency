@@ -50,7 +50,7 @@
     <string name="settings_comments">Comments</string>
     <string name="settings_comments_summary">Comment dots on the seek bar, hidden people</string>
     <string name="settings_privacy">Listening history and privacy</string>
-    <string name="settings_privacy_summary">Pause or clear what you\'ve played</string>
+    <string name="settings_privacy_summary">What you\'ve played, and music you\'ve hidden</string>
     <string name="settings_content">Home and search</string>
     <string name="settings_content_summary">Content language and country, video-only results</string>
     <string name="settings_group_listening">Listening</string>
@@ -115,6 +115,18 @@
     <string name="history_clear_confirm">Clear</string>
     <string name="history_cleared">Listening history cleared</string>
     <string name="settings_cancel">Cancel</string>
+    <string name="privacy_suggestions">Suggestions</string>
+    <string name="not_interested">Not interested</string>
+    <string name="not_interested_summary">Songs, albums and artists you don\'t want suggested</string>
+    <string name="not_interested_note">These stay off Home, Trending, mixes and radio. Search still finds them.</string>
+    <string name="not_interested_none">Nothing here. To hide a song, album or artist, open its menu and pick Not interested.</string>
+    <string name="not_interested_songs">Songs</string>
+    <string name="not_interested_albums">Albums</string>
+    <string name="not_interested_artists">Artists</string>
+    <string name="not_interested_unknown_song">A song you hid earlier</string>
+    <string name="not_interested_bring_back">Bring back</string>
+    <string name="not_interested_bring_back_label">Bring back %1$s</string>
+    <string name="not_interested_brought_back">%1$s can be suggested again</string>
     <string name="hidden_people">Hidden people</string>
     <string name="hidden_people_none">Nobody is hidden. Long-press a comment to hide someone.</string>
     <string name="hidden_people_show">Show again</string>
@@ -262,6 +274,7 @@
     <string name="search_kw_content_country">region location charts</string>
     <string name="search_kw_pause_history">incognito private tracking</string>
     <string name="search_kw_clear_history">delete erase remove recently played</string>
+    <string name="search_kw_not_interested">blocked hidden blacklist dislike unblock undo dismissed</string>
     <string name="search_kw_hidden_people">blocked muted users comments</string>
     <string name="search_kw_backup">export save copy file transfer</string>
     <string name="search_kw_restore">import load transfer new phone</string>
