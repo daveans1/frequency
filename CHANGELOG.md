@@ -17,6 +17,9 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - Improved: Sideways, the tabs move to the edge and every page shows more at once.
 - Fixed: Sideways, the sleep timer and account menu can be scrolled to their last row.
 
+## 0.1.75
+- Improved: Menus and lists take less work to bounce in, which helps slower phones.
+
 ## 0.1.74
 - Fixed: Turning the phone while lyrics are open no longer closes the app.
 

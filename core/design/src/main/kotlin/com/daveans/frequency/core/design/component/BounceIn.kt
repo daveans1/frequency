@@ -15,6 +15,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.IntrinsicMeasurable
@@ -172,6 +173,9 @@ class BounceWave(private val rise: Dp = SheetRise, still: Boolean = false) {
         layer.scaleX = size
         layer.scaleY = size
         layer.alpha = (since / FADE_S).coerceIn(0f, 1f)
+        // Fades what's in the row directly. The usual way draws every fading row to a picture of its own
+        // first, a dozen of them a frame, which a slow phone feels; over 120 ms they look the same.
+        layer.compositingStrategy = CompositingStrategy.ModulateAlpha
     }
 
     private fun Dp.toPx(density: Density) = with(density) { toPx() }
