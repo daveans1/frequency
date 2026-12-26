@@ -10,6 +10,9 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.71
+- Improved: Albums, playlists and Liked songs open more smoothly, without a stutter as the songs load.
+
 ## 0.1.70
 - New: Menus and popups bounce their rows into place, from your profile menu to a song's options.
 - New: See all lists, playlists, Downloads and history bounce in the same way when you open them.

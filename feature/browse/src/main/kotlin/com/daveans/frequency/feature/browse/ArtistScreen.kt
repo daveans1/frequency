@@ -75,7 +75,8 @@ internal class ArtistViewModel(private val id: String, private val deps: BrowseD
 @Composable
 internal fun ArtistScreen(id: String, deps: BrowseDependencies, onBack: () -> Unit) {
     val viewModel = viewModel(key = "artist-$id") { ArtistViewModel(id, deps) }
-    val load by viewModel.page.collectAsStateWithLifecycle()
+    val loaded by viewModel.page.collectAsStateWithLifecycle()
+    val load = loaded.onceOpened()
     val saved by viewModel.saved.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val actions = LocalMusicActions.current
