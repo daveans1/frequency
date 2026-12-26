@@ -1,8 +1,20 @@
 package com.daveans.frequency.core.innertube
 
 import java.time.LocalDate
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -61,5 +73,44 @@ class SongFactsTest {
             """{"microformat":{"microformatDataRenderer":{"publishDate":"2009-10-24T23:57:33-07:00"}}}""",
         ).jsonObject
         assertEquals(LocalDate.of(2009, 10, 24), SongFactsParsers.publishedDate(root))
+    }
+
+    /** YouTube Music answering with these descriptions and upload dates, by video id. */
+    private fun music(descriptions: Map<String, String>, published: String, songVersion: Pair<String, String>? = null): YouTubeMusic {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val sent = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+            val id = Json.parseToJsonElement(sent).jsonObject["videoId"]?.jsonPrimitive?.content
+            val answer = when {
+                !request.url.encodedPath.endsWith("/player") -> JsonObject(emptyMap())
+                request.url.host.startsWith("music.") -> buildJsonObject {
+                    putJsonObject("microformat") { putJsonObject("microformatDataRenderer") { put("publishDate", published) } }
+                }
+                else -> buildJsonObject { putJsonObject("videoDetails") { put("shortDescription", descriptions[id].orEmpty()) } }
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(answer.toString().toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        return YouTubeMusic(InnerTube(http, ContentLocale("en", "US"))).apply { songVersion?.let { (video, song) -> rememberSongVersion(video, song) } }
+    }
+
+    private fun delivered(vararg lines: String) = (listOf("Provided to YouTube by Columbia") + lines).joinToString("\n")
+
+    @Test
+    fun `a music video takes its release date from the song it links to`() = runTest {
+        val music = music(
+            mapOf("video" to "Official video", "song" to delivered("℗ 2013 Daft Life", "Released on: 2013-05-17")),
+            published = "2013-04-20",
+            songVersion = "video" to "song",
+        )
+        assertEquals(LocalDate.of(2013, 5, 17), music.songFacts("video").releaseDate)
+    }
+
+    @Test
+    fun `with only a year from the label, the upload date comes along as its own fact`() = runTest {
+        val facts = music(mapOf("song" to delivered("℗ 2013 Daft Life")), published = "2018-07-24").songFacts("song")
+        assertNull(facts.releaseDate)
+        assertEquals(2013, facts.releaseYear)
+        assertEquals(LocalDate.of(2018, 7, 24), facts.publishedDate)
     }
 }

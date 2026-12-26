@@ -105,7 +105,7 @@ Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, 
 - Tool row, icons only: **Lyrics** (quotation marks), **Up next** (queue), **Comments** (speech bubble with count), **More** (three dots).
 
 ### More (song options sheet)
-Song header, then three quick actions (Add to playlist, Download, Share), then Start radio, Go to album, Go to artist, Sleep timer, Equalizer, Song details (quality and source), Not interested.
+Song header, then three quick actions (Add to playlist, Download, Share), then Start radio, Go to album, Go to artist (with several artists, a second sheet asks which one; so does tapping the names on the player), Sleep timer, Equalizer, Song details (quality and source), Not interested.
 
 ### Comments
 A sheet over the player showing the song's **YouTube comments**: count, sort by Top / Newest / By time, and a small "Comments from: Song · Music video" switch as the first row of the list when the song has a linked music video (it scrolls away with the comments and changes only the comments shown; the app plays audio only and has no video player). Each comment shows avatar, name, the moment it mentions (if any, tap to jump), age, text, Reply and like. Names are small and grey so the comment itself leads (David, 11 December 2026). The composer is one line: the text, an "At 2:21" toggle (off by default, lit when on) and Send. When on, the comment starts with that time: it follows the song until you start typing, then stays put. "Posts publicly on YouTube as @handle" shows under the text from the moment the keyboard opens. Long-press a comment (or its three dots) for Report to YouTube, Hide this person (on this phone), Copy text, and Delete on your own. Anyone can read without signing in; the composer is then one line, "Sign in to post, reply and like", with Sign in.
@@ -250,7 +250,7 @@ These rules apply to every screen, in light and dark.
 
 **Text and colour**
 - Body text contrast at least 4.5:1; large titles at least 3:1. The player's cover tint is clamped (very light in light mode, very dark in dark mode) so text on it always passes, whatever the cover.
-- **Details lines (David's request, 25 December 2026):** facts under a title ("Album, Adele, 2011") are parted by a short thin line, never a dot. Strings still join them with " • "; `DetailsText` draws the line. Under a page's title the numbers and the maker are SemiBold in the text colour. Downloads, which is all counts, shows them as figures side by side: a big number over a small label (`HeaderStats`).
+- **Details lines (David's request, 25 December 2026):** facts under a title ("Album, Adele, 2011") are parted by a short thin line, never a dot. Strings still join them with " • "; `DetailsText` draws the line. Under a page's title the numbers and the maker are SemiBold in the text colour. Downloads, which is all counts, shows them as figures side by side: a big number over a small label (`HeaderStats`). A detail never breaks across rows: "1 hour, 13 minutes" moves to the next row whole.
 - Song titles wrap to two lines and then end with "…". No scrolling marquee text; it is hard to read and distracting.
 - Layouts are checked at 200% text size: titles wrap, rows grow taller, nothing clips.
 - "Reduce motion" in Android's settings turns off the card-stack animation and the cover tint fade.

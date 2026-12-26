@@ -371,15 +371,14 @@ private fun PlayerContent(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(song.title, style = FrequencyTheme.type.title, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val artistId = song.artists.firstNotNullOfOrNull { it.id }
                 Text(
                     song.artistsText,
                     style = FrequencyTheme.type.body,
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (artistId != null) {
-                        Modifier.clickable(onClickLabel = stringResource(R.string.player_open_artist, song.artistsText)) { actions.openArtist(artistId) }
+                    modifier = if (song.artists.any { it.id != null }) {
+                        Modifier.clickable(onClickLabel = stringResource(R.string.player_open_artist, song.artistsText)) { actions.chooseArtist(song.artists) }
                     } else {
                         Modifier
                     },

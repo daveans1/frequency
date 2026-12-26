@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.daveans.frequency.core.model.AlbumItem
 import com.daveans.frequency.core.model.ArtistItem
+import com.daveans.frequency.core.model.ArtistRef
 import com.daveans.frequency.core.model.BrowseItem
 import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.DownloadedVideo
@@ -14,6 +15,7 @@ import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Shelf
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
+import com.daveans.frequency.core.model.withPages
 
 /** An extra row in a song's options sheet that only makes sense where it was opened. */
 data class SongOptionExtra(
@@ -56,6 +58,11 @@ interface MusicActions {
 
     fun openAlbum(id: String)
     fun openArtist(id: String)
+
+    /** Opens the artist of a song or album, asking which one when several of them have a page. */
+    fun chooseArtist(artists: List<ArtistRef>) {
+        artists.withPages().firstOrNull()?.id?.let(::openArtist)
+    }
     fun openPlaylist(id: String)
     fun openMood(browseId: String, params: String?, title: String)
 

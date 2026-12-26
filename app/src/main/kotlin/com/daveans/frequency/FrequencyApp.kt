@@ -99,6 +99,7 @@ import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.model.SongItem
 import com.daveans.frequency.core.model.UserSettings
+import com.daveans.frequency.core.model.withPages
 import com.daveans.frequency.feature.browse.BrowseDependencies
 import com.daveans.frequency.feature.browse.PlaylistRoute
 import com.daveans.frequency.feature.browse.browseGraph
@@ -637,7 +638,7 @@ fun FrequencyApp(
                         },
                         startRadio = { actions.startRadio(song) },
                         goToAlbum = albumId?.let { id -> { actions.openAlbum(id) } },
-                        goToArtist = song.artists.firstNotNullOfOrNull { it.id }?.let { id -> { actions.openArtist(id) } },
+                        goToArtist = song.artists.withPages().takeIf { it.isNotEmpty() }?.let { artists -> { actions.chooseArtist(artists) } },
                         notInterested = {
                             container.appScope.launch {
                                 container.settingsRepository.update { s ->
@@ -657,6 +658,17 @@ fun FrequencyApp(
 
             actions.itemOptions?.let { item ->
                 ItemOptionsHost(item, actions, container)
+            }
+
+            actions.artistChoice?.let { artists ->
+                ArtistChoiceSheet(
+                    artists = artists,
+                    onPick = { id ->
+                        actions.artistChoice = null
+                        actions.openArtist(id)
+                    },
+                    onDismiss = { actions.artistChoice = null },
+                )
             }
 
             actions.songInfo?.let { song ->
@@ -808,7 +820,7 @@ private fun ItemOptionsHost(item: BrowseItem, actions: AppMusicActions, containe
                     actions.showMessage(if (save) savedText else removedText)
                 }
             },
-            goToArtist = (item as? AlbumItem)?.album?.artists?.firstNotNullOfOrNull { it.id }?.let { id -> { actions.openArtist(id) } },
+            goToArtist = (item as? AlbumItem)?.album?.artists?.withPages()?.takeIf { it.isNotEmpty() }?.let { artists -> { actions.chooseArtist(artists) } },
             open = { actions.open(item) },
         ),
         onDismiss = { actions.itemOptions = null },

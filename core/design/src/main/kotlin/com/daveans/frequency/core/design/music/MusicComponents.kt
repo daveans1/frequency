@@ -376,7 +376,7 @@ fun CollectionHeader(
                 color = colors.textSecondary,
                 strong = colors.text,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = 3,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
