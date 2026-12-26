@@ -10,6 +10,9 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.75
+- Improved: Menus and lists take less work to bounce in, which helps slower phones.
+
 ## 0.1.74
 - Fixed: Turning the phone while lyrics are open no longer closes the app.
 
