@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
@@ -122,7 +123,8 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
     var finding by rememberSaveable { mutableStateOf(false) }
     var showVideos by rememberSaveable { mutableStateOf(false) }
 
-    PageFrame(onBack = onBack) {
+    val listState = rememberLazyListState()
+    PageFrame(onBack = onBack, listState = listState) {
         val all = list ?: return@PageFrame
         val allDone = all.filter { it.state == DownloadState.Done }
         val videos = savedVideos.values.sortedByDescending { it.addedAt }
@@ -174,8 +176,9 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
             }
         }
         if (all.isNotEmpty() || videos.isNotEmpty()) {
-            item(key = "find") {
+            item(key = FIND_KEY) {
                 FindInListRow(
+                    listState = listState,
                     label = stringResource(R.string.downloads_find),
                     query = query,
                     onQueryChange = { query = it },
@@ -186,6 +189,7 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
         }
         if (onVideos) {
             videoItems(videos, shownVideos, doneVideos, source, query)
+            findSpace(finding, rows = shownVideos.size)
             return@PageFrame
         }
         if (all.isNotEmpty() && items.isEmpty()) {
@@ -241,6 +245,7 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
         item(key = "note") {
             DownloadsNote()
         }
+        findSpace(finding, rows = items.size)
     }
 }
 
