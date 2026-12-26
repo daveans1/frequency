@@ -254,6 +254,7 @@ These rules apply to every screen, in light and dark.
 - The comment dots above the seek bar are for looking only. Tapping near them seeks as usual, so a tiny dot can never be hit by mistake.
 - Swiping the cover skips only after a clear horizontal drag (a third of its width) or a sideways flick, so a vertical swipe to close the player or the system back gesture never skips a song by accident. Previous and next buttons stay visible.
 - Back (including Android 14's predictive back) closes sheets first, then the player, then goes back a screen.
+- **Back returns to exactly where you were (David's request, 26 December 2026):** the same page, scrolled to the same spot. Each tab keeps its own open pages; once those are done, Back goes to the tab you came from, with whatever was open on it. A page opened from the full player (its artist, album or source) goes back to the player, and to the comments if they were open. Each tab is gone back to once, so Back always leaves the app in the end.
 - Removing something (from the queue, a playlist, likes, history) shows an Undo snackbar for 5 seconds instead of asking "Are you sure?". Only actions that can't be undone ask for confirmation: Clear all history, Delete downloads, Delete account.
 - A light haptic tick on like, on a long press, and when a swipe-to-skip commits.
 

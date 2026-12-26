@@ -116,6 +116,7 @@ internal fun AlbumScreen(id: String, deps: BrowseDependencies, onBack: () -> Uni
 
     PageFrame(
         onBack = onBack,
+        ready = load is Load.Ready,
         refreshing = refreshing,
         onRefresh = viewModel::refresh,
         actions = {

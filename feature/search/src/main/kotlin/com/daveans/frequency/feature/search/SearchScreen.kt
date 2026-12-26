@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -79,6 +78,7 @@ import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.TabHeader
+import com.daveans.frequency.core.design.component.rememberPageListState
 import com.daveans.frequency.core.design.component.rememberPageSource
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.component.pullLead
@@ -115,8 +115,10 @@ fun NavGraphBuilder.searchScreen(
     youTube: YouTubeMusic,
     hideVideoOnly: () -> Boolean,
     onOpenAccount: () -> Unit,
+    tabBack: @Composable () -> Unit = {},
 ) {
     composable<SearchRoute> {
+        tabBack()
         val viewModel = viewModel { SearchViewModel(history, youTube, hideVideoOnly) }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         SearchScreen(
@@ -163,7 +165,9 @@ fun SearchScreen(
         (state.trending as? Trending.Loaded)?.chart?.songs.orEmpty().withIndex().filterNot { hidden.hides(it.value) }
     }
 
-    val listState = rememberLazyListState()
+    val listState = rememberPageListState(
+        ready = state.submittedQuery != null || state.trending != Trending.Loading || state.moods != Moods.Loading,
+    )
     // The titles of the moods and genres sections opened with "Show all".
     var openSections by rememberSaveable { mutableStateOf(emptyList<String>()) }
     // Recent searches take the page while the empty field is tapped, and only then (David, 26 December 2026).

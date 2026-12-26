@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Text
@@ -33,6 +32,7 @@ import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.OpeningPage
 import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.pullLead
+import com.daveans.frequency.core.design.component.rememberPageListState
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.LocalDockClearance
@@ -142,12 +142,14 @@ internal class PageLoader<T>(private val scope: CoroutineScope, private val fetc
 /**
  * The frame of a page opened from a tab: back (and optional actions) at the top, then a list
  * padded so its last row clears the dock. With the keyboard open, the list ends above it.
+ * [ready] is false while the page only shows a placeholder; see [rememberPageListState].
  */
 @Composable
 internal fun PageFrame(
     onBack: () -> Unit,
+    ready: Boolean,
     title: String? = null,
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState = rememberPageListState(ready),
     actions: @Composable () -> Unit = {},
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,

@@ -3,6 +3,7 @@ package com.daveans.frequency
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -34,6 +35,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -169,11 +172,38 @@ fun FrequencyApp(
     // The tab a page was opened from, so the dock keeps it selected on album and artist pages.
     var lastTab by rememberSaveable { mutableStateOf(TopLevel.Home) }
     if (currentTab != null && currentTab != lastTab) lastTab = currentTab
+    val playerSheet = rememberPlayerSheetState()
+    var showAccountMenu by rememberSaveable { mutableStateOf(false) }
+    var showUpNext by rememberSaveable { mutableStateOf(false) }
+    var showComments by rememberSaveable { mutableStateOf(false) }
+    val trail = rememberSaveable(saver = BackTrail.Saver) { BackTrail() }
+    /** Closes the player and the sheets over the page, and says what of it Back should bring back. */
+    fun uncoverPage(): Overlay {
+        val overlay = when {
+            !playerSheet.isExpanded -> Overlay.None
+            showComments -> Overlay.Comments
+            else -> Overlay.Player
+        }
+        showUpNext = false
+        showComments = false
+        showAccountMenu = false
+        playerSheet.collapse()
+        return overlay
+    }
     // Switching tabs can restore a tab straight onto one of its pages (an album opened from
     // Library, say), so the tab is remembered when it is chosen, not only when its root shows.
     fun selectTab(tab: TopLevel) {
+        trail.switchedTab(from = lastTab, to = tab, overlay = uncoverPage())
         lastTab = tab
         navController.navigateToTab(tab)
+    }
+    /** Opens a page with [open]. Opened from the player, Back from it returns to the player. */
+    fun openPage(open: () -> Unit) {
+        val overlay = uncoverPage()
+        val from = navController.currentBackStackEntry?.id
+        open()
+        val page = navController.currentBackStackEntry?.id
+        if (from != null && page != null) trail.openedPage(page, from, overlay)
     }
     var tourStep by rememberSaveable {
         mutableStateOf(if (newInstall && !settings.hasFinishedWelcome) TourStep.Welcome else null)
@@ -183,6 +213,7 @@ fun FrequencyApp(
         tourStep = step
         if (navController.currentDestination.isTab(step.tab)) return
         lastTab = step.tab
+        trail.forgetTabs()
         // Unlike a tap on the dock, this doesn't bring back pages that were open on the tab: the
         // tour shows the tab itself.
         navController.navigate(step.tab.route) {
@@ -190,9 +221,6 @@ fun FrequencyApp(
             launchSingleTop = true
         }
     }
-    var showAccountMenu by rememberSaveable { mutableStateOf(false) }
-    var showUpNext by rememberSaveable { mutableStateOf(false) }
-    var showComments by rememberSaveable { mutableStateOf(false) }
     var showSleepTimer by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
     val playerViewModel = viewModel { PlayerViewModel(container.playerConnection, container.libraryRepository) }
@@ -217,7 +245,23 @@ fun FrequencyApp(
     // Download progress shows in a notification; Android 13+ asks once, the first time.
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val playback by playerViewModel.state.collectAsStateWithLifecycle()
-    val playerSheet = rememberPlayerSheetState()
+    /** Puts the player back over a page Back returned to, if there is still something playing. */
+    fun coverPage(overlay: Overlay) {
+        if (overlay == Overlay.None || playerViewModel.state.value.current == null) return
+        playerSheet.expand()
+        showComments = overlay == Overlay.Comments
+    }
+    DisposableEffect(navController) {
+        var shown = navController.currentBackStackEntry?.id
+        val listener = NavController.OnDestinationChangedListener { controller, _, _ ->
+            val left = shown
+            val now = controller.currentBackStackEntry?.id
+            shown = now
+            if (left != null && now != null) coverPage(trail.leftPage(left, now))
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val messageArea = rememberMessageArea()
@@ -233,13 +277,7 @@ fun FrequencyApp(
             navController = navController,
             scope = scope,
             snackbar = snackbar,
-            onBeforeNavigate = {
-                // Opening a page from the player or a sheet closes them first.
-                showUpNext = false
-                showComments = false
-                showAccountMenu = false
-                playerSheet.collapse()
-            },
+            openPage = ::openPage,
             openTab = { tab ->
                 selectTab(
                     when (tab) {
@@ -287,7 +325,20 @@ fun FrequencyApp(
     val pageShiftPx = with(LocalDensity.current) { FrequencyMotion.PageShift.roundToPx() } * (if (rtl) -1 else 1)
     val pageTransitions = remember(pageOpenings, pageShiftPx) { PageTransitions(pageOpenings, pageShiftPx) }
     val openAccount = { showAccountMenu = true }
-    val findMusic = { navController.navigateToTab(TopLevel.Search) }
+    // Both remembered: the NavHost builds its pages again when something it is given changes.
+    val findMusic: () -> Unit = remember(navController) { { selectTab(TopLevel.Search) } }
+    // Part of each tab's page, so the page's own Back (closing recent searches) comes first.
+    val tabBack: @Composable () -> Unit = remember(navController) {
+        {
+            BackHandler(enabled = trail.hasEarlierTab && !playerSheet.isExpanded && tourStep == null) {
+                trail.previousTab()?.let { (tab, overlay) ->
+                    lastTab = tab
+                    navController.navigateToTab(tab)
+                    coverPage(overlay)
+                }
+            }
+        }
+    }
 
     // The daily update check found a new version: a banner with Update.
     val updateReady = stringResource(R.string.update_banner, "%s")
@@ -396,18 +447,21 @@ fun FrequencyApp(
                             notInterested = { container.settings.value.notInterested },
                             onOpenAccount = openAccount,
                             onFindMusic = findMusic,
+                            tabBack = tabBack,
                         )
                         searchScreen(
                             history = container.searchHistoryRepository,
                             youTube = container.youTubeMusic,
                             hideVideoOnly = { container.settings.value.hideVideoOnlyResults },
                             onOpenAccount = openAccount,
+                            tabBack = tabBack,
                         )
                         libraryScreen(
                             library = container.libraryRepository,
                             sync = container.syncManager,
                             onOpenAccount = openAccount,
                             onFindMusic = findMusic,
+                            tabBack = tabBack,
                         )
                         browseGraph(
                             deps = browseDeps,
@@ -473,10 +527,7 @@ fun FrequencyApp(
                     onOpenComments = { showComments = true },
                     onOpenSleepTimer = { showSleepTimer = true },
                     onOpenEqualizer = { showEqualizer = true },
-                    onTryAnotherMethod = {
-                        playerSheet.collapse()
-                        navController.navigate(StreamingMethodRoute)
-                    },
+                    onTryAnotherMethod = { openPage { navController.navigate(StreamingMethodRoute) } },
                     videoOptions = VideoOptions(
                         captions = settings.videoCaptions,
                         quality = settings.videoQuality,
@@ -532,11 +583,7 @@ fun FrequencyApp(
                     viewModel = commentsViewModel,
                     playerViewModel = playerViewModel,
                     posting = posting,
-                    onSignIn = {
-                        showComments = false
-                        playerSheet.collapse()
-                        navController.navigate(SignInRoute)
-                    },
+                    onSignIn = { openPage { navController.navigate(SignInRoute) } },
                     onDismiss = { showComments = false },
                 )
             }

@@ -42,7 +42,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.daveans.frequency.core.database.LibraryRepository
@@ -57,6 +60,7 @@ import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.TabHeader
 import com.daveans.frequency.core.design.component.pullLead
+import com.daveans.frequency.core.design.component.rememberPageListState
 import com.daveans.frequency.core.design.component.rememberPageSource
 import com.daveans.frequency.core.design.music.BrowseItemRow
 import com.daveans.frequency.core.design.music.LocalDownloads
@@ -76,7 +80,10 @@ import com.daveans.frequency.core.model.DownloadState
 import com.daveans.frequency.core.model.Playlist
 import com.daveans.frequency.core.model.PlaylistItem
 import com.daveans.frequency.core.model.QueueSource
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -98,10 +105,36 @@ fun NavGraphBuilder.libraryScreen(
     sync: LibrarySync,
     onOpenAccount: () -> Unit,
     onFindMusic: () -> Unit,
+    tabBack: @Composable () -> Unit = {},
 ) {
     composable<LibraryRoute> {
-        LibraryScreen(library = library, sync = sync, onOpenAccount = onOpenAccount, onFindMusic = onFindMusic)
+        tabBack()
+        val viewModel = viewModel { LibraryViewModel(library) }
+        LibraryScreen(viewModel = viewModel, library = library, sync = sync, onOpenAccount = onOpenAccount, onFindMusic = onFindMusic)
     }
+}
+
+/** Everything the Library page lists. */
+internal data class LibraryContents(
+    val likedCount: Int,
+    val localPlaylists: List<LocalPlaylist>,
+    val savedPlaylists: List<SavedPlaylist>,
+    val albums: List<Album>,
+    val artists: List<Artist>,
+) {
+    val isEmpty get() = likedCount == 0 && localPlaylists.isEmpty() && savedPlaylists.isEmpty() && albums.isEmpty() && artists.isEmpty()
+}
+
+internal class LibraryViewModel(library: LibraryRepository) : ViewModel() {
+    /** Null until all of it is read. Kept while another page is on top, so Back finds the list as it was. */
+    val contents: StateFlow<LibraryContents?> = combine(
+        library.likedCount(),
+        library.playlists(),
+        library.savedPlaylists(),
+        library.savedAlbums(),
+        library.savedArtists(),
+        ::LibraryContents,
+    ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
 private enum class LibraryFilter { All, Playlists, Albums, Artists }
@@ -116,18 +149,16 @@ private sealed interface Entry {
 }
 
 @Composable
-fun LibraryScreen(
+internal fun LibraryScreen(
+    viewModel: LibraryViewModel,
     library: LibraryRepository,
     sync: LibrarySync,
     onOpenAccount: () -> Unit,
     onFindMusic: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val likedCount by library.likedCount().collectAsStateWithLifecycle(initialValue = 0)
-    val localPlaylists by library.playlists().collectAsStateWithLifecycle(initialValue = emptyList())
-    val savedPlaylists by library.savedPlaylists().collectAsStateWithLifecycle(initialValue = emptyList())
-    val albums by library.savedAlbums().collectAsStateWithLifecycle(initialValue = emptyList())
-    val artists by library.savedArtists().collectAsStateWithLifecycle(initialValue = emptyList())
+    val contents by viewModel.contents.collectAsStateWithLifecycle()
+    val likedCount = contents?.likedCount ?: 0
     val signedIn by sync.signedIn.collectAsStateWithLifecycle()
     val syncing by sync.syncing.collectAsStateWithLifecycle()
     val actions = LocalMusicActions.current
@@ -142,18 +173,20 @@ fun LibraryScreen(
     val yourPlaylist = stringResource(R.string.library_your_playlist)
 
     val entries = buildList {
+        val shown = contents ?: return@buildList
         if (filter == LibraryFilter.All || filter == LibraryFilter.Playlists) {
-            localPlaylists.forEach { add(Entry.Local(it)) }
-            savedPlaylists.forEach { add(Entry.SavedList(it)) }
+            shown.localPlaylists.forEach { add(Entry.Local(it)) }
+            shown.savedPlaylists.forEach { add(Entry.SavedList(it)) }
         }
-        if (filter == LibraryFilter.All || filter == LibraryFilter.Albums) albums.forEach { add(Entry.SavedAlbum(it)) }
-        if (filter == LibraryFilter.All || filter == LibraryFilter.Artists) artists.forEach { add(Entry.SavedArtist(it)) }
+        if (filter == LibraryFilter.All || filter == LibraryFilter.Albums) shown.albums.forEach { add(Entry.SavedAlbum(it)) }
+        if (filter == LibraryFilter.All || filter == LibraryFilter.Artists) shown.artists.forEach { add(Entry.SavedArtist(it)) }
     }
-    val libraryEmpty = likedCount == 0 && localPlaylists.isEmpty() && savedPlaylists.isEmpty() && albums.isEmpty() && artists.isEmpty()
+    val listState = rememberPageListState(ready = contents != null)
 
     // A pull syncs while signed in to YouTube Music; otherwise it only bounces.
     RefreshBox(refreshing = syncing, onRefresh = if (signedIn) sync::syncNow else null, modifier = modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars),
@@ -219,7 +252,7 @@ fun LibraryScreen(
                     )
                 }
             }
-            if (libraryEmpty) {
+            if (contents?.isEmpty == true) {
                 item(key = "empty") {
                     EmptyState(
                         message = stringResource(R.string.library_empty_title),
@@ -228,7 +261,7 @@ fun LibraryScreen(
                         modifier = Modifier.padding(horizontal = pad, vertical = 8.dp),
                     )
                 }
-            } else if (entries.isEmpty()) {
+            } else if (contents != null && entries.isEmpty()) {
                 item(key = "nothing") {
                     Text(
                         stringResource(R.string.library_nothing_here),

@@ -77,7 +77,7 @@ internal fun MoodScreen(route: MoodRoute, deps: BrowseDependencies, onBack: () -
     val hidden = LocalNotInterested.current
 
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
-    PageFrame(onBack = onBack, title = title, refreshing = refreshing, onRefresh = viewModel::refresh) {
+    PageFrame(onBack = onBack, ready = load is Load.Ready, title = title, refreshing = refreshing, onRefresh = viewModel::refresh) {
         when (val state = load) {
             Load.Loading -> items(3) { ShelfPlaceholder(horizontalPadding = 0.dp) }
             Load.Failed -> item {
@@ -127,6 +127,7 @@ internal fun HistoryScreen(deps: BrowseDependencies, onBack: () -> Unit, onFindM
 
     PageFrame(
         onBack = onBack,
+        ready = history != null,
         title = title,
         actions = {
             Box {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
@@ -35,11 +34,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.daveans.frequency.core.database.DownloadRepository
 import com.daveans.frequency.core.design.component.Cover
 import com.daveans.frequency.core.design.component.DetailsText
 import com.daveans.frequency.core.design.component.EmptyState
@@ -48,6 +51,7 @@ import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.HeaderStat
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.SecondaryButton
+import com.daveans.frequency.core.design.component.rememberPageListState
 import com.daveans.frequency.core.design.component.videoThumbnail
 import com.daveans.frequency.core.design.music.CollectionHeader
 import com.daveans.frequency.core.design.music.CoverStyle
@@ -58,9 +62,13 @@ import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.model.DownloadState
+import com.daveans.frequency.core.model.DownloadedSong
 import com.daveans.frequency.core.model.DownloadedVideo
 import com.daveans.frequency.core.model.QueueSource
 import com.daveans.frequency.core.model.Song
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -106,13 +114,20 @@ internal fun DownloadAllButton(songs: List<Song>) {
     }
 }
 
+internal class DownloadsViewModel(downloads: DownloadRepository) : ViewModel() {
+    /** Null until read. Kept while another page is on top, so Back finds the list as it was. */
+    val list: StateFlow<List<DownloadedSong>?> = downloads.all().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val bytes: StateFlow<Long> = downloads.bytesUsed().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+}
+
 /** Every download: what is saved, what is still saving, and how much room it takes. */
 @Composable
 internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFindMusic: () -> Unit) {
     val actions = LocalMusicActions.current
     val context = LocalContext.current
-    val list by deps.downloads.all().collectAsStateWithLifecycle(initialValue = null)
-    val bytes by deps.downloads.bytesUsed().collectAsStateWithLifecycle(initialValue = 0L)
+    val viewModel = viewModel { DownloadsViewModel(deps.downloads) }
+    val list by viewModel.list.collectAsStateWithLifecycle()
+    val bytes by viewModel.bytes.collectAsStateWithLifecycle()
     val limitMb by deps.downloadLimitMb.collectAsStateWithLifecycle()
     val progress = LocalDownloads.current.progress
     val savedVideos = LocalDownloads.current.videos
@@ -123,8 +138,8 @@ internal fun DownloadsScreen(deps: BrowseDependencies, onBack: () -> Unit, onFin
     var finding by rememberSaveable { mutableStateOf(false) }
     var showVideos by rememberSaveable { mutableStateOf(false) }
 
-    val listState = rememberLazyListState()
-    PageFrame(onBack = onBack, listState = listState) {
+    val listState = rememberPageListState(ready = list != null)
+    PageFrame(onBack = onBack, ready = list != null, listState = listState) {
         val all = list ?: return@PageFrame
         val allDone = all.filter { it.state == DownloadState.Done }
         val videos = savedVideos.values.sortedByDescending { it.addedAt }

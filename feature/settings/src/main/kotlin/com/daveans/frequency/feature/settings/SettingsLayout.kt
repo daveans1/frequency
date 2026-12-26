@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import com.daveans.frequency.core.design.component.LocalRowInset
 import com.daveans.frequency.core.design.component.PageHeader
 import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.pullLead
+import com.daveans.frequency.core.design.component.rememberPageListState
 import com.daveans.frequency.core.design.theme.FrequencyDimens
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.design.theme.LocalDockClearance
@@ -54,16 +54,20 @@ import kotlinx.coroutines.flow.first
 internal val CardInset = 16.dp
 private val CardCorner = 20.dp
 
-/** A Settings page: back, title, an optional fixed [top] (the search field), then the groups. */
+/**
+ * A Settings page: back, title, an optional fixed [top] (the search field), then the groups.
+ * [ready] is false until rows that have to be read first are there.
+ */
 @Composable
 internal fun SettingsPage(
     title: String,
     onBack: () -> Unit,
     focus: String? = null,
     top: (@Composable () -> Unit)? = null,
+    ready: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
-    val listState = rememberLazyListState()
+    val listState = rememberPageListState(ready)
     // Opened from a search result: bring that setting into view (it lights itself up).
     if (focus != null) LaunchedEffect(focus) { listState.scrollToSetting(focus) }
     // Nothing to refresh here: a pull only bounces, as on every other page.
