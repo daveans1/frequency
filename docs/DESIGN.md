@@ -188,7 +188,8 @@ Motion explains where things come from and where they go. It never decorates, an
 
 **Navigation**
 - Switching tabs: a quick crossfade (150 ms), no slide, because tabs are side by side, not stacked. Each tab keeps its scroll position.
-- **Opening a page from a cover or card (David's request, 26 December 2026):** the page grows out of what you tapped in 320 ms. Its own cover starts exactly on the tapped cover and glides to its place while the page unfolds around it; the page behind dims to 40% and steps back to 96%. Back does the reverse in 260 ms, into the same cover. It covers albums, playlists, artists, Liked songs, Downloads and moods.
+- **Opening a page from a cover or card (David's request, 26 December 2026):** the page grows out of what you tapped in 320 ms. Its own cover starts exactly on the tapped cover and glides to its place while the page unfolds around it; the page behind stays still and dims to 40%. Back does the reverse in 260 ms, into the same cover. It covers albums, playlists, artists, Liked songs, Downloads and moods.
+  - **Smooth on any phone (David's report, 26 December 2026):** nothing slow is built while the page moves. The song list and anything that loads wait for the page to be open, behind placeholders that hold still. The page moves as one picture the phone only scales, and the one behind isn't drawn again.
   - The tapped cover shows on the page from the first frame, until the sharper one arrives.
   - If the page was scrolled so its cover is out of sight, the whole page shrinks into the tapped cover. If the phone was turned in between, the page only fades.
 - Opening a page any other way (See all, a menu, the player, Settings): it slides in a short way (about 24 dp) from the end edge while fading in. Going back reverses it.

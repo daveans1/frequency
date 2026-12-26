@@ -71,7 +71,8 @@ internal class MoodViewModel(private val route: MoodRoute, private val deps: Bro
 @Composable
 internal fun MoodScreen(route: MoodRoute, deps: BrowseDependencies, onBack: () -> Unit) {
     val viewModel = viewModel(key = "mood-${route.browseId}-${route.params}") { MoodViewModel(route, deps) }
-    val load by viewModel.page.collectAsStateWithLifecycle()
+    val loaded by viewModel.page.collectAsStateWithLifecycle()
+    val load = loaded.onceOpened()
     val actions = LocalMusicActions.current
     val title = (load as? Load.Ready)?.value?.title?.ifBlank { null } ?: route.title
     val source = QueueSource(title, QueueSource.Kind.Mood, null)

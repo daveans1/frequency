@@ -105,7 +105,8 @@ internal class AlbumViewModel(private val id: String, private val deps: BrowseDe
 @Composable
 internal fun AlbumScreen(id: String, deps: BrowseDependencies, onBack: () -> Unit) {
     val viewModel = viewModel(key = "album-$id") { AlbumViewModel(id, deps) }
-    val load by viewModel.page.collectAsStateWithLifecycle()
+    val loaded by viewModel.page.collectAsStateWithLifecycle()
+    val load = loaded.onceOpened()
     val saved by viewModel.saved.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val offline by viewModel.offline.collectAsStateWithLifecycle()
