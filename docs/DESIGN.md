@@ -185,7 +185,7 @@ Opens only when you try to comment or turn on sync. Says everything works withou
 ### Offline, empty and playback blocked
 - **Offline (Home):** a slim "You're offline. Showing downloads." banner, mood chips and Daily Mix greyed out with "Needs a connection", then Your downloads. The mini player keeps playing downloaded music.
 - **Empty (Library):** "Songs you like show up here" and "Find music". The dock has no mini player because nothing has played yet.
-- **Playback blocked (Player):** a card "Playback is down right now" with the reason in plain words, "Try another method" and "Play downloads". The play button becomes Try again.
+- **Playback blocked (Player):** a card "Playback is down right now" with the reason in plain words and "Try again". It shows only after the app has tried every streaming method several times by itself.
 
 ## Motion and gestures
 

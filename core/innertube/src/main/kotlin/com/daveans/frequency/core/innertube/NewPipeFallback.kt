@@ -32,7 +32,7 @@ class NewPipeFallback(private val http: OkHttpClient) : FallbackStreamSource {
                 signatureCipher = null,
                 mimeType = stream.format?.mimeType ?: "audio/unknown",
                 bitrate = if (stream.bitrate > 0) stream.bitrate else stream.averageBitrate * 1000,
-                contentLength = null,
+                contentLength = stream.itagItem?.contentLength?.takeIf { it > 0 },
             )
         }
     }

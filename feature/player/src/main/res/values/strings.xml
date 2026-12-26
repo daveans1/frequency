@@ -21,8 +21,8 @@
     <string name="player_seek">Song position</string>
     <string name="player_open">Open player</string>
     <string name="player_blocked_title">Playback is down right now</string>
-    <string name="player_blocked_detail">YouTube is blocking playback. Downloads still play.</string>
-    <string name="player_try_another">Try another method</string>
+    <string name="player_blocked_detail">YouTube is refusing every method. Downloads still play.</string>
+    <string name="player_age_restricted">YouTube keeps this song for signed-in adults</string>
     <string name="player_unavailable">This song isn\'t available</string>
     <string name="player_network_title">Connection problem</string>
     <string name="player_network_detail">Resumes when you\'re back online. Downloads still play.</string>

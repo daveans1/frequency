@@ -48,6 +48,7 @@ data class RemoteConfig(
 
         val DEFAULT_CLIENT_ORDER = listOf(
             "VISIONOS",
+            "IOS_PRODUCER",
             "WEB_REMIX",
             "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
             "TVHTML5",

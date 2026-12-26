@@ -50,24 +50,7 @@ class CanaryTest {
         val swapped = youTube.songVersionOf(OFFICIAL_VIDEO)
         println("Canary: music video $OFFICIAL_VIDEO -> song version $swapped")
 
-        val resolver = StreamResolver(player = youTube::player, clientOrder = { YouTubeClient.known.keys.toList() })
-        val results = resolver.plannedClients().map { client ->
-            val result = runCatching {
-                val response = youTube.player(client, SONG)
-                if (response is PlayerResponse.Playable) {
-                    val format = StreamResolver.pickFormat(response.formats.filter { it.url != null }, AudioQuality.High)
-                    if (format == null) "no direct audio url" else "HTTP ${probe(format.url!!)} itag ${format.itag}"
-                } else {
-                    (response as PlayerResponse.Blocked).let { "blocked ${it.status}: ${it.reason}" }
-                }
-            }.getOrElse { "error ${it.message}" }
-            println("Canary: client ${client.name}: $result")
-            client.name to result
-        }
-        assertTrue(
-            "No client returned a working audio stream",
-            results.any { it.second.startsWith("HTTP 2") },
-        )
+        streamsWork()
 
         dump("search_all.json") {
             innerTube.post(YouTubeClient.WEB_REMIX, "search") { put("query", "Daft Punk Get Lucky") }
@@ -80,6 +63,28 @@ class CanaryTest {
         dump("suggestions.json") {
             innerTube.post(YouTubeClient.WEB_REMIX, "music/get_search_suggestions") { put("input", "daft pu") }
         }
+    }
+
+    @Test
+    fun `streaming methods give links that play`() = runBlocking {
+        assumeTrue("Canary only runs with -Pcanary", enabled)
+        streamsWork()
+    }
+
+    /** Every method on its own, so one that YouTube has shut out is noticed while others still work. */
+    private suspend fun streamsWork() {
+        val clients = YouTubeClient.known.values.filter { it.givesDirectUrls }.map { client ->
+            client.name to runCatching {
+                when (val answer = youTube.player(client, SONG)) {
+                    is PlayerResponse.Playable -> report(answer.formats)
+                    is PlayerResponse.Blocked -> "blocked ${answer.status}: ${answer.reason}"
+                }
+            }
+        }
+        val newPipe = StreamResolver.FALLBACK_NAME to runCatching { report(NewPipeFallback(http).audioFormats(SONG)) }
+        val results = (clients + newPipe).map { (name, result) -> name to result.getOrElse { "error $it" } }
+        results.forEach { (name, result) -> println("Canary: method $name: $result") }
+        assertTrue("No method returned a working audio stream", results.any { it.second.startsWith("HTTP 2") })
     }
 
     @Test
@@ -118,6 +123,12 @@ class CanaryTest {
         dump("artist.json") { innerTube.post(YouTubeClient.WEB_REMIX, "browse") { put("browseId", artistId) } }
         dump("watch_comments.json") { innerTube.post(YouTubeClient.WEB, "next") { put("videoId", OFFICIAL_VIDEO) } }
         dump("comments_page.json") { innerTube.post(YouTubeClient.WEB, "next") { put("continuation", start.token) } }
+    }
+
+    private fun report(formats: List<AudioFormat>): String {
+        val format = StreamResolver.pickFormat(formats.filter { it.url != null }, AudioQuality.High) ?: return "no direct audio url"
+        val code = runCatching { "HTTP ${probe(format.url!!)}" }.getOrElse { "link not reachable: ${it.message}" }
+        return "$code itag ${format.itag}, ${format.contentLength} bytes, of ${formats.map { it.itag }}"
     }
 
     /** Asks for the first bytes of a stream; 200 or 206 means it really plays. */

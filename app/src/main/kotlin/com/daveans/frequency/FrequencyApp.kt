@@ -134,7 +134,6 @@ import com.daveans.frequency.feature.settings.AccountMenuSheet
 import com.daveans.frequency.feature.settings.AccountSummary
 import com.daveans.frequency.feature.settings.AppInfo
 import com.daveans.frequency.feature.settings.ChannelChoice
-import com.daveans.frequency.feature.settings.StreamingMethodRoute
 import com.daveans.frequency.feature.settings.SettingsExtras
 import com.daveans.frequency.feature.settings.SettingsRoute
 import com.daveans.frequency.feature.settings.SignInRoute
@@ -526,7 +525,6 @@ fun FrequencyApp(
                     onOpenComments = { showComments = true },
                     onOpenSleepTimer = { showSleepTimer = true },
                     onOpenEqualizer = { showEqualizer = true },
-                    onTryAnotherMethod = { openPage { navController.navigate(StreamingMethodRoute) } },
                     covered = showUpNext || showComments || showSleepTimer || showEqualizer || actions.options != null,
                     videoOptions = VideoOptions(
                         captions = settings.videoCaptions,

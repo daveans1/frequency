@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -129,7 +127,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.daveans.frequency.core.design.component.FilledRoundButton
 import com.daveans.frequency.core.design.component.FrequencyIconButton
-import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.SecondaryButton
 import com.daveans.frequency.core.design.component.miniPlayerCard
 import com.daveans.frequency.core.design.music.LocalMusicActions
@@ -165,7 +162,6 @@ fun PlayerOverlay(
     onOpenComments: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenEqualizer: () -> Unit,
-    onTryAnotherMethod: () -> Unit,
     videoOptions: VideoOptions = VideoOptions(),
     /** A sheet (Up next, Comments, a song's options) is open over the player. */
     covered: Boolean = false,
@@ -330,7 +326,6 @@ fun PlayerOverlay(
                     onOpenLyrics = { showLyrics = true },
                     onOpenSleepTimer = onOpenSleepTimer,
                     onOpenEqualizer = onOpenEqualizer,
-                    onTryAnotherMethod = onTryAnotherMethod,
                     // The inline video gives way to fullscreen, and isn't loaded under open lyrics.
                     showVideo = !fullscreen && lyricsOffset > 0f,
                     onFullscreen = ::openFullscreen,
@@ -443,7 +438,6 @@ private fun PlayerContent(
     onOpenLyrics: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenEqualizer: () -> Unit,
-    onTryAnotherMethod: () -> Unit,
     showVideo: Boolean,
     onFullscreen: () -> Unit,
     lyrics: LyricsViewModel,
@@ -505,7 +499,7 @@ private fun PlayerContent(
                 val error = state.error
                 if (error != null) {
                     Box(Modifier.graphicsLayer { revealBeside(morph, MorphPart.Progress) }) {
-                        ErrorCard(error, onRetry = connection::retry, onTryAnother = onTryAnotherMethod, onSkip = connection::next)
+                        ErrorCard(error, onRetry = connection::retry, onSkip = connection::next)
                     }
                 } else {
                     Box(Modifier.graphicsLayer { moveSeekBar(morph) }) {
@@ -1092,9 +1086,8 @@ private fun LikeButton(liked: Boolean, onToggle: () -> Unit) {
 }
 
 /** Takes the seek bar's place when the song can't play. Kept low, so the cover keeps its size. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ErrorCard(error: PlaybackError, onRetry: () -> Unit, onTryAnother: () -> Unit, onSkip: () -> Unit) {
+internal fun ErrorCard(error: PlaybackError, onRetry: () -> Unit, onSkip: () -> Unit) {
     val tryAgain = stringResource(R.string.player_try_again)
     Column(
         Modifier
@@ -1106,14 +1099,10 @@ internal fun ErrorCard(error: PlaybackError, onRetry: () -> Unit, onTryAnother: 
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         when (error) {
-            PlaybackError.Blocked -> {
-                ErrorText(stringResource(R.string.player_blocked_title), stringResource(R.string.player_blocked_detail))
-                // Buttons move to a second line on narrow screens instead of squeezing their text.
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryButton(stringResource(R.string.player_try_another), onTryAnother)
-                    SecondaryButton(tryAgain, onRetry)
-                }
-            }
+            PlaybackError.Blocked ->
+                ErrorWithButton(stringResource(R.string.player_blocked_title), stringResource(R.string.player_blocked_detail), tryAgain, onRetry)
+            PlaybackError.AgeRestricted ->
+                ErrorWithButton(stringResource(R.string.player_age_restricted), null, stringResource(R.string.player_next), onSkip)
             PlaybackError.Unavailable ->
                 ErrorWithButton(stringResource(R.string.player_unavailable), null, stringResource(R.string.player_next), onSkip)
             PlaybackError.Offline ->

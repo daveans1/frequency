@@ -133,6 +133,9 @@ sealed interface PlaybackError {
     /** This song is no longer on YouTube. */
     data object Unavailable : PlaybackError
 
+    /** YouTube only plays this song to signed-in adults. */
+    data object AgeRestricted : PlaybackError
+
     /** No connection. */
     data object Offline : PlaybackError
 
@@ -445,7 +448,8 @@ class PlayerConnection(private val context: Context) {
                 currentIndex = if (queue.isEmpty()) -1 else index,
                 queue = queue,
                 isPlaying = c.isPlaying,
-                isBuffering = c.playbackState == Player.STATE_BUFFERING,
+                isBuffering = c.playbackState == Player.STATE_BUFFERING ||
+                    c.sessionExtras.getString(PlaybackService.EXTRA_ERROR) == PlaybackService.ERROR_RETRYING,
                 durationMs = c.duration.takeIf { it > 0 } ?: c.currentMediaItem?.toSong()?.durationMs ?: 0L,
                 durationKnown = c.duration > 0,
                 shuffle = c.shuffleModeEnabled,
@@ -509,6 +513,9 @@ class PlayerConnection(private val context: Context) {
         when (c.sessionExtras.getString(PlaybackService.EXTRA_ERROR)) {
             PlaybackService.ERROR_BLOCKED -> return PlaybackError.Blocked
             PlaybackService.ERROR_UNAVAILABLE -> return PlaybackError.Unavailable
+            PlaybackService.ERROR_AGE_RESTRICTED -> return PlaybackError.AgeRestricted
+            // Still being tried: nothing to tell yet.
+            PlaybackService.ERROR_RETRYING -> return null
         }
         val error = c.playerError ?: return null
         return when {

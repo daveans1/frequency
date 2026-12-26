@@ -34,7 +34,7 @@ class StreamResolverTest {
     }
 
     @Test
-    fun `a client that fails twice is skipped for a while`() = runTest {
+    fun `a client that fails twice goes last for a while`() = runTest {
         var time = 0L
         val resolver = StreamResolver(
             player = { client, id -> if (client.name == "VISIONOS") throw InnerTubeException("down", 403) else playable(id) },
@@ -43,9 +43,9 @@ class StreamResolverTest {
         )
         resolver.reportPlaybackFailure("VISIONOS")
         resolver.reportPlaybackFailure("VISIONOS")
-        assertEquals(listOf("ANDROID_VR", "IOS"), resolver.plannedClients().map { it.name })
+        assertEquals(listOf("ANDROID_VR", "IOS", "VISIONOS"), resolver.plannedClients().map { it.name })
         time += StreamResolver.UNHEALTHY_FOR_MS + 1
-        assertTrue(resolver.plannedClients().any { it.name == "VISIONOS" })
+        assertEquals(order, resolver.plannedClients().map { it.name })
     }
 
     @Test
@@ -89,9 +89,83 @@ class StreamResolverTest {
     }
 
     @Test
-    fun `a pinned client is the only one tried`() {
-        val resolver = StreamResolver(player = { _, id -> playable(id) }, clientOrder = { order }, pinnedClient = { "ANDROID_VR" })
-        assertEquals(listOf("ANDROID_VR"), resolver.plannedClients().map { it.name })
+    fun `a picked client goes first and the others follow`() = runTest {
+        val resolver = StreamResolver(
+            player = { client, id -> if (client.name == "ANDROID_VR") throw InnerTubeException("refused", 403) else playable(id) },
+            clientOrder = { order },
+            pinnedClient = { "ANDROID_VR" },
+        )
+        assertEquals(listOf("ANDROID_VR", "VISIONOS", "IOS"), resolver.plannedClients().map { it.name })
+        assertEquals("VISIONOS", resolver.resolve("song", AudioQuality.High).source)
+    }
+
+    @Test
+    fun `clients that failed lately are still tried when nothing else works`() = runTest {
+        val resolver = StreamResolver(player = { _, id -> playable(id) }, clientOrder = { order }, fallback = failingFallback)
+        order.forEach { name -> repeat(2) { resolver.reportPlaybackFailure(name) } }
+        assertEquals("VISIONOS", resolver.resolve("song", AudioQuality.High).source)
+    }
+
+    @Test
+    fun `the backup library goes before clients that failed lately`() = runTest {
+        val resolver = StreamResolver(
+            player = { _, id -> playable(id) },
+            clientOrder = { order },
+            fallback = object : FallbackStreamSource {
+                override suspend fun audioFormats(videoId: String) = listOf(opus)
+            },
+        )
+        order.forEach { name -> repeat(2) { resolver.reportPlaybackFailure(name) } }
+        assertEquals(StreamResolver.FALLBACK_NAME, resolver.resolve("song", AudioQuality.High).source)
+    }
+
+    @Test
+    fun `a client whose links are refused goes last, though it keeps answering`() = runTest {
+        val resolver = StreamResolver(player = { _, id -> playable(id) }, clientOrder = { order })
+        repeat(2) {
+            assertEquals("VISIONOS", resolver.resolve("song$it", AudioQuality.High).source)
+            resolver.reportPlaybackFailure("VISIONOS")
+        }
+        assertEquals("ANDROID_VR", resolver.resolve("song3", AudioQuality.High).source)
+        // A link that opens clears its name.
+        resolver.reportPlaybackWorked("VISIONOS")
+        assertTrue(resolver.plannedClients().take(2).any { it.name == "VISIONOS" })
+    }
+
+    @Test
+    fun `a backup library this phone can't run doesn't stop the chain`() = runTest {
+        val resolver = StreamResolver(
+            player = { _, _ -> throw InnerTubeException("blocked", 403) },
+            clientOrder = { order },
+            fallback = object : FallbackStreamSource {
+                override suspend fun audioFormats(videoId: String): List<AudioFormat> = throw NoSuchMethodError("too new")
+            },
+            piped = object : FallbackStreamSource {
+                override suspend fun audioFormats(videoId: String) = listOf(aac)
+            },
+            pipedEnabled = { true },
+        )
+        assertEquals(StreamResolver.PIPED_NAME, resolver.resolve("x", AudioQuality.High).source)
+    }
+
+    @Test
+    fun `a song one client doesn't have is asked from the next`() = runTest {
+        val resolver = StreamResolver(
+            player = { client, id -> if (client.name == "VISIONOS") PlayerResponse.Blocked("ERROR", "Video unavailable") else playable(id) },
+            clientOrder = { order },
+        )
+        assertEquals("ANDROID_VR", resolver.resolve("kids", AudioQuality.High).source)
+    }
+
+    @Test
+    fun `a song goes on in the format it started in`() = runTest {
+        val resolver = StreamResolver(player = { _, id -> playable(id) }, clientOrder = { order })
+        assertEquals(140, resolver.resolve("x", AudioQuality.High, preferItag = 140).format.itag)
+        assertEquals(251, resolver.resolve("x", AudioQuality.High, preferItag = 999).format.itag)
+    }
+
+    private val failingFallback = object : FallbackStreamSource {
+        override suspend fun audioFormats(videoId: String): List<AudioFormat> = throw IOException("down")
     }
 
     @Test

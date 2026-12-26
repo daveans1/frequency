@@ -7,6 +7,8 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -14,8 +16,6 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.daveans.frequency.core.innertube.AudioQuality
 import com.daveans.frequency.core.innertube.ResolvedStream
 import com.daveans.frequency.core.innertube.ResolvedVideo
-import com.daveans.frequency.core.innertube.StreamResolver
-import com.daveans.frequency.core.innertube.StreamUnavailableException
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.IOException
@@ -31,10 +31,7 @@ internal class StreamDataSourceFactory(
     private val context: Context,
     private val deps: PlaybackDependencies,
 ) {
-    private val links = ConcurrentHashMap<String, ResolvedStream>()
-
-    /** Songs whose current link failed and must be fetched again, avoiding that source. */
-    private val avoid = ConcurrentHashMap<String, MutableSet<String>>()
+    private val links = Links(fresh = false) { deps.currentQuality() }
 
     /** Loudness YouTube reported for each song resolved this session, for volume normalizing. */
     val loudness = ConcurrentHashMap<String, Double>()
@@ -57,7 +54,7 @@ internal class StreamDataSourceFactory(
     fun create(): DataSource.Factory {
         val streaming = CacheDataSource.Factory()
             .setCache(cache(context))
-            .setUpstreamDataSourceFactory(resolving { deps.currentQuality() })
+            .setUpstreamDataSourceFactory(MethodSwitchingDataSource.Factory(OkHttpDataSource.Factory(deps.okHttpClient), links))
             .setCacheKeyFactory(KEYS)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         return CacheDataSource.Factory()
@@ -73,20 +70,9 @@ internal class StreamDataSourceFactory(
      * A music video's sound and picture are two downloads, each with links of its own.
      */
     fun forDownloads(): DataSource.Factory {
-        val upstream = OkHttpDataSource.Factory(deps.okHttpClient)
-        return ResolvingDataSource.Factory(upstream) { spec ->
-            if (spec.uri.videoPart() != null) {
-                resolveVideoPart(spec, download = true)
-            } else {
-                resolve(spec, AudioQuality.High, true, downloadLinks)
-            }
-        }
-    }
-
-    private fun resolving(fresh: Boolean = false, quality: () -> AudioQuality): DataSource.Factory {
-        val upstream = OkHttpDataSource.Factory(deps.okHttpClient)
-        val map = if (fresh) downloadLinks else links
-        return ResolvingDataSource.Factory(upstream) { spec -> resolve(spec, quality(), fresh, map) }
+        // Songs get their link from the inner source; video parts are given theirs here.
+        val upstream = MethodSwitchingDataSource.Factory(OkHttpDataSource.Factory(deps.okHttpClient), downloadLinks)
+        return ResolvingDataSource.Factory(upstream) { spec -> resolveVideoPart(spec, download = true) }
     }
 
     // ---- music videos ----
@@ -158,8 +144,6 @@ internal class StreamDataSourceFactory(
                         links.audio.loudnessDb?.let { db -> loudness[videoId] = db }
                         if (!download) onResolved?.invoke(videoId)
                     }
-                } catch (e: StreamUnavailableException) {
-                    throw IOException("${e.kind.name}: ${e.message}", e)
                 } catch (e: IOException) {
                     throw e
                 } catch (e: Exception) {
@@ -180,38 +164,54 @@ internal class StreamDataSourceFactory(
             .build()
     }
 
-    /** Called by the service when a link stopped working (for example HTTP 403). */
-    fun invalidate(songId: String) {
-        val stale = links.remove(songId) ?: return
-        deps.streamResolver.reportPlaybackFailure(stale.source)
-        avoid.getOrPut(songId) { ConcurrentHashMap.newKeySet() } += stale.source
-    }
-
     /**
      * Downloads keep their own links: one download must read every range from the same format,
      * and a download starts with a fresh link (from position 0).
      */
-    private val downloadLinks = ConcurrentHashMap<String, ResolvedStream>()
+    private val downloadLinks = Links(fresh = true) { AudioQuality.High }
 
-    private fun resolve(spec: DataSpec, quality: AudioQuality, fresh: Boolean, map: ConcurrentHashMap<String, ResolvedStream>): DataSpec {
-        val songId = spec.uri.songId() ?: return spec
-        val cached = map[songId]
-            ?.takeIf { !fresh || spec.position > 0 }
-            ?.takeIf { it.expiresAtMs == null || it.expiresAtMs!! - System.currentTimeMillis() > MARGIN_MS }
-        val stream = cached ?: try {
+    /** One reader's links by song, and the methods YouTube refused for each. */
+    private inner class Links(private val fresh: Boolean, private val quality: () -> AudioQuality) : SongLinks {
+        private val current = ConcurrentHashMap<String, ResolvedStream>()
+
+        /** Methods whose links were refused for a song, passed over until every method was tried. */
+        private val avoid = ConcurrentHashMap<String, MutableSet<String>>()
+
+        /** The format a download is being saved in. */
+        private val formats = ConcurrentHashMap<String, Int>()
+
+        operator fun get(songId: String): ResolvedStream? = current[songId]
+
+        override fun linkFor(songId: String, position: Long): ResolvedStream {
+            if (fresh && position == 0L) {
+                current.remove(songId)
+                formats.remove(songId)
+            }
+            val started = if (fresh) formats[songId] else cachedItag(songId)
+            val stream = current[songId]
+                ?.takeIf { it.expiresAtMs == null || it.expiresAtMs!! - System.currentTimeMillis() > MARGIN_MS }
+                ?: fetch(songId, started)
+            if (fresh) {
+                if (started != null && started != stream.format.itag) throw FormatChangedException(songId)
+                formats[songId] = stream.format.itag
+            } else {
+                keepOneFormat(songId, stream)
+            }
+            return stream
+        }
+
+        private fun fetch(songId: String, started: Int?): ResolvedStream = try {
             runBlocking {
                 // A music video is swapped for its studio song version when YouTube Music links one.
                 val playId = deps.youTubeMusic.songVersionOf(songId)
-                deps.streamResolver.resolve(playId, quality, avoid[songId].orEmpty())
+                deps.streamResolver.resolve(playId, quality(), avoid[songId]?.toSet().orEmpty(), started)
             }.also { stream ->
-                map[songId] = stream
+                current[songId] = stream
                 stream.loudnessDb?.let { db ->
                     if (loudness.put(songId, db) == null) onLoudness?.invoke(songId)
                 }
                 if (!fresh) onResolved?.invoke(songId)
             }
-        } catch (e: StreamUnavailableException) {
-            throw IOException("${e.kind.name}: ${e.message}", e)
         } catch (e: IOException) {
             throw e
         } catch (e: Exception) {
@@ -219,20 +219,64 @@ internal class StreamDataSourceFactory(
             // never a reason for the app to close.
             throw IOException("Unexpected: ${e.javaClass.simpleName}: ${e.message}", e)
         }
-        val length = stream.format.contentLength
-        return spec.buildUpon()
-            .setUri(stream.url)
-            .apply {
-                // Ask for the remaining bytes explicitly; YouTube throttles open-ended requests.
-                if (length != null && spec.length == androidx.media3.common.C.LENGTH_UNSET.toLong()) {
-                    setLength(length - spec.position)
-                }
-            }
-            .build()
+
+        override fun refused(songId: String, stream: ResolvedStream) {
+            current.remove(songId, stream)
+            // A link that was fine for a while has run out, or the phone moved to another network:
+            // the same method can give a new one. A link refused at once is the method's failure.
+            if (System.currentTimeMillis() - stream.resolvedAtMs > STALE_AFTER_MS) return
+            deps.streamResolver.reportPlaybackFailure(stream.source)
+            avoid.getOrPut(songId) { ConcurrentHashMap.newKeySet() } += stream.source
+        }
+
+        override fun worked(songId: String, stream: ResolvedStream) = deps.streamResolver.reportPlaybackWorked(stream.source)
+
+        override fun gaveUp(songId: String) {
+            avoid.remove(songId)
+            current.remove(songId)
+        }
     }
+
+    /** The format the playback cache holds part of [songId] in; null when it holds none, or doesn't say. */
+    private fun cachedItag(songId: String): Int? {
+        val cache = cache(context)
+        if (cache.getCachedSpans(songId).isEmpty()) return null
+        return cache.getContentMetadata(songId).get(ITAG, 0L).toInt().takeIf { it > 0 }
+    }
+
+    /**
+     * The cache joins the parts of a song by their place in the file, so all of them must be from
+     * the same format. Going on in another one means starting over, which the service does.
+     */
+    private fun keepOneFormat(songId: String, stream: ResolvedStream) {
+        val cache = cache(context)
+        val cached = cachedItag(songId)
+        val sameFormat = when {
+            cached != null -> cached == stream.format.itag
+            cache.getCachedSpans(songId).isEmpty() -> true
+            // Kept by a version that didn't note the format: two formats never have the same size.
+            else -> {
+                val size = ContentMetadata.getContentLength(cache.getContentMetadata(songId))
+                size <= 0 || stream.format.contentLength == null || size == stream.format.contentLength
+            }
+        }
+        if (!sameFormat) throw FormatChangedException(songId)
+        if (cached == null) {
+            cache.applyContentMetadataMutations(songId, ContentMetadataMutations().set(ITAG, stream.format.itag.toLong()))
+        }
+    }
+
+    /** Drops what the playback cache holds of [songId]. Downloads are elsewhere and stay. */
+    fun forgetCached(songId: String) = cache(context).removeResource(songId)
 
     companion object {
         private const val MARGIN_MS = 10 * 60 * 1000L
+
+        /** A link refused after this long had simply run out. */
+        private const val STALE_AFTER_MS = 5 * 60 * 1000L
+
+        /** The format (YouTube's itag) of a song in the playback cache. */
+        private const val ITAG = "frequency.itag"
         private const val STREAM_KEY_PREFIX = "stream:"
         private const val CACHE_BYTES = 256L * 1024 * 1024
 
