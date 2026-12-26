@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.daveans.frequency.core.design.component.SectionHeader
+import com.daveans.frequency.core.design.component.rememberPageSource
 import com.daveans.frequency.core.design.theme.FrequencyMotion
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -173,11 +174,13 @@ private fun ShowAllButton(section: String, count: Int, expanded: Boolean, onClic
 @Composable
 private fun BrowseTile(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = FrequencyTheme.colors
+    val source = rememberPageSource(20.dp)
     Column(
         modifier = modifier
+            .then(source.modifier)
             .clip(FrequencyShapes.Card)
             .background(colors.surface)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClick = source.opening(onClick))
             .heightIn(min = 84.dp)
             .padding(top = 13.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.SpaceBetween,

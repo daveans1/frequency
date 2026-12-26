@@ -57,6 +57,7 @@ import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.TabHeader
 import com.daveans.frequency.core.design.component.pullLead
+import com.daveans.frequency.core.design.component.rememberPageSource
 import com.daveans.frequency.core.design.music.BrowseItemRow
 import com.daveans.frequency.core.design.music.LocalDownloads
 import com.daveans.frequency.core.design.music.LocalMusicActions
@@ -382,12 +383,14 @@ private fun CollectionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val source = rememberPageSource(20.dp)
     Column(
         modifier = modifier
+            .then(source.modifier)
             .nowPlayingGlow(20.dp, matches = playing)
             .clip(FrequencyShapes.Card)
             .background(FrequencyTheme.colors.surface)
-            .clickable(onClick = onClick)
+            .clickable(onClick = source.opening(onClick))
             .padding(16.dp),
     ) {
         Box(

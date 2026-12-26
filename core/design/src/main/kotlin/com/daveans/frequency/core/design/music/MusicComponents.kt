@@ -54,7 +54,10 @@ import com.daveans.frequency.core.design.component.HeaderStats
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.SongRow
+import com.daveans.frequency.core.design.component.pageCover
+import com.daveans.frequency.core.design.component.rememberPageSource
 import com.daveans.frequency.core.design.component.resizeThumbnail
+import com.daveans.frequency.core.design.component.tappedCover
 import com.daveans.frequency.core.design.theme.BrandColors
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -169,18 +172,20 @@ fun BrowseItemRow(
 ) {
     val colors = FrequencyTheme.colors
     val actions = LocalMusicActions.current
+    val coverUrl = resizeThumbnail(item.thumbnailUrl, 120)
+    val source = rememberPageSource(SmallCorner, round = item is ArtistItem, coverUrl = coverUrl)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { actions.longPress(item) })
+            .combinedClickable(onClick = source.opening(onClick), onLongClick = onLongClick ?: { actions.longPress(item) })
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Cover(
-            resizeThumbnail(item.thumbnailUrl, 120),
-            Modifier.nowPlayingGlow(if (item is ArtistItem) 26.dp else SmallCorner, small = true) { it.isItem(item) },
+            coverUrl,
+            source.modifier.nowPlayingGlow(if (item is ArtistItem) 26.dp else SmallCorner, small = true) { it.isItem(item) },
             size = 52.dp,
             shape = if (item is ArtistItem) CircleShape else FrequencyShapes.Small,
         )
@@ -210,16 +215,18 @@ fun ItemTile(
 ) {
     val colors = FrequencyTheme.colors
     val round = item is ArtistItem
+    val coverUrl = resizeThumbnail(item.thumbnailUrl, 400)
+    val source = rememberPageSource(CardCorner, round = round, coverUrl = coverUrl)
     Column(
         modifier
             .width(width)
             // No clip here: a rounded clip cut the first letter of the subtitle's bottom line.
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(onClick = source.opening(onClick), onLongClick = onLongClick),
         horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         Cover(
-            resizeThumbnail(item.thumbnailUrl, 400),
-            Modifier.nowPlayingGlow(if (round) width / 2 else CardCorner) { it.isItem(item) },
+            coverUrl,
+            source.modifier.nowPlayingGlow(if (round) width / 2 else CardCorner) { it.isItem(item) },
             size = width,
             shape = if (round) CircleShape else FrequencyShapes.Card,
         )
@@ -343,11 +350,13 @@ fun CollectionHeader(
     secondaryActions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = FrequencyTheme.colors
+    val previewUrl = tappedCover()?.url
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         val coverModifier = Modifier
             .fillMaxWidth(0.62f)
             .widthIn(max = 280.dp)
             .aspectRatio(1f)
+            .pageCover()
             .nowPlayingGlow(if (coverStyle == CoverStyle.Round) 140.dp else CardCorner) { source != null && it.isSource(source) }
         // An empty collection (Liked songs, Downloads) shows its own icon instead of a blank tile.
         if (emptyIcon != null && coverUrls.all { it == null }) {
@@ -355,8 +364,8 @@ fun CollectionHeader(
                 Icon(emptyIcon, contentDescription = null, tint = colors.text, modifier = Modifier.fillMaxSize(0.34f))
             }
         } else when (coverStyle) {
-            CoverStyle.Round -> Cover(coverUrls.firstOrNull()?.let { resizeThumbnail(it, 600) }, coverModifier, size = null, shape = CircleShape)
-            CoverStyle.Square -> Cover(coverUrls.firstOrNull()?.let { resizeThumbnail(it, 600) }, coverModifier, size = null, shape = FrequencyShapes.Card)
+            CoverStyle.Round -> Cover(coverUrls.firstOrNull()?.let { resizeThumbnail(it, 600) }, coverModifier, size = null, shape = CircleShape, previewUrl = previewUrl)
+            CoverStyle.Square -> Cover(coverUrls.firstOrNull()?.let { resizeThumbnail(it, 600) }, coverModifier, size = null, shape = FrequencyShapes.Card, previewUrl = previewUrl)
             CoverStyle.Mosaic -> Mosaic(coverUrls, coverModifier)
         }
         Spacer(Modifier.height(16.dp))
@@ -427,11 +436,23 @@ private fun Mosaic(urls: List<String?>, modifier: Modifier) {
     }
 }
 
-/** Shown while a collection page loads. */
+/** Shown while a collection page loads, with the cover that was tapped to open it, if one was. */
 @Composable
 fun CollectionPlaceholder(modifier: Modifier = Modifier) {
+    val tapped = tappedCover()
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Placeholder(Modifier.fillMaxWidth(0.62f).widthIn(max = 280.dp).aspectRatio(1f), FrequencyShapes.Card)
+        val coverModifier = Modifier.fillMaxWidth(0.62f).widthIn(max = 280.dp).aspectRatio(1f).pageCover()
+        if (tapped != null) {
+            Cover(
+                resizeThumbnail(tapped.url, 600),
+                coverModifier,
+                size = null,
+                shape = if (tapped.round) CircleShape else FrequencyShapes.Card,
+                previewUrl = tapped.url,
+            )
+        } else {
+            Placeholder(coverModifier, FrequencyShapes.Card)
+        }
         Spacer(Modifier.height(16.dp))
         Placeholder(Modifier.fillMaxWidth(0.6f).height(28.dp))
         Spacer(Modifier.height(8.dp))

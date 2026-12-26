@@ -79,6 +79,7 @@ import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.SectionHeader
 import com.daveans.frequency.core.design.component.TabHeader
+import com.daveans.frequency.core.design.component.rememberPageSource
 import com.daveans.frequency.core.design.component.resizeThumbnail
 import com.daveans.frequency.core.design.component.pullLead
 import com.daveans.frequency.core.design.music.BrowseItemRow
@@ -371,6 +372,8 @@ private fun LazyListScope.results(
 private fun TopResultCard(item: BrowseItem, onOpen: () -> Unit, onPlay: (() -> Unit)?, onMore: (() -> Unit)?) {
     val colors = FrequencyTheme.colors
     val actions = LocalMusicActions.current
+    val coverUrl = resizeThumbnail(item.thumbnailUrl, 240)
+    val source = rememberPageSource(14.dp, round = item is ArtistItem, coverUrl = coverUrl)
     Column(Modifier.padding(vertical = 8.dp)) {
         Text(stringResource(R.string.search_top_result), style = FrequencyTheme.type.label, color = colors.textSecondary)
         Row(
@@ -379,14 +382,14 @@ private fun TopResultCard(item: BrowseItem, onOpen: () -> Unit, onPlay: (() -> U
                 .fillMaxWidth()
                 .clip(FrequencyShapes.Card)
                 .background(colors.surface)
-                .combinedClickable(onClick = onOpen, onLongClick = { actions.longPress(item) })
+                .combinedClickable(onClick = source.opening(onOpen), onLongClick = { actions.longPress(item) })
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Cover(
-                resizeThumbnail(item.thumbnailUrl, 240),
-                Modifier.nowPlayingGlow(if (item is ArtistItem) 36.dp else 14.dp, small = true) { it.isItem(item) },
+                coverUrl,
+                source.modifier.nowPlayingGlow(if (item is ArtistItem) 36.dp else 14.dp, small = true) { it.isItem(item) },
                 size = 72.dp,
                 shape = if (item is ArtistItem) CircleShape else FrequencyShapes.Small,
             )

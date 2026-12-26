@@ -30,6 +30,7 @@ import androidx.navigation.toRoute
 import com.daveans.frequency.core.database.DownloadRepository
 import com.daveans.frequency.core.database.LibraryRepository
 import com.daveans.frequency.core.design.component.FrequencyIconButton
+import com.daveans.frequency.core.design.component.OpeningPage
 import com.daveans.frequency.core.design.component.RefreshBox
 import com.daveans.frequency.core.design.component.pullLead
 import com.daveans.frequency.core.design.theme.FrequencyDimens
@@ -80,26 +81,28 @@ fun NavGraphBuilder.browseGraph(
     onFindMusic: () -> Unit,
 ) {
     composable<AlbumRoute> { entry ->
-        AlbumScreen(id = entry.toRoute<AlbumRoute>().id, deps = deps, onBack = onBack)
+        OpeningPage(entry.id) { AlbumScreen(id = entry.toRoute<AlbumRoute>().id, deps = deps, onBack = onBack) }
     }
     composable<ArtistRoute> { entry ->
-        ArtistScreen(id = entry.toRoute<ArtistRoute>().id, deps = deps, onBack = onBack)
+        OpeningPage(entry.id) { ArtistScreen(id = entry.toRoute<ArtistRoute>().id, deps = deps, onBack = onBack) }
     }
     composable<PlaylistRoute> { entry ->
-        PlaylistScreen(id = entry.toRoute<PlaylistRoute>().id, deps = deps, onBack = onBack, onFindMusic = onFindMusic)
+        OpeningPage(entry.id) {
+            PlaylistScreen(id = entry.toRoute<PlaylistRoute>().id, deps = deps, onBack = onBack, onFindMusic = onFindMusic)
+        }
     }
     composable<MoodRoute> { entry ->
         val route = entry.toRoute<MoodRoute>()
-        MoodScreen(route = route, deps = deps, onBack = onBack)
+        OpeningPage(entry.id) { MoodScreen(route = route, deps = deps, onBack = onBack) }
     }
     composable<ShelfRoute> { entry ->
-        ShelfScreen(route = entry.toRoute<ShelfRoute>(), deps = deps, onBack = onBack)
+        OpeningPage(entry.id) { ShelfScreen(route = entry.toRoute<ShelfRoute>(), deps = deps, onBack = onBack) }
     }
-    composable<HistoryRoute> {
-        HistoryScreen(deps = deps, onBack = onBack, onFindMusic = onFindMusic)
+    composable<HistoryRoute> { entry ->
+        OpeningPage(entry.id) { HistoryScreen(deps = deps, onBack = onBack, onFindMusic = onFindMusic) }
     }
-    composable<DownloadsRoute> {
-        DownloadsScreen(deps = deps, onBack = onBack, onFindMusic = onFindMusic)
+    composable<DownloadsRoute> { entry ->
+        OpeningPage(entry.id) { DownloadsScreen(deps = deps, onBack = onBack, onFindMusic = onFindMusic) }
     }
 }
 

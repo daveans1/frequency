@@ -10,7 +10,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.compose.LocalPlatformContext
 import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.SubcomposeAsyncImageContent
+import coil3.request.ImageRequest
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 
 /**
@@ -25,6 +28,8 @@ fun Cover(
     shape: Shape = FrequencyShapes.Small,
     /** Tried when [url] fails, for example when a video has no max-resolution frame. */
     fallbackUrl: String? = null,
+    /** The same image at another size, shown while [url] loads if it's still in memory. */
+    previewUrl: String? = null,
 ) {
     val sized = if (size != null) modifier.size(size) else modifier
     if (url == null) {
@@ -33,10 +38,20 @@ fun Cover(
     }
     Box(sized.clip(shape)) {
         SubcomposeAsyncImage(
-            model = url,
+            model = if (previewUrl == null) {
+                url
+            } else {
+                ImageRequest.Builder(LocalPlatformContext.current).data(url).placeholderMemoryCacheKey(previewUrl).build()
+            },
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            loading = { CoverPlaceholder(Modifier.fillMaxSize(), size = size ?: 56.dp, shape = shape) },
+            loading = { state ->
+                if (state.painter != null) {
+                    SubcomposeAsyncImageContent()
+                } else {
+                    CoverPlaceholder(Modifier.fillMaxSize(), size = size ?: 56.dp, shape = shape)
+                }
+            },
             error = {
                 if (fallbackUrl != null && fallbackUrl != url) {
                     Cover(fallbackUrl, Modifier.fillMaxSize(), size = null, shape = shape)

@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import com.daveans.frequency.core.database.LibraryRepository
+import com.daveans.frequency.core.design.component.PageOpenings
 import com.daveans.frequency.core.design.music.MusicActions
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.model.AlbumItem
@@ -58,6 +59,8 @@ class AppMusicActions(
     private val openTab: (Tab) -> Unit,
     /** Asks for the notification permission (Android 13+) the first time something downloads. */
     private val requestNotifications: () -> Unit,
+    /** Which pages grow out of the cover or card that was tapped. */
+    private val pageOpenings: PageOpenings,
 ) : MusicActions {
 
     enum class Tab { Home, Search, Library }
@@ -190,7 +193,9 @@ class AppMusicActions(
 
     private fun navigate(route: Any) {
         onBeforeNavigate()
+        val from = navController.currentBackStackEntry?.id
         navController.navigate(route)
+        navController.currentBackStackEntry?.let { pageOpenings.opened(it.id, from) }
     }
 
     override fun openAlbum(id: String) = navigate(AlbumRoute(id))
