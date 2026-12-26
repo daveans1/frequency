@@ -27,8 +27,8 @@ android {
 
     defaultConfig {
         applicationId = "com.daveans.frequency"
-        versionCode = 57
-        versionName = "0.1.56"
+        versionCode = 58
+        versionName = "0.1.57"
     }
 
     signingConfigs {
