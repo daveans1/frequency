@@ -139,6 +139,8 @@ data class LyricsEntity(
     @PrimaryKey val songId: String,
     /** Synced lines as "timeMs<TAB>text" per line, or null. */
     val synced: String? = null,
+    /** Each synced line's words as "startMs,endMs,from,to" joined by ";", one row per line, or null when no line has any (v5). */
+    val words: String? = null,
     val plain: String? = null,
     /** Where they came from (LRCLIB, LyricFind…), or null when none were found. */
     val source: String? = null,

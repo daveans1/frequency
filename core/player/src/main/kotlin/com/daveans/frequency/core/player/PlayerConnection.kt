@@ -159,12 +159,18 @@ class PlayerConnection(private val context: Context) {
     private var connecting = false
 
     /** Current position, ticking while someone collects it and music plays. */
-    val positionMs: Flow<Long> = flow {
+    val positionMs: Flow<Long> = positionEvery(250)
+
+    /** The same, as often as asked while music plays: words in lyrics need finer steps. */
+    fun positionEvery(ms: Long): Flow<Long> = flow {
         while (true) {
-            emit(controller?.currentPosition ?: 0L)
-            delay(if (controller?.isPlaying == true) 250 else 1000)
+            emit(positionNow())
+            delay(if (controller?.isPlaying == true) ms else 1000)
         }
     }
+
+    /** The position this very moment, for something drawn anew on every frame. */
+    fun positionNow(): Long = controller?.currentPosition ?: 0L
 
     fun connect() {
         if (controller != null || connecting) return

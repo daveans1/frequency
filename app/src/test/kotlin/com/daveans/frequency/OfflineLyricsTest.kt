@@ -1,6 +1,7 @@
 package com.daveans.frequency
 
 import android.app.Application
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -22,6 +23,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,6 +33,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -44,6 +47,9 @@ class OfflineLyricsTest {
 
     @Volatile private var lrcLibUp = true
     @Volatile private var youTubeUp = true
+
+    /** Titles LRCLIB knows the time of each word for. */
+    private val wordTimed = mutableSetOf<String>()
 
     /** Titles LRCLIB always fails on. */
     private val broken = mutableSetOf<String>()
@@ -68,6 +74,10 @@ class OfflineLyricsTest {
         }
         if (!lrcLibUp || title in broken) throw IOException("no answer")
         if (title.startsWith("Unknown")) return if (url.encodedPath == "/api/get") 404 to "{}" else 200 to "[]"
+        if (title in wordTimed) {
+            val file = "version: '1.0'\\nlines:\\n- text: One two\\n  start_ms: 1000\\n  words:\\n  - {text: 'One ', start_ms: 1000}\\n  - {text: two, start_ms: 1500}"
+            return 200 to """{"hasWordSync":true,"syncedLyrics":"[00:01.00]One two","lyricsfile":"$file"}""".let { if (url.encodedPath == "/api/get") it else "[$it]" }
+        }
         val row = """{"syncedLyrics":"[00:01.00]$title line","plainLyrics":"$title line"}"""
         return 200 to if (url.encodedPath == "/api/get") row else "[$row]"
     }
@@ -179,5 +189,62 @@ class OfflineLyricsTest {
         assertTrue(sync(song("a"), videos = listOf(video)))
         assertEquals(listOf("200", "250"), lengths.toList())
         assertTrue(lyrics.saved("clip")!!.settled)
+    }
+
+    @Test
+    fun `word times are saved for offline, and looked for again in lyrics without them after a month`() = runBlocking<Unit> {
+        assertTrue(sync(song("a")))
+        wordTimed += "a"
+        assertTrue(sync(song("a")))
+        assertFalse("asked this month already", lyrics.saved("a")!!.lyrics!!.hasWords)
+
+        cache.put(cache.get("a")!!.copy(fetchedAt = System.currentTimeMillis() - 31L * 24 * 60 * 60 * 1000))
+        assertEquals("still shown meanwhile", "a line", lyrics.saved("a")!!.lyrics!!.synced!!.single().text)
+        assertTrue(sync(song("a")))
+        lrcLibUp = false
+        youTubeUp = false
+        val line = lyrics.saved("a")!!.lyrics!!.synced!!.single()
+        assertEquals(listOf("One", "two"), line.words.map { line.text.substring(it.start, it.end) })
+        assertEquals(listOf(1_000L, 1_500L), line.words.map { it.timeMs })
+        assertTrue(lyrics.saved("a")!!.settled)
+    }
+
+    @Test
+    fun `better lyrics on the phone are never replaced by less`() = runBlocking<Unit> {
+        assertTrue(sync(song("a")))
+        cache.put(cache.get("a")!!.copy(fetchedAt = 0))
+        lyricsTab = "MPLYt_1"
+        assertTrue(sync(song("a", "Unknown")))
+        assertEquals("a line", lyrics.saved("a")!!.lyrics!!.synced!!.single().text)
+        assertTrue(lyrics.saved("a")!!.settled)
+    }
+
+    @Test
+    fun `an update keeps saved lyrics and asks for the timed ones again`() = runBlocking<Unit> {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val file = context.getDatabasePath("before-words.db").apply { parentFile!!.mkdirs() }
+        val schema = JSONObject(File("../core/database/schemas/${FrequencyDatabase::class.java.name}/4.json").readText()).getJSONObject("database")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            val tables = schema.getJSONArray("entities")
+            for (i in 0 until tables.length()) {
+                val table = tables.getJSONObject(i)
+                fun make(sql: String) = old.execSQL(sql.replace("\${TABLE_NAME}", table.getString("tableName")))
+                make(table.getString("createSql"))
+                val indices = table.optJSONArray("indices")
+                for (j in 0 until (indices?.length() ?: 0)) make(indices!!.getJSONObject(j).getString("createSql"))
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) old.execSQL(setup.getString(i))
+            old.execSQL("INSERT INTO lyrics (songId, synced, source, fetchedAt) VALUES ('timed', '1000\tHello', 'LRCLIB', 5), ('plain', NULL, 'LyricFind', 5)")
+            old.version = 4
+        }
+        val updated = Room.databaseBuilder(context, FrequencyDatabase::class.java, file.name).build()
+        try {
+            val cache = LyricsCache(updated)
+            assertEquals(LyricsEntity("timed", synced = "1000\tHello", source = "LRCLIB", fetchedAt = 0), cache.get("timed"))
+            assertEquals(5L, cache.get("plain")!!.fetchedAt)
+        } finally {
+            updated.close()
+        }
     }
 }

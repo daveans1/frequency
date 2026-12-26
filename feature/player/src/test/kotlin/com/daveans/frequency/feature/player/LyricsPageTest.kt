@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
@@ -20,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.LyricLine
+import com.daveans.frequency.core.innertube.LyricWord
 import com.daveans.frequency.core.model.ArtistRef
 import com.daveans.frequency.core.model.Song
 import org.junit.Assert.assertEquals
@@ -62,11 +66,27 @@ class LyricsPageTest {
         assertTrue("Lines behind the controls are $behind", behind in 35..110)
     }
 
-    /** The brightest red in a band of rows. The page behind is a dark 24. */
-    private fun brightest(bitmap: Bitmap, from: Int, to: Int): Int =
-        (from until to).maxOf { y -> (0 until bitmap.width).maxOf { x -> android.graphics.Color.red(bitmap.getPixel(x, y)) } }
+    @Test
+    fun `only the words sung so far are lit`() {
+        val text = "Light then dark"
+        val timed = LyricLine(0, text, listOf(LyricWord(0, 500, 0, 5), LyricWord(500, 1_000, 6, 10), LyricWord(5_000, 6_000, 11, 15)))
+        var now by mutableLongStateOf(3_000L)
+        show(current = 0, lines = listOf(timed), position = { now })
+        val box = rule.onNodeWithText(text).getUnclippedBoundsInRoot()
+        fun Bitmap.lit(from: Int, to: Int) = brightest(this, (box.top.value * 2).toInt(), (box.bottom.value * 2).toInt(), from..to)
+        val half = picture()
+        val sung = half.lit(40, 100)
+        val coming = half.lit(330, 420)
+        assertTrue("Sung is $sung, still to come $coming", sung > 225 && coming in 120..175)
+        now = 9_000
+        assertTrue(picture().lit(330, 420) > 225)
+    }
 
-    private fun show(current: Int) {
+    /** The brightest red in a band of rows. The page behind is a dark 24. */
+    private fun brightest(bitmap: Bitmap, from: Int, to: Int, across: IntRange = 0 until bitmap.width): Int =
+        (from until to).maxOf { y -> across.maxOf { x -> android.graphics.Color.red(bitmap.getPixel(x, y)) } }
+
+    private fun show(current: Int, lines: List<LyricLine> = this.lines, position: () -> Long = { lines[current].timeMs }) {
         rule.setContent {
             view = LocalView.current
             FrequencyTheme(darkTheme = true) {
@@ -74,7 +94,7 @@ class LyricsPageTest {
                     LyricsPage(
                         header = { LyricsHeader(Song("s", "Texas Is Blue", listOf(ArtistRef(null, "Ella"))), onClose = {}) },
                         controls = { Box(Modifier.fillMaxWidth().height(150.dp)) },
-                    ) { bars -> SyncedLines(lines, current, "LRCLIB", bars, onSeek = { sought = it }) }
+                    ) { bars -> SyncedLines(lines, current, "LRCLIB", bars, onSeek = { sought = it }, position = position) }
                 }
             }
         }
