@@ -164,7 +164,17 @@ class LyricsPageTest {
             FrequencyTheme(darkTheme = true) {
                 Box(Modifier.fillMaxSize().background(Color(0xFF182030))) {
                     LyricsPage(
-                        header = { LyricsHeader(Song("s", "Texas Is Blue", listOf(ArtistRef(null, "Ella"))), onClose = {}, sideways = sideways.value) },
+                        header = {
+                            LyricsHeader(
+                                Song("s", "Texas Is Blue", listOf(ArtistRef(null, "Ella"))),
+                                full = true,
+                                isPlaying = true,
+                                onTogglePlay = {},
+                                onToggleFull = {},
+                                onClose = {},
+                                sideways = sideways.value,
+                            )
+                        },
                         controls = { Box(Modifier.testTag("controls").fillMaxWidth().height(150.dp)) },
                         sideways = sideways.value,
                     ) { bars -> SyncedLines(lines, current, "LRCLIB", bars, onSeek = { sought = it }, position = position) }

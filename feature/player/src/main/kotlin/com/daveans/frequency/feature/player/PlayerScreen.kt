@@ -7,7 +7,6 @@ import android.media.audiofx.AudioEffect
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -69,7 +68,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,9 +90,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -120,7 +115,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -140,7 +134,6 @@ import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.player.PlaybackError
 import com.daveans.frequency.core.player.PlaybackState
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -168,13 +161,13 @@ fun PlayerOverlay(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val song = state.current
-    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    val lyricsSheet = rememberLyricsSheetState()
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     val sideways = isSideways()
-    BackHandler(enabled = sheet.isExpanded && !showLyrics) { sheet.collapse() }
-    // Back on the lyrics returns to the song front, not out of the player.
-    BackHandler(enabled = sheet.isExpanded && showLyrics) { showLyrics = false }
-    if (!sheet.isVisible && showLyrics && !sheet.isExpanded) showLyrics = false
+    BackHandler(enabled = sheet.isExpanded && !lyricsSheet.isOpen) { sheet.collapse() }
+    // Back on the lyrics goes from the full screen to half and then to the song front, not out of the player.
+    BackHandler(enabled = sheet.isExpanded && lyricsSheet.isOpen) { lyricsSheet.back() }
+    if (!sheet.isVisible && lyricsSheet.isOpen && !sheet.isExpanded) lyricsSheet.drop()
     // Fullscreen ends with the video: the switch went back to Song, or the next song has none.
     if (fullscreen && (song == null || !state.video.wanted || !state.video.available || !sheet.isExpanded)) fullscreen = false
     // Built a moment after the mini player shows, out of sight. Building it takes longer than a
@@ -195,7 +188,7 @@ fun PlayerOverlay(
         closesUpright = sideways
         fullscreen = true
     }
-    val videoInView = sheet.isExpanded && !showLyrics && !covered && state.video.playing
+    val videoInView = sheet.isExpanded && !lyricsSheet.isOpen && !covered && state.video.playing
     var wasSideways by remember { mutableStateOf(sideways) }
     LaunchedEffect(sideways) {
         if (sideways == wasSideways) return@LaunchedEffect
@@ -229,8 +222,6 @@ fun PlayerOverlay(
     }
 
     val tint by rememberPlayerTint(song.thumbnailUrl, tintFromCover)
-    val scope = rememberCoroutineScope()
-    val reduceMotion = rememberReduceMotion()
     val morph = sheet.morph
     val colors = FrequencyTheme.colors
     // Held sideways everything has to fit in very little height, so very large text grows less there.
@@ -246,53 +237,7 @@ fun PlayerOverlay(
             .drawBehind { if (visible) drawRect(Color.Black, alpha = 0.3f * sheet.fraction) },
     ) {
         val height = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        // Lyrics are a layer over Now playing: 0 is fully open, [height] is closed. Swiping it
-        // down (from anywhere, or past the top of the lines) or Back slides it off and shows
-        // the song front again; only a swipe on the front collapses the player.
-        var lyricsOffset by remember { mutableFloatStateOf(if (showLyrics) 0f else height) }
-        var lyricsJob by remember { mutableStateOf<Job?>(null) }
-        fun slideLyrics(open: Boolean, velocity: Float = 0f) {
-            lyricsJob?.cancel()
-            val target = if (open) 0f else height
-            if (reduceMotion) {
-                lyricsOffset = target
-                return
-            }
-            lyricsJob = scope.launch {
-                animate(lyricsOffset, target, velocity, spring(dampingRatio = 0.9f, stiffness = 450f)) { value, _ -> lyricsOffset = value }
-            }
-        }
-        LaunchedEffect(showLyrics) { slideLyrics(showLyrics) }
-        // A new height (rotation, split screen) keeps closed lyrics fully off screen.
-        LaunchedEffect(height) { if (!showLyrics) lyricsOffset = height }
-        fun dragLyrics(delta: Float): Float {
-            lyricsJob?.cancel()
-            val next = (lyricsOffset + delta).coerceIn(0f, height)
-            val used = next - lyricsOffset
-            lyricsOffset = next
-            return used
-        }
-        fun releaseLyrics(velocity: Float) {
-            val close = velocity > LYRICS_FLING || (velocity > -LYRICS_FLING && lyricsOffset > height * 0.25f)
-            if (close && showLyrics) showLyrics = false else slideLyrics(open = !close, velocity = velocity)
-        }
-        val lyricsScroll = remember(height) {
-            object : NestedScrollConnection {
-                // Pulled down past the first line: the rest moves the layer.
-                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-                    if (available.y > 0f && source == NestedScrollSource.UserInput) Offset(0f, dragLyrics(available.y)) else Offset.Zero
-
-                // While the layer is pulled down, an upward drag lifts it back before scrolling.
-                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
-                    if (available.y < 0f && lyricsOffset > 0f) Offset(0f, dragLyrics(available.y)) else Offset.Zero
-
-                override suspend fun onPreFling(available: Velocity): Velocity {
-                    if (lyricsOffset <= 0f) return Velocity.Zero
-                    releaseLyrics(available.y)
-                    return available
-                }
-            }
-        }
+        lyricsSheet.Fit(height, sideways)
 
         Box(
             Modifier
@@ -323,37 +268,23 @@ fun PlayerOverlay(
                     onCollapse = sheet::collapse,
                     onOpenUpNext = onOpenUpNext,
                     onOpenComments = onOpenComments,
-                    onOpenLyrics = { showLyrics = true },
+                    onOpenLyrics = lyricsSheet::open,
                     onOpenSleepTimer = onOpenSleepTimer,
                     onOpenEqualizer = onOpenEqualizer,
-                    // The inline video gives way to fullscreen, and isn't loaded under open lyrics.
-                    showVideo = !fullscreen && lyricsOffset > 0f,
+                    // The inline video gives way to fullscreen, and isn't loaded under lyrics that hide it.
+                    showVideo = !fullscreen && lyricsSheet.offset > 0f,
                     onFullscreen = ::openFullscreen,
                     lyrics = lyrics,
                     videoOptions = videoOptions,
                 )
             }
             MiniPictures(morph, title, artist)
-            if (lyricsOffset < height) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            translationY = lyricsOffset
-                            // Closing the player from here: the lyrics clear first, then the rest moves.
-                            alpha = smooth(sheet.fraction, 0.6f, 1f)
-                        }
-                        .background(tint)
-                        .nestedScroll(lyricsScroll)
-                        .draggable(
-                            orientation = Orientation.Vertical,
-                            state = rememberDraggableState { delta -> dragLyrics(delta) },
-                            onDragStopped = { velocity -> releaseLyrics(velocity) },
-                        ),
-                ) {
+            if (lyricsSheet.isShown) {
+                // Closing the player from here: the lyrics clear first, then the rest moves.
+                LyricsSheet(lyricsSheet, tint, alpha = { smooth(sheet.fraction, 0.6f, 1f) }) {
                     LyricsBackdrop(song.thumbnailUrl, tint)
                     CompositionLocalProvider(LocalDensity provides density) {
-                        LyricsContent(lyrics = lyrics, player = viewModel, state = state, song = lyricsSong, sideways = sideways, onClose = { showLyrics = false })
+                        LyricsContent(lyrics = lyrics, player = viewModel, state = state, song = lyricsSong, sideways = sideways, sheet = lyricsSheet)
                     }
                 }
             }
@@ -1162,7 +1093,6 @@ fun openPhoneEqualizer(context: Context, audioSessionId: Int): Boolean = try {
 }
 
 /** Opens Android's own output picker (phone, Bluetooth), or Bluetooth settings on older phones. */
-
 private fun openOutputSwitcher(context: Context) {
     val panel = Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
         .putExtra("com.android.settings.panel.extra.PACKAGE_NAME", context.packageName)
@@ -1175,6 +1105,3 @@ private fun openOutputSwitcher(context: Context) {
         runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 }
-
-/** Faster than this (px/s, downward) and a release closes the lyrics whatever the distance. */
-private const val LYRICS_FLING = 1_500f
