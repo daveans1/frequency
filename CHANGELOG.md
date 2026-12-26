@@ -10,6 +10,9 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.74
+- Fixed: Turning the phone while lyrics are open no longer closes the app.
+
 ## 0.1.73
 - New: The categories on Home bounce in one by one, and ripple when you pull the page down.
 

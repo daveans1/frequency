@@ -332,9 +332,11 @@ private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onCli
     val still = rememberReduceMotion()
     val reach = with(LocalDensity.current) { ZoomReach.toPx() }
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
-    val path = remember(line, layout, reach, letters) { layout?.let { sungPath(it, line, reach, letters) } }
+    // Worked out when it is drawn, from the rows as they are then. Turning the phone wraps the line
+    // anew after this function has run, and a path from before would point at rows that are gone.
+    val path by remember(line, reach, letters) { derivedStateOf { layout?.let { sungPath(it, line, reach, letters) } } }
     // The zoom leaves a line while the next one is already up, so both are drawn for a moment.
-    val passing by remember(path, position) { derivedStateOf { path != null && position() in path.span } }
+    val passing by remember(line, reach, letters, position) { derivedStateOf { path?.let { position() in it.span } == true } }
     Text(
         line.text.ifBlank { "♪" },
         // Made for motion: letters are placed between pixels too, so they glide instead of stepping.
@@ -357,9 +359,9 @@ private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onCli
             }
             .padding(vertical = 4.dp)
             .drawWithContent {
-                val laidOut = layout
-                if ((isCurrent || passing) && laidOut != null && path != null) {
-                    drawSungLine(laidOut, path, position(), sung = color, unsung = colors.textSecondary, zoom = if (still) 0f else LETTER_ZOOM)
+                val way = path
+                if ((isCurrent || passing) && way != null) {
+                    drawSungLine(way, position(), sung = color, unsung = colors.textSecondary, zoom = if (still) 0f else LETTER_ZOOM)
                 } else {
                     drawContent()
                 }

@@ -5,20 +5,29 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.daveans.frequency.core.design.theme.FrequencyTheme
@@ -27,6 +36,7 @@ import com.daveans.frequency.core.innertube.LyricWord
 import com.daveans.frequency.core.model.ArtistRef
 import com.daveans.frequency.core.model.Song
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -80,6 +90,48 @@ class LyricsPageTest {
         assertTrue("Sung is $sung, still to come $coming", sung > 225 && coming in 120..175)
         now = 9_000
         assertTrue(picture().lit(330, 420) > 225)
+    }
+
+    /** The very frame after a turn is drawn before anything else can catch up with the new rows. */
+    @Test
+    fun `a line that wraps anew is drawn right in the same frame`() {
+        val text = "Every window hums a different song tonight"
+        var at = 0
+        val words = text.split(' ').mapIndexed { i, word ->
+            val start = text.indexOf(word, at).also { at = it + word.length }
+            LyricWord(i * 400L, i * 400L + 400, start, at)
+        }
+        var width by mutableStateOf(200.dp)
+        var fontScale by mutableFloatStateOf(1f)
+        rule.setContent {
+            view = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(2f, fontScale)) {
+                FrequencyTheme(darkTheme = true) {
+                    Box(Modifier.fillMaxHeight().width(width).background(Color(0xFF182030))) {
+                        SyncedLines(listOf(LyricLine(0, text, words)), 0, "LRCLIB", PaddingValues(0.dp), onSeek = {}, position = { 60_000 })
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        fun turn(to: Dp = width, letters: Float = fontScale) {
+            val before = picture()
+            width = to
+            fontScale = letters
+            val frames = List(6) {
+                rule.mainClock.advanceTimeByFrame()
+                picture()
+            }
+            assertFalse("Nothing changed at $to, $letters", frames.last().sameAs(before))
+            // Either not turned yet or right: never the new rows with letters in their old places.
+            val wrong = frames.filterNot { it.sameAs(before) || it.sameAs(frames.last()) }
+            assertEquals("Frames drawn wrong at $to, $letters", 0, wrong.size)
+        }
+        turn(to = 340.dp)
+        turn(to = 150.dp)
+        turn(letters = 0.6f)
+        turn(letters = 1.3f)
     }
 
     /** The brightest red in a band of rows. The page behind is a dark 24. */
