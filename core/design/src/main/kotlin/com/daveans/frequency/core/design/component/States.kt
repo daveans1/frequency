@@ -19,6 +19,9 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,24 +40,37 @@ import com.daveans.frequency.core.design.theme.rememberReduceMotion
  */
 @Composable
 fun Placeholder(modifier: Modifier = Modifier, shape: Shape = FrequencyShapes.Small) {
-    val reduceMotion = rememberReduceMotion()
-    val pulse = if (reduceMotion) {
-        null
-    } else {
-        rememberInfiniteTransition(label = "placeholder").animateFloat(
-            initialValue = 1f,
-            targetValue = 0.6f,
-            animationSpec = infiniteRepeatable(tween(durationMillis = 500), RepeatMode.Reverse),
-            label = "placeholderAlpha",
-        )
-    }
+    val pulse = LocalPulse.current ?: rememberPulse()
+    val moving = pageIsMoving()
     Box(
         modifier
-            .graphicsLayer { alpha = pulse?.value ?: 1f }
+            .graphicsLayer { alpha = if (moving()) 1f else pulse() }
             .clip(shape)
             .background(FrequencyTheme.colors.placeholder),
     )
 }
+
+/** One pulse for all the placeholders in [content]: cheaper than one each, and they beat together. */
+@Composable
+fun SharedPulse(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalPulse provides (LocalPulse.current ?: rememberPulse()), content = content)
+}
+
+private val LocalPulse = staticCompositionLocalOf<(() -> Float)?> { null }
+
+@Composable
+private fun rememberPulse(): () -> Float {
+    if (rememberReduceMotion()) return Still
+    val alpha = rememberInfiniteTransition(label = "placeholder").animateFloat(
+        initialValue = 1f,
+        targetValue = 0.6f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 500), RepeatMode.Reverse),
+        label = "placeholderAlpha",
+    )
+    return remember(alpha) { { alpha.value } }
+}
+
+private val Still = { 1f }
 
 /** Shown when a cover is missing or still loading: a neutral tile with a music note. */
 @Composable

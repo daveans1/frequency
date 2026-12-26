@@ -53,6 +53,7 @@ import com.daveans.frequency.core.design.component.HeaderStat
 import com.daveans.frequency.core.design.component.HeaderStats
 import com.daveans.frequency.core.design.component.Placeholder
 import com.daveans.frequency.core.design.component.SectionHeader
+import com.daveans.frequency.core.design.component.SharedPulse
 import com.daveans.frequency.core.design.component.SongRow
 import com.daveans.frequency.core.design.component.pageCover
 import com.daveans.frequency.core.design.component.rememberPageSource
@@ -287,15 +288,17 @@ fun ShelfRow(
 /** Grey shapes in the layout of a shelf, while it loads. */
 @Composable
 fun ShelfPlaceholder(modifier: Modifier = Modifier, horizontalPadding: Dp = 20.dp) {
-    Column(modifier.padding(vertical = 8.dp)) {
-        Placeholder(Modifier.padding(horizontal = horizontalPadding).width(160.dp).height(18.dp))
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.padding(horizontal = horizontalPadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            repeat(3) {
-                Column {
-                    Placeholder(Modifier.size(140.dp), FrequencyShapes.Card)
-                    Spacer(Modifier.height(8.dp))
-                    Placeholder(Modifier.width(110.dp).height(12.dp))
+    SharedPulse {
+        Column(modifier.padding(vertical = 8.dp)) {
+            Placeholder(Modifier.padding(horizontal = horizontalPadding).width(160.dp).height(18.dp))
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.padding(horizontal = horizontalPadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(3) {
+                    Column {
+                        Placeholder(Modifier.size(140.dp), FrequencyShapes.Card)
+                        Spacer(Modifier.height(8.dp))
+                        Placeholder(Modifier.width(110.dp).height(12.dp))
+                    }
                 }
             }
         }
@@ -305,17 +308,19 @@ fun ShelfPlaceholder(modifier: Modifier = Modifier, horizontalPadding: Dp = 20.d
 /** Grey rows in the layout of a song list, while it loads. */
 @Composable
 fun SongRowsPlaceholder(count: Int = 6, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        repeat(count) {
-            Row(
-                Modifier.fillMaxWidth().height(64.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Placeholder(Modifier.size(52.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Placeholder(Modifier.fillMaxWidth(0.7f).height(14.dp))
-                    Placeholder(Modifier.fillMaxWidth(0.4f).height(12.dp))
+    SharedPulse {
+        Column(modifier) {
+            repeat(count) {
+                Row(
+                    Modifier.fillMaxWidth().height(64.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Placeholder(Modifier.size(52.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Placeholder(Modifier.fillMaxWidth(0.7f).height(14.dp))
+                        Placeholder(Modifier.fillMaxWidth(0.4f).height(12.dp))
+                    }
                 }
             }
         }
@@ -440,25 +445,27 @@ private fun Mosaic(urls: List<String?>, modifier: Modifier) {
 @Composable
 fun CollectionPlaceholder(modifier: Modifier = Modifier) {
     val tapped = tappedCover()
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        val coverModifier = Modifier.fillMaxWidth(0.62f).widthIn(max = 280.dp).aspectRatio(1f).pageCover()
-        if (tapped != null) {
-            Cover(
-                resizeThumbnail(tapped.url, 600),
-                coverModifier,
-                size = null,
-                shape = if (tapped.round) CircleShape else FrequencyShapes.Card,
-                previewUrl = tapped.url,
-            )
-        } else {
-            Placeholder(coverModifier, FrequencyShapes.Card)
+    SharedPulse {
+        Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            val coverModifier = Modifier.fillMaxWidth(0.62f).widthIn(max = 280.dp).aspectRatio(1f).pageCover()
+            if (tapped != null) {
+                Cover(
+                    resizeThumbnail(tapped.url, 600),
+                    coverModifier,
+                    size = null,
+                    shape = if (tapped.round) CircleShape else FrequencyShapes.Card,
+                    previewUrl = tapped.url,
+                )
+            } else {
+                Placeholder(coverModifier, FrequencyShapes.Card)
+            }
+            Spacer(Modifier.height(16.dp))
+            Placeholder(Modifier.fillMaxWidth(0.6f).height(28.dp))
+            Spacer(Modifier.height(8.dp))
+            Placeholder(Modifier.fillMaxWidth(0.4f).height(14.dp))
+            Spacer(Modifier.height(24.dp))
+            SongRowsPlaceholder()
         }
-        Spacer(Modifier.height(16.dp))
-        Placeholder(Modifier.fillMaxWidth(0.6f).height(28.dp))
-        Spacer(Modifier.height(8.dp))
-        Placeholder(Modifier.fillMaxWidth(0.4f).height(14.dp))
-        Spacer(Modifier.height(24.dp))
-        SongRowsPlaceholder()
     }
 }
 

@@ -4,15 +4,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
-import coil3.compose.SubcomposeAsyncImage
-import coil3.compose.SubcomposeAsyncImageContent
 import coil3.request.ImageRequest
 import com.daveans.frequency.core.design.theme.FrequencyShapes
 
@@ -37,7 +41,8 @@ fun Cover(
         return
     }
     Box(sized.clip(shape)) {
-        SubcomposeAsyncImage(
+        var state by remember(url) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
+        AsyncImage(
             model = if (previewUrl == null) {
                 url
             } else {
@@ -45,22 +50,16 @@ fun Cover(
             },
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            loading = { state ->
-                if (state.painter != null) {
-                    SubcomposeAsyncImageContent()
-                } else {
-                    CoverPlaceholder(Modifier.fillMaxSize(), size = size ?: 56.dp, shape = shape)
-                }
-            },
-            error = {
-                if (fallbackUrl != null && fallbackUrl != url) {
-                    Cover(fallbackUrl, Modifier.fillMaxSize(), size = null, shape = shape)
-                } else {
-                    CoverPlaceholder(Modifier.fillMaxSize(), size = size ?: 56.dp, shape = shape)
-                }
-            },
+            onState = { state = it },
             modifier = Modifier.fillMaxSize(),
         )
+        val now = state
+        when {
+            now is AsyncImagePainter.State.Success || now.painter != null -> Unit
+            now is AsyncImagePainter.State.Error && fallbackUrl != null && fallbackUrl != url ->
+                Cover(fallbackUrl, Modifier.fillMaxSize(), size = null, shape = shape)
+            else -> CoverPlaceholder(Modifier.fillMaxSize(), size = size ?: 56.dp, shape = shape)
+        }
     }
 }
 

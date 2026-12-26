@@ -1,0 +1,9 @@
+# The app's own code, for Android to compile ahead of time. Without this it is interpreted for the
+# first day or so after every update, which shows as stutter. Compose and the other libraries bring
+# their own rules.
+HSPLcom/daveans/frequency/**->**(**)**
+Lcom/daveans/frequency/**;
+HSPLandroidx/navigation/**->**(**)**
+Landroidx/navigation/**;
+HSPLcoil3/**->**(**)**
+Lcoil3/**;

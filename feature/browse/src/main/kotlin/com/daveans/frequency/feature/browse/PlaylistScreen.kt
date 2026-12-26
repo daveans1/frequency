@@ -50,6 +50,7 @@ import com.daveans.frequency.core.design.component.EmptyState
 import com.daveans.frequency.core.design.component.ErrorState
 import com.daveans.frequency.core.design.component.FrequencyIconButton
 import com.daveans.frequency.core.design.component.FrequencyMenu
+import com.daveans.frequency.core.design.component.pageHasOpened
 import com.daveans.frequency.core.design.component.PrimaryButton
 import com.daveans.frequency.core.design.component.QuietButton
 import com.daveans.frequency.core.design.component.bounceIn
@@ -61,6 +62,7 @@ import com.daveans.frequency.core.design.music.LocalMusicActions
 import com.daveans.frequency.core.design.music.LocalNotInterested
 import com.daveans.frequency.core.design.music.ShareLinks
 import com.daveans.frequency.core.design.music.SongListRow
+import com.daveans.frequency.core.design.music.SongRowsPlaceholder
 import com.daveans.frequency.core.design.music.SongOptionExtra
 import com.daveans.frequency.core.design.theme.FrequencyTheme
 import com.daveans.frequency.core.innertube.PlaylistPage
@@ -193,11 +195,14 @@ internal class PlaylistViewModel(val id: String, private val deps: BrowseDepende
 @Composable
 internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> Unit, onFindMusic: () -> Unit) {
     val viewModel = viewModel(key = "playlist-$id") { PlaylistViewModel(id, deps) }
-    val load by viewModel.ui.collectAsStateWithLifecycle()
+    val loaded by viewModel.ui.collectAsStateWithLifecycle()
     val saved by viewModel.saved.collectAsStateWithLifecycle()
     val offline by viewModel.offline.collectAsStateWithLifecycle()
     val actions = LocalMusicActions.current
     val kind = viewModel.kind
+    // Playlists on the phone are there at once, so their header opens with the page and only the songs wait.
+    val opened = pageHasOpened()
+    val load = if (kind == PlaylistKind.YouTube) loaded.onceOpened() else loaded
     var query by rememberSaveable { mutableStateOf("") }
     var finding by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf(SongSort.Custom) }
@@ -303,6 +308,10 @@ internal fun PlaylistScreen(id: String, deps: BrowseDependencies, onBack: () -> 
                             PlaylistKind.Liked -> Unit
                         }
                     }
+                }
+                if (!opened && page.songs.isNotEmpty()) {
+                    item(key = "opening") { SongRowsPlaceholder() }
+                    return@PageFrame
                 }
                 if (page.songs.isNotEmpty()) {
                     item(key = FIND_KEY) {

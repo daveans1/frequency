@@ -16,6 +16,9 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - New: The tabs sit in a see-through bar across the bottom of the screen.
 - Improved: Offline, the small cover fills the player until the full one can load.
 
+## 0.1.71
+- Improved: Albums, playlists and Liked songs open more smoothly, without a stutter as the songs load.
+
 ## 0.1.70
 - New: Menus and popups bounce their rows into place, from your profile menu to a song's options.
 - New: See all lists, playlists, Downloads and history bounce in the same way when you open them.
