@@ -10,6 +10,11 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.80
+- New: Lyrics light up softly, and each letter floats up as it is sung instead of zooming.
+- New: Long notes in the lyrics slowly swell and glow while they are held.
+- Improved: Lyrics glide on like a wave, each line following the one above it, without a bounce.
+
 ## 0.1.79
 - Improved: Back from a page you opened in the player no longer brings the full player back up.
 

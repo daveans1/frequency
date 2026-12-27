@@ -9,8 +9,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
@@ -21,12 +23,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.daveans.frequency.core.innertube.Lrc
 import com.daveans.frequency.core.innertube.LyricLine
-import com.daveans.frequency.core.innertube.LyricWord
 import com.daveans.frequency.core.player.PlayerConnection
 import java.text.BreakIterator
 import kotlin.math.abs
-import kotlin.math.exp
-import kotlin.math.tanh
 
 /**
  * The position for lyrics: on every frame when [everyFrame] and music plays, so words fill
@@ -57,7 +56,7 @@ internal fun rememberSungPosition(connection: PlayerConnection, isPlaying: Boole
 
 /**
  * The next position to draw, [elapsedMs] after [shown]. The player corrects its own position by a
- * few milliseconds now and then, which would show as a twitch in the zoom, so small differences
+ * few milliseconds now and then, which would show as a twitch in the movement, so small differences
  * are made up bit by bit. A jump is followed at once.
  */
 internal fun steadied(shown: Float, measured: Long, elapsedMs: Float, speed: Float): Float {
@@ -81,131 +80,81 @@ internal fun leadingIndex(lines: List<LyricLine>, positionMs: Long): Int {
 internal fun LyricLine.lettersSung(positionMs: Long): Int =
     if (words.isEmpty()) text.length else words.lastOrNull { it.timeMs <= positionMs }?.end ?: 0
 
-/** A letter on the page, or a whole word in scripts whose letters join: what zooms as one piece. */
+/** A letter on the page, or a whole word in scripts whose letters join: what moves as one piece. */
 internal class Piece(
     val left: Float,
     val right: Float,
-    val row: Int,
     val baseline: Float,
-    /** Where the voice comes into it and goes out of it, on its way through the line. */
-    val start: Float,
-    val end: Float,
+    /** When the voice comes into it, and when it goes out of it. */
+    val from: Float,
+    val until: Float,
     val rightToLeft: Boolean,
-    val joined: Boolean,
+    /** The long note it is part of, if any. */
+    val note: HeldNote?,
     /**
      * The letter laid out alone. Cut out of the line instead, it would take a corner of its
      * neighbour along: letters such as "W" and "a" reach into each other.
      */
-    val alone: TextLayoutResult? = null,
+    val alone: TextLayoutResult,
 )
 
-/**
- * The way the voice takes through a laid out line, as one length from its first letter to its last,
- * over all its rows. The highlight and the zoom both sit where the voice is, so they move as one.
- */
-internal class SungPath(val pieces: List<Piece>, private val times: FloatArray, private val places: FloatArray) {
-    private val slopes = slopes(times, places)
-
-    /** From just before the first letter is touched until the last one has settled. */
-    val span: LongRange = times.first().toLong()..times.last().toLong()
-
-    /** Where the voice is at [positionMs]. Smooth through every word, never backwards. */
-    fun placeAt(positionMs: Long): Float {
-        val t = positionMs.toFloat()
-        if (t <= times.first()) return places.first()
-        if (t >= times.last()) return places.last()
-        var i = times.binarySearch(t)
-        if (i >= 0) return places[i]
-        i = -i - 2
-        val step = times[i + 1] - times[i]
-        val x = (t - times[i]) / step
-        val y = 1 - x
-        return places[i] * (1 + 2 * x) * y * y + slopes[i] * step * x * y * y +
-            places[i + 1] * x * x * (3 - 2 * x) - slopes[i + 1] * step * x * x * y
-    }
-
-    /** How strong the zoom is at [positionMs]: it grows as the voice comes in and is gone once it has left. */
-    fun strengthAt(positionMs: Long): Float {
-        val into = ((positionMs - times[0]) / (times[1] - times[0])).coerceIn(0f, 1f)
-        val left = ((times.last() - positionMs) / (times.last() - times[times.size - 2])).coerceIn(0f, 1f)
-        val share = minOf(into, left)
-        return share * share * (3 - 2 * share)
-    }
-
-    private companion object {
-        /** A pace at every point that joins the stretches without a jerk and without overshooting (Fritsch and Carlson). */
-        fun slopes(times: FloatArray, places: FloatArray): FloatArray {
-            val pace = FloatArray(times.size - 1) { (places[it + 1] - places[it]) / (times[it + 1] - times[it]) }
-            return FloatArray(times.size) { i ->
-                when {
-                    i == 0 -> pace.first()
-                    i == pace.size -> pace.last()
-                    pace[i - 1] <= 0f || pace[i] <= 0f -> 0f
-                    else -> 2 * pace[i - 1] * pace[i] / (pace[i - 1] + pace[i])
-                }
-            }
-        }
-    }
-}
+/** A word, or the part of it on one row, that is held long enough to swell around its [middle]. */
+internal class HeldNote(val from: Float, val until: Float, val middle: Float)
 
 /**
- * Finds the way through [line] as it was laid out, or null when its words have no times. The voice
- * comes in from [reach] before the first letter and leaves as far behind the last. [measurer]
- * remembers the letters it has laid out, so a song's alphabet is laid out once.
+ * The letters of [line] as it was laid out, each with the time it is sung, or null when its words
+ * have no times. The voice goes through a word at an even pace. [measurer] remembers the letters it
+ * has laid out, so a song's alphabet is laid out once.
  */
-internal fun sungPath(layout: TextLayoutResult, line: LyricLine, reach: Float, measurer: TextMeasurer): SungPath? {
+internal fun sungPieces(layout: TextLayoutResult, line: LyricLine, measurer: TextMeasurer): List<Piece>? {
     val text = layout.layoutInput.text.text
     val letters = BreakIterator.getCharacterInstance().apply { setText(text) }
     val pieces = mutableListOf<Piece>()
-    val times = mutableListOf<Float>()
-    val places = mutableListOf<Float>()
-
-    // Two words at the same time: the later one counts a moment later, so time always moves on.
-    fun pass(time: Long, place: Float) {
-        times += maxOf(time.toFloat(), (times.lastOrNull() ?: Float.NEGATIVE_INFINITY) + 1)
-        places += place
-    }
-
-    var before: LyricWord? = null
     for (word in line.words) {
         if (word.end <= word.start || word.end > text.length) continue
-        val leftOff = pieces.lastOrNull()?.end ?: 0f
-        val from = pieces.size
+        val until = word.endMs.coerceAtLeast(word.timeMs + SHORTEST_WORD_MS)
         val joined = (word.start until word.end).any { text[it].joinsUp() }
+        // The width of the word over all its rows, for the share of its time each letter gets.
+        val boxes = (word.start until word.end).map(layout::getBoundingBox)
+        val width = boxes.sumOf { it.width.toDouble() }.toFloat()
+        if (width <= 0f) continue
+        val held = isHeld(until - word.timeMs, letters = word.end - word.start)
+        var passed = 0f
         for (row in layout.getLineForOffset(word.start)..layout.getLineForOffset(word.end - 1)) {
             val last = minOf(word.end, layout.getLineEnd(row))
             var at = maxOf(word.start, layout.getLineStart(row))
             val rightToLeft = layout.getBidiRunDirection(at) == ResolvedTextDirection.Rtl
+            val onRow = boxes.subList(at - word.start, last - word.start).filter { it.width > 0f }
+            if (onRow.isEmpty()) continue
+            val note = if (held) {
+                HeldNote(word.timeMs.toFloat(), until.toFloat(), (onRow.minOf { it.left } + onRow.maxOf { it.right }) / 2)
+            } else {
+                null
+            }
             while (at < last) {
                 val next = if (joined) last else letters.following(at).coerceIn(at + 1, last)
                 val letter = text.substring(at, next)
-                val boxes = (at until next).map(layout::getBoundingBox).filter { it.width > 0f }
+                val own = boxes.subList(at - word.start, next - word.start).filter { it.width > 0f }
                 at = next
-                if (boxes.isEmpty()) continue
-                val left = boxes.minOf { it.left }
-                val right = boxes.maxOf { it.right }
-                val start = pieces.lastOrNull()?.let {
-                    // Over the space between two words, or on to the next row as if over a wide one.
-                    it.end + if (it.row == row) maxOf(left - it.right, it.left - right, 0f) else reach / 2
-                } ?: 0f
+                if (own.isEmpty()) continue
+                fun timeAfter(part: Float) = word.timeMs + (until - word.timeMs) * part / width
+                val before = passed
+                passed += own.sumOf { it.width.toDouble() }.toFloat()
                 val alone = measurer.measure(letter, layout.layoutInput.style, softWrap = false, maxLines = 1)
-                pieces += Piece(left, right, row, layout.getLineBaseline(row), start, start + right - left, rightToLeft, joined, alone)
+                pieces += Piece(
+                    left = own.minOf { it.left },
+                    right = own.maxOf { it.right },
+                    baseline = layout.getLineBaseline(row),
+                    from = timeAfter(before),
+                    until = timeAfter(passed),
+                    rightToLeft = rightToLeft,
+                    note = note,
+                    alone = alone,
+                )
             }
         }
-        if (pieces.size == from) continue
-        if (before == null) {
-            pass(word.timeMs - ENTER_MS, -reach)
-        } else if (word.timeMs - before.endMs > PAUSE_MS) {
-            // The voice waits at the end of a word. Without a pause it runs straight on.
-            pass(before.endMs, leftOff)
-        }
-        pass(word.timeMs, pieces[from].start)
-        before = word
     }
-    val last = before ?: return null
-    pass(last.endMs.coerceAtLeast(last.timeMs + SHORTEST_WORD_MS), pieces.last().end)
-    pass(times.last().toLong() + LEAVE_MS, pieces.last().end + reach)
-    return SungPath(pieces, times.toFloatArray(), places.toFloatArray())
+    return pieces.ifEmpty { null }
 }
 
 /** Letters of these scripts are written joined, and cutting between them would show. */
@@ -216,68 +165,102 @@ private fun Char.joinsUp(): Boolean = when (Character.UnicodeScript.of(code)) {
     else -> false
 }
 
-/**
- * How much a letter is zoomed when its middle is [away] from the voice: 1 right under it, easing
- * out to nothing over the letters on both sides.
- */
-internal fun zoomShare(away: Float, reach: Float): Float = exp(-(away / reach) * (away / reach))
+/** A long note, and not just a long word. */
+internal fun isHeld(lastsMs: Long, letters: Int): Boolean = lastsMs >= HELD_MS && lastsMs >= HELD_LETTER_MS * letters
+
+/** From 0 to 1 while [x] does, starting and ending without a jerk. */
+internal fun gentle(x: Float): Float {
+    val at = x.coerceIn(0f, 1f)
+    return at * at * at * (at * (at * 6 - 15) + 10)
+}
+
+/** How lit the place is that the voice passes [sinceMs] ago: it brightens for a moment before and after. */
+internal fun lightAt(sinceMs: Float): Float = gentle((sinceMs + LIGHT_EARLY_MS) / LIGHT_MS)
+
+/** How far up a letter is that the voice came to [sinceMs] ago. It stays there. */
+internal fun riseAt(sinceMs: Float): Float = gentle((sinceMs + RISE_EARLY_MS) / RISE_MS)
+
+/** How far a long note has swollen: slowly while it is held, and gently back after it. */
+internal fun HeldNote.swellAt(positionMs: Float): Float =
+    gentle((positionMs - from) / (SWELL_SHARE * (until - from))) * (1 - gentle((positionMs - until) / SWELL_OUT_MS))
 
 /**
- * How far something [away] from the voice is moved aside, so zoomed letters get the room they
- * need. Further along it fades out again, a little out of every space, so the row keeps its place.
+ * Draws a line with the voice at [positionMs]. A wide, soft light runs through its letters, each
+ * one floats up a little as it is sung and stays there, and a long note swells and glows. Nothing
+ * comes back down while the line is sung; [raised] lets it all settle afterwards, and is 0 to keep
+ * the letters still. Everything follows from the position, so a pause holds it and a jump lands right.
  */
-internal fun roomFor(away: Float, reach: Float, zoom: Float): Float =
-    zoom * reach * HALF_BELL * tanh(1.2f * away / reach) * exp(-(away / (ROOM_FADE * reach)) * (away / (ROOM_FADE * reach)))
-
-/**
- * Draws a line with the voice at [positionMs]: a highlight with a soft edge runs through its
- * letters, and a slight [zoom] glides along with it like a lens, each letter swelling and easing
- * back as it passes. Everything follows from the position, so a pause holds it still and a jump
- * lands right.
- */
-internal fun DrawScope.drawSungLine(path: SungPath, positionMs: Long, sung: Color, unsung: Color, zoom: Float) {
-    val edge = FillEdge.toPx()
-    val reach = ZoomReach.toPx()
-    val voice = path.placeAt(positionMs)
-    val swell = zoom * path.strengthAt(positionMs)
-    for (piece in path.pieces) {
-        val forward = if (piece.rightToLeft) -1f else 1f
-        // Both sides are moved by where they are, so neighbours always meet and never overlap.
-        val start = forward * roomFor(piece.start - voice, reach, swell)
-        val end = forward * roomFor(piece.end - voice, reach, swell)
-        val left = piece.left + if (piece.rightToLeft) end else start
-        val right = piece.right + if (piece.rightToLeft) start else end
-        val closest = if (piece.joined) voice.coerceIn(piece.start, piece.end) else (piece.start + piece.end) / 2
-        val taller = 1f + swell * zoomShare(closest - voice, reach)
-        val alone = piece.alone ?: continue
+internal fun DrawScope.drawSungLine(pieces: List<Piece>, positionMs: Long, sung: Color, unsung: Color, raised: Float) {
+    val now = positionMs.toFloat()
+    val rise = Rise.toPx() * raised
+    for (piece in pieces) {
+        val swell = (piece.note?.swellAt(now) ?: 0f) * raised
+        // A long note goes up as one. Its letters are too far apart in time to make a smooth slope.
+        val up = rise * riseAt(now - (piece.note?.from ?: piece.from))
+        val size = 1f + SWELL * swell
+        val left = piece.note?.let { it.middle + (piece.left - it.middle) * size } ?: piece.left
+        val moving = up > 0f && up < rise
+        val alone = piece.alone
+        val lightFrom = lightAt(now - piece.from)
+        val lightUntil = lightAt(now - piece.until)
         withTransform({
-            translate(left, piece.baseline - alone.firstBaseline)
-            // From the baseline, so the row stands still under its letters.
-            val wider = (right - left) / (piece.right - piece.left)
-            // Every new size has to be drawn afresh by the phone, so nobody pays for one that can't be seen.
-            if (abs(wider - 1f) > LEAST_ZOOM || taller - 1f > LEAST_ZOOM) scale(wider, taller, pivot = Offset(0f, alone.firstBaseline))
+            translate(left, piece.baseline - alone.firstBaseline - up)
+            val foot = Offset(0f, alone.firstBaseline)
+            if (swell > 0f) scale(size, size, pivot = foot)
+            if (moving) rotate(OFF_GRID, pivot = foot)
         }) {
-            when {
-                piece.end <= voice - edge -> drawText(alone, color = sung)
-                piece.start >= voice + edge -> drawText(alone, color = unsung)
-                else -> {
-                    val x = if (piece.rightToLeft) piece.end - voice else voice - piece.start
-                    val colors = if (piece.rightToLeft) listOf(unsung, sung) else listOf(sung, unsung)
-                    drawText(alone, brush = Brush.horizontalGradient(colors, startX = x - edge, endX = x + edge))
-                }
+            val glow = GLOW * swell * (lightFrom + lightUntil) / 2
+            if (glow > LEAST_GLOW) {
+                // Only its shadow is meant to be seen; the letter itself comes on top.
+                drawText(alone, color = sung.copy(alpha = LEAST_GLOW), shadow = Shadow(sung.copy(alpha = glow), blurRadius = GlowReach.toPx()))
+            }
+            // Letters share their layouts, which remember the last brush, alpha and shadow: say all three.
+            if (abs(lightFrom - lightUntil) < FLAT_LIGHT) {
+                drawText(alone, color = lerp(unsung, sung, (lightFrom + lightUntil) / 2), shadow = Shadow.None)
+            } else {
+                val middle = lightAt(now - (piece.from + piece.until) / 2)
+                val lights = if (piece.rightToLeft) listOf(lightUntil, middle, lightFrom) else listOf(lightFrom, middle, lightUntil)
+                val brush = Brush.horizontalGradient(lights.map { lerp(unsung, sung, it) }, startX = 0f, endX = piece.right - piece.left)
+                drawText(alone, brush = brush, alpha = 1f, shadow = Shadow.None)
             }
         }
     }
 }
 
-/** How much a letter grows at the middle of the zoom. */
-internal const val LETTER_ZOOM = 0.14f
+/** How far a letter floats up when it is sung. */
+private val Rise = 2.5.dp
 
-/** Less than this is a fraction of a pixel. */
-private const val LEAST_ZOOM = 0.01f
+/** How much a long note grows, how strongly it glows and how far around it. */
+private const val SWELL = 0.035f
+private const val GLOW = 0.5f
+private val GlowReach = 11.dp
+private const val LEAST_GLOW = 0.01f
 
-/** How far to both sides the zoom is felt: about a letter and a half. */
-internal val ZoomReach = 24.dp
+/**
+ * A turn too small to see, in degrees. Upright text is drawn on whole pixels only, so a slow move up
+ * or down would go in steps. Text that is turned a little is drawn on quarters of a pixel too. Turned
+ * by less than 0.03 it still counts as upright.
+ */
+internal const val OFF_GRID = 0.035f
+
+/** A letter with less difference between its two sides gets one colour, which is quicker to draw. */
+private const val FLAT_LIGHT = 0.15f
+
+/** How long a place takes to light up, and how much of that comes before the voice. */
+private const val LIGHT_MS = 420f
+private const val LIGHT_EARLY_MS = 140f
+
+/** The same for a letter's way up. */
+private const val RISE_MS = 900f
+private const val RISE_EARLY_MS = 220f
+
+/** From here on a word is a long note, if it also lasts this long for each of its letters. */
+private const val HELD_MS = 850L
+private const val HELD_LETTER_MS = 140L
+
+/** A long note swells over this share of its length, and takes this long to ease back. */
+private const val SWELL_SHARE = 0.75f
+private const val SWELL_OUT_MS = 800f
 
 private const val LINE_TICK_MS = 50L
 private const val LINE_LEAD_MS = 150L
@@ -286,21 +269,5 @@ private const val LINE_LEAD_MS = 150L
 private const val JUMP_MS = 150f
 private const val CATCH_UP = 0.08f
 
-/** How long the zoom takes to come in before the first word, and to go after the last. */
-private const val ENTER_MS = 180L
-private const val LEAVE_MS = 260L
-
-/** Shorter gaps between words are no pause: the voice glides over them. */
-private const val PAUSE_MS = 80L
-
-/** A last word shorter than this would blink. */
+/** A word shorter than this would blink. */
 private const val SHORTEST_WORD_MS = 120L
-
-/** The area under one side of the bell in [zoomShare]: half the square root of pi. */
-private const val HALF_BELL = 0.886f
-
-/** Over how many times the zoom's reach the moved letters come back to their place. */
-private const val ROOM_FADE = 4f
-
-/** Half the width of the soft edge between the sung and the unsung part of a line. */
-private val FillEdge = 7.dp

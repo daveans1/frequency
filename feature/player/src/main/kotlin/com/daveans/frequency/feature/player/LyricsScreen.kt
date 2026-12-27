@@ -10,7 +10,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,6 +96,8 @@ import com.daveans.frequency.core.design.theme.rememberReduceMotion
 import com.daveans.frequency.core.innertube.LyricLine
 import com.daveans.frequency.core.model.Song
 import com.daveans.frequency.core.player.PlaybackState
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * Behind the lyrics: the cover, heavily blurred and faint, over the player's tint, so the page
@@ -404,6 +406,9 @@ internal fun SyncedLines(
     position: () -> Long,
 ) {
     val listState = rememberLazyListState()
+    val glide = remember(listState) { LineGlide(listState) }
+    LaunchedEffect(glide) { glide.run() }
+    val still = rememberReduceMotion()
     val letters = rememberTextMeasurer(cacheSize = 256)
     val dragged by listState.interactionSource.collectIsDraggedAsState()
     // After the person scrolls, leave the view where they put it for a few seconds.
@@ -428,11 +433,10 @@ internal fun SyncedLines(
                 return@LaunchedEffect
             }
             if (current < 0 || System.currentTimeMillis() - lastTouched < FOLLOW_PAUSE_MS) return@LaunchedEffect
-            // One glide to the new line on a soft spring, at the pace of the line's own growing,
-            // so the lines move together and settle with a slight give instead of snapping.
             val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == current }
             if (info != null) {
-                listState.animateScrollBy((info.offset - middle).toFloat(), spring(dampingRatio = 0.74f, stiffness = LINE_STIFFNESS))
+                val distance = (info.offset - middle).toFloat()
+                if (still) listState.scrollBy(distance) else glide.to(current, distance)
             } else {
                 listState.animateScrollToItem(current, -middle)
             }
@@ -444,7 +448,17 @@ internal fun SyncedLines(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(lines, key = { i, line -> "$i-${line.timeMs}" }) { i, line ->
-                LyricRow(line, isCurrent = i == current, isPast = i < current, onClick = { onSeek(line.timeMs) }, position = position, letters = letters)
+                LyricRow(
+                    line,
+                    isCurrent = i == current,
+                    isPast = i < current,
+                    onClick = { onSeek(line.timeMs) },
+                    position = position,
+                    letters = letters,
+                    lag = { glide.lag(i) },
+                    gliding = glide::isMoving,
+                    still = still,
+                )
             }
             item(key = "source") { Source(source) }
         }
@@ -452,31 +466,35 @@ internal fun SyncedLines(
 }
 
 @Composable
-private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onClick: () -> Unit, position: () -> Long, letters: TextMeasurer) {
+private fun LyricRow(
+    line: LyricLine,
+    isCurrent: Boolean,
+    isPast: Boolean,
+    onClick: () -> Unit,
+    position: () -> Long,
+    letters: TextMeasurer,
+    /** How much lower than its place the row is while the lines follow one another. */
+    lag: () -> Float,
+    gliding: () -> Boolean,
+    still: Boolean,
+) {
     val colors = FrequencyTheme.colors
-    val motion = tween<Float>(LINE_MOVE_MS, easing = FastOutSlowInEasing)
-    // The new line zooms in a little past its size and settles; the one before eases back without
-    // a bounce, so only one draws the eye.
-    val scale by animateFloatAsState(
-        if (isCurrent) 1f else 0.86f,
-        if (isCurrent) spring(dampingRatio = 0.42f, stiffness = LINE_STIFFNESS) else motion,
-        label = "lyricScale",
-    )
-    val fade by animateFloatAsState(if (isPast) 0.7f else 1f, motion, label = "lyricFade")
+    // All of it on the same soft spring as the page, which never goes past its end.
+    val soft = spring<Float>(dampingRatio = 1f, stiffness = LINE_STIFFNESS)
+    val scale by animateFloatAsState(if (isCurrent) 1f else 0.92f, soft, label = "lyricScale")
+    val fade by animateFloatAsState(if (isPast) 0.7f else 1f, soft, label = "lyricFade")
+    // The letters are up only as far as the voice took them. After the line they settle together.
+    val raised by animateFloatAsState(if (isCurrent) 1f else 0f, if (isCurrent) snap() else soft, label = "lyricRaised")
     val color by animateColorAsState(
         if (isCurrent) colors.text else colors.textSecondary,
         // A line sung word by word is lit by the voice, not all at once.
         if (isCurrent && line.words.isNotEmpty()) snap() else tween(LINE_MOVE_MS, easing = FastOutSlowInEasing),
         label = "lyricColor",
     )
-    val still = rememberReduceMotion()
-    val reach = with(LocalDensity.current) { ZoomReach.toPx() }
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
     // Worked out when it is drawn, from the rows as they are then. Turning the phone wraps the line
-    // anew after this function has run, and a path from before would point at rows that are gone.
-    val path by remember(line, reach, letters) { derivedStateOf { layout?.let { sungPath(it, line, reach, letters) } } }
-    // The zoom leaves a line while the next one is already up, so both are drawn for a moment.
-    val passing by remember(line, reach, letters, position) { derivedStateOf { path?.let { position() in it.span } == true } }
+    // anew after this function has run, and letters from before would be in places that are gone.
+    val pieces by remember(line, letters) { derivedStateOf { layout?.let { sungPieces(it, line, letters) } } }
     Text(
         line.text.ifBlank { "♪" },
         // Made for motion: letters are placed between pixels too, so they glide instead of stepping.
@@ -490,18 +508,24 @@ private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onCli
         onTextLayout = { layout = it },
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
             .graphicsLayer {
+                translationY = lag()
+                if (gliding()) {
+                    rotationZ = OFF_GRID
+                    // Turned around its start. This way the middle stays where it is.
+                    translationY -= size.width / 2 * scale * sin(OFF_GRID * PI.toFloat() / 180)
+                }
                 alpha = fade
                 scaleX = scale
                 scaleY = scale
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
             }
+            .clickable(onClick = onClick)
             .padding(vertical = 4.dp)
             .drawWithContent {
-                val way = path
-                if ((isCurrent || passing) && way != null) {
-                    drawSungLine(way, position(), sung = color, unsung = colors.textSecondary, zoom = if (still) 0f else LETTER_ZOOM)
+                val sung = if (isCurrent || raised > 0f) pieces else null
+                if (sung != null) {
+                    drawSungLine(sung, position(), sung = color, unsung = colors.textSecondary, raised = if (still) 0f else raised)
                 } else {
                     drawContent()
                 }
@@ -511,8 +535,8 @@ private fun LyricRow(line: LyricLine, isCurrent: Boolean, isPast: Boolean, onCli
 
 private const val FOLLOW_PAUSE_MS = 3_000L
 
-/** How long a line takes to brighten, and to fade and shrink again. */
+/** How long a line takes to brighten and to fade again. */
 private const val LINE_MOVE_MS = 550
 
-/** The spring that brings a line into place and grows it: there in about half a second. */
-private const val LINE_STIFFNESS = 170f
+/** The spring a line grows and shrinks on, close to the pace of [LineGlide]. */
+private const val LINE_STIFFNESS = 60f

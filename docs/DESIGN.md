@@ -221,7 +221,13 @@ Motion explains where things come from and where they go. It never decorates, an
 - Seek bar: the thumb grows while you drag it. Comment dots fade in once comments load. A light tick plays when scrubbing passes a comment dot.
 - **Little room left** (an error card, a small phone, a two-line title): the cover gets smaller and stays centred. It never lies over the Song/Video switch or the title. The error card takes the seek bar's place and stays low, with its one button beside the words (under them at very large text sizes), so on most phones the cover keeps its size.
 - Cover tint: the player background fades to the new song's tint over 400 ms.
-- Lyrics (David, 26 December 2026: smooth, not overdone, and no pop on words): the current line glides to the middle a moment before it is sung, and zooms in about 3% past its full size before it settles; the line before fades and shrinks without a bounce. When the words' times are known, the highlight runs through the letters with a soft edge, and a slight zoom glides with it like a lens: 14% on the letter being sung, easing out over about a letter and a half on both sides, growing from the baseline, with the neighbours making room. It crosses spaces, pauses and rows without a jump. In scripts with joined letters (Arabic, Hindi and others) a word zooms as one. "Remove animations" keeps the highlight and drops the zoom. Captions on a video show the words still to come at 62%, with no movement.
+- Lyrics (David, 27 December 2026: smooth and buttery; no pop on words, and no zoom going from letter to letter): nothing springs back while a line is sung, and nothing bounces.
+  - **Light:** when the words' times are known, each place brightens over about 0.4 seconds as the voice passes, so a wide, soft light runs through the line.
+  - **Letters** float up 2.5 dp as they are sung, over 0.9 seconds, and stay up until the line is over. Then they settle together.
+  - **Long notes** (a word held for 0.85 seconds or more, and 0.14 for each letter) go up as one, slowly grow 3.5% and glow, and ease back.
+  - **Lines:** the new line glides to its place a moment before it is sung and grows from 92% to its full size. The lines under it follow one after another, 50 ms apart. A line that comes early joins the move that is under way.
+  - Slow movements are drawn between whole pixels, or they would go in small steps.
+  - In scripts with joined letters (Arabic, Hindi and others) a word moves as one. "Remove animations" keeps the light and drops the rest. Captions on a video show the words still to come at 62%, with no movement.
 
 **Lists**
 - **Reorder the queue:** press and drag a song's handle. The row lifts (slightly larger, darker surface), the others slide out of its way, and a haptic tick marks pick-up and each new slot.
