@@ -35,7 +35,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -176,33 +174,20 @@ fun FrequencyApp(
     var showUpNext by rememberSaveable { mutableStateOf(false) }
     var showComments by rememberSaveable { mutableStateOf(false) }
     val trail = rememberSaveable(saver = BackTrail.Saver) { BackTrail() }
-    /** Closes the player and the sheets over the page, and says what of it Back should bring back. */
-    fun uncoverPage(): Overlay {
-        val overlay = when {
-            !playerSheet.isExpanded -> Overlay.None
-            showComments -> Overlay.Comments
-            else -> Overlay.Player
-        }
+    /** Closes the player and the sheets over the page. Back doesn't bring them back (David, 27 December 2026). */
+    fun uncoverPage() {
         showUpNext = false
         showComments = false
         showAccountMenu = false
         playerSheet.collapse()
-        return overlay
     }
     // Switching tabs can restore a tab straight onto one of its pages (an album opened from
     // Library, say), so the tab is remembered when it is chosen, not only when its root shows.
     fun selectTab(tab: TopLevel) {
-        trail.switchedTab(from = lastTab, to = tab, overlay = uncoverPage())
+        uncoverPage()
+        trail.switchedTab(from = lastTab, to = tab)
         lastTab = tab
         navController.navigateToTab(tab)
-    }
-    /** Opens a page with [open]. Opened from the player, Back from it returns to the player. */
-    fun openPage(open: () -> Unit) {
-        val overlay = uncoverPage()
-        val from = navController.currentBackStackEntry?.id
-        open()
-        val page = navController.currentBackStackEntry?.id
-        if (from != null && page != null) trail.openedPage(page, from, overlay)
     }
     var tourStep by rememberSaveable {
         mutableStateOf(if (newInstall && !settings.hasFinishedWelcome) TourStep.Welcome else null)
@@ -244,23 +229,6 @@ fun FrequencyApp(
     // Download progress shows in a notification; Android 13+ asks once, the first time.
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val playback by playerViewModel.state.collectAsStateWithLifecycle()
-    /** Puts the player back over a page Back returned to, if there is still something playing. */
-    fun coverPage(overlay: Overlay) {
-        if (overlay == Overlay.None || playerViewModel.state.value.current == null) return
-        playerSheet.expand()
-        showComments = overlay == Overlay.Comments
-    }
-    DisposableEffect(navController) {
-        var shown = navController.currentBackStackEntry?.id
-        val listener = NavController.OnDestinationChangedListener { controller, _, _ ->
-            val left = shown
-            val now = controller.currentBackStackEntry?.id
-            shown = now
-            if (left != null && now != null) coverPage(trail.leftPage(left, now))
-        }
-        navController.addOnDestinationChangedListener(listener)
-        onDispose { navController.removeOnDestinationChangedListener(listener) }
-    }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val messageArea = rememberMessageArea()
@@ -276,7 +244,7 @@ fun FrequencyApp(
             navController = navController,
             scope = scope,
             snackbar = snackbar,
-            openPage = ::openPage,
+            onBeforeNavigate = ::uncoverPage,
             openTab = { tab ->
                 selectTab(
                     when (tab) {
@@ -330,10 +298,9 @@ fun FrequencyApp(
     val tabBack: @Composable () -> Unit = remember(navController) {
         {
             BackHandler(enabled = trail.hasEarlierTab && !playerSheet.isExpanded && tourStep == null) {
-                trail.previousTab()?.let { (tab, overlay) ->
+                trail.previousTab()?.let { tab ->
                     lastTab = tab
                     navController.navigateToTab(tab)
-                    coverPage(overlay)
                 }
             }
         }
@@ -586,7 +553,10 @@ fun FrequencyApp(
                     viewModel = commentsViewModel,
                     playerViewModel = playerViewModel,
                     posting = posting,
-                    onSignIn = { openPage { navController.navigate(SignInRoute) } },
+                    onSignIn = {
+                        uncoverPage()
+                        navController.navigate(SignInRoute)
+                    },
                     onDismiss = { showComments = false },
                 )
             }

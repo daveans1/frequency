@@ -125,7 +125,7 @@ class BackTest : RealAppTest() {
     }
 
     @Test
-    fun `a page opened from the player goes back to the player`() {
+    fun `a page opened from the player goes back to the page under it`() {
         startWithLibrary()
         pressLabelled("Library")
         val library = scrollDown("Playlist")
@@ -137,9 +137,7 @@ class BackTest : RealAppTest() {
         pressAction("Open The Artist")
         assertFalse(playerIsOpen())
         back()
-        assertTrue("the player is open again", playerIsOpen())
-        back()
-        assertFalse("then it closes", playerIsOpen())
-        assertEquals("over the page it was on", library, rows("Playlist"))
+        assertFalse("the player stays closed", playerIsOpen())
+        assertEquals("the page the player was over", library, rows("Playlist"))
     }
 }

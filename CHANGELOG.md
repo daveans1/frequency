@@ -10,6 +10,9 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.79
+- Improved: Back from a page you opened in the player no longer brings the full player back up.
+
 ## 0.1.78
 - New: Lyrics open over half the player, with the cover or the video still in view above.
 - New: Pull lyrics up, or tap their full screen button, to fill the screen, and pull down to go back.
