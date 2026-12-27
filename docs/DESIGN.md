@@ -12,7 +12,7 @@ Pure black on pure white felt harsh (David, 13 December 2026), so the app has th
 - **Cover colour:** soft neutral greys, and the accent follows the playing song's cover (picked once per song, faded in over 400 ms). Its shade is clamped so text and icons on it pass 4.5:1. Covers with no colour (black-and-white ones) and the time before anything plays use Tide's cyan.
 - **Soft mono:** keeps the black-and-white idea, softened: warm paper instead of white, graphite instead of black, charcoal in dark mode. Only the cyan tab pill and album art bring colour.
 
-**Where the accent goes:** the Play button (player, album and playlist pages, Search's top result, Home's Daily Mix), the selected chip, segmented choices, primary buttons, and switches that are on are filled with *Accent*, with *On accent* for their icon or label. The seek bar, the mini player's progress line, other progress bars, the liked heart, shuffle and repeat when on, radio buttons and the Undo action use *Accent strong*. The Liked songs and Downloaded tiles on Library use *Accent soft* with *On accent soft*. The active tab pill is the accent at 18 %.
+**Where the accent goes:** the Play button (player, album and playlist pages, Search's top result, the card at the top of Home), the selected chip, segmented choices, primary buttons, and switches that are on are filled with *Accent*, with *On accent* for their icon or label. The seek bar, the mini player's progress line, other progress bars, the liked heart, shuffle and repeat when on, radio buttons and the Undo action use *Accent strong*. The Liked songs and Downloaded tiles on Library use *Accent soft* with *On accent soft*. The active tab pill is the accent at 18 %.
 
 ### Tide tokens
 
@@ -102,7 +102,16 @@ David's request, 26 December 2026. A phone on its side is wide and only about 36
 ## Screens
 
 ### Home
-Logo mark and wordmark, then the greeting and "For you" title, mood chips (All, Relax, Energize, Focus, Workout), a Daily Mix hero card with a play button, Jump back in (your last 20 songs, three across, scrolling sideways, with a History link), New releases (horizontal row). Account photo top right. YouTube Music's "Song mixes" row is left out, because Start radio in a song's menu does the same (David's request, 26 December 2026).
+Reworked on 27 December 2026 (David's request: "a proper rework on the entire content and categories and display fashion"). Before that every section was the same row of square covers, in whatever order YouTube Music sent them.
+
+- **Top:** logo mark and wordmark, account photo, then the greeting as the page's title.
+- **Categories:** For you, New (albums and singles that just came out as a grid, then music videos), then YouTube Music's moods. Podcasts are left out, because the app doesn't play them. Each category has a page of its own; Jump back in and the phone's own sections are only on For you.
+- **The card at the top** is a mix picked at random (David's request, 27 December 2026; it used to be the first mix in the feed, so always the same one). It changes when the app is opened again after five minutes or more, on a pull to refresh, and with its arrows button, and while the app runs it never picks the same one twice in a row. It doesn't change while scrolling or coming back to Home. With fewer than three mixes on Home, its other playlists can be picked too. Behind it lies a wash of the cover's colours: the cover at six pixels, stretched, so nothing is blurred.
+- **Jump back in:** the last 20 songs as small cards, three to a column and two columns in view, scrolling sideways, with a History link.
+- **For you, in order:** Quick picks (or Recommended for you when there are none), mixes, Because you played, Your artists (the ones played most lately), new albums, Recommended for you, then the rest of YouTube Music's shelves with two of a kind kept apart, and Rediscover (liked songs not played lately) among them. A song shown higher up isn't shown again. The order is only set once everything Home starts with has loaded, with placeholders until then, so sections never jump.
+- **A section's look follows from what's in it,** which works in any language: songs as a list, four to a page; mixes as bigger covers on a pile; music videos widescreen; artists round; everything else a row of covers.
+- **Someone YouTube Music doesn't know yet** gets next to nothing from it in some countries. For you then adds the country's chart and new releases.
+- YouTube Music's "Song mixes" row is left out, because Start radio in a song's menu does the same (David's request, 26 December 2026).
 
 ### Search
 - **Browsing:** search field, Trending, then YouTube Music's moods and genres. No recent searches here.
@@ -185,7 +194,7 @@ Next, or a press on the lit thing, moves on; Back goes to the stop before; Skip 
 Opens only when you try to comment or turn on sync. Says everything works without it, lists what signing in adds (library sync, posting comments, history and recommendations), and three plain notes: you sign in on Google's own page and the sign-in stays encrypted on the phone; comments are public on YouTube under your channel name; YouTube can rarely flag accounts used in unofficial apps. Buttons: "Continue to Google sign-in" and "Not now".
 
 ### Offline, empty and playback blocked
-- **Offline (Home):** a slim "You're offline. Showing downloads." banner, mood chips and Daily Mix greyed out with "Needs a connection", then Your downloads. The mini player keeps playing downloaded music.
+- **Offline (Home):** a slim "You're offline. Showing downloads." banner, categories and the card at the top greyed out with "Needs a connection", then Your downloads. The mini player keeps playing downloaded music.
 - **Empty (Library):** "Songs you like show up here" and "Find music". The dock has no mini player because nothing has played yet.
 - **Playback blocked (Player):** a card "Playback is down right now" with the reason in plain words and "Try again". It shows only after the app has tried every streaming method several times by itself.
 

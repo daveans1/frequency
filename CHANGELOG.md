@@ -10,6 +10,14 @@ change, starting `- New: `, `- Improved: ` or `- Fixed: `:
 - One plain sentence, under 120 characters, with no links, names or code.
 - Leave out changes nobody would notice.
 
+## 0.1.81
+- New: The big card on Home shows a random mix, and its arrows button picks another.
+- New: Home has a New page with the latest albums, singles and music videos.
+- New: Your artists shows who you play the most, and Rediscover brings back songs you liked a while ago.
+- Improved: Home starts with songs to play, and lists, mixes, videos and artists each have their own look.
+- Improved: Jump back in shows more of your last songs at once.
+- Improved: Home no longer shows the same song in several sections.
+
 ## 0.1.80
 - New: Lyrics light up softly, and each letter floats up as it is sung instead of zooming.
 - New: Long notes in the lyrics slowly swell and glow while they are held.
