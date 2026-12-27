@@ -1,5 +1,6 @@
 package com.daveans.frequency.core.design.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -10,6 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
@@ -18,7 +22,9 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import coil3.size.Precision
 import com.daveans.frequency.core.design.theme.FrequencyShapes
+import com.daveans.frequency.core.design.theme.FrequencyTheme
 
 /**
  * Album art. While loading or when missing, the neutral music-note tile shows instead of a hole.
@@ -62,6 +68,34 @@ fun Cover(
         }
     }
 }
+
+/**
+ * A wash of a cover's colours, to lie behind its card: the cover at a handful of pixels, stretched
+ * until only the colours are left, under a veil of [veil] that keeps text on it readable. Nothing
+ * is blurred, so it costs no more than a plain picture.
+ */
+@Composable
+fun CoverWash(url: String?, modifier: Modifier = Modifier, veil: Color = FrequencyTheme.colors.surface) {
+    Box(modifier) {
+        if (url != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalPlatformContext.current)
+                    .data(resizeThumbnail(url, WASH_PIXELS))
+                    .size(WASH_PIXELS)
+                    .precision(Precision.EXACT)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // Stronger where the words are.
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(veil.copy(alpha = 0.62f), veil.copy(alpha = 0.84f)))))
+    }
+}
+
+private const val WASH_PIXELS = 6
 
 /** A small widescreen frame of a video, for rows; every video has one. */
 fun videoThumbnail(videoId: String): String = "https://i.ytimg.com/vi/$videoId/mqdefault.jpg"

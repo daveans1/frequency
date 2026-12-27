@@ -25,7 +25,7 @@ Every feature the app should have, where a person finds it, and the phase that b
 | Playback | Streaming method: automatic fallback across several YouTube clients, or pick one; optional Piped proxy | Settings › Playback and audio, playback error banner | 1 (proxy: 3) |
 | Audio | Quality on Wi-Fi and mobile data, normalize volume, skip silence, crossfade, gapless, equalizer | Settings › Playback and audio | 3 |
 | Lyrics | Synced lyrics, tap a line to jump there | Player › Lyrics | 3 |
-| Discovery | Home feed: mood chips, Daily Mix, Jump back in, New releases | Home | 2 |
+| Discovery | Home feed: categories, a random mix, Jump back in, songs, mixes, artists, new releases | Home | 2 |
 | Discovery | Search with recent searches, suggestions and filtered results | Search tab | 1 |
 | Discovery | Browse by mood and genre | Search tab (empty state) | 2 |
 | Discovery | Album, artist and playlist pages | Anywhere a name is tapped | 2 |

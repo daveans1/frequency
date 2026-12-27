@@ -134,6 +134,9 @@ class YouTubeMusic(val innerTube: InnerTube) {
     private suspend fun homePage(continuation: String): HomePage =
         BrowseParsers.home(browse(null, query = mapOf("ctoken" to continuation, "continuation" to continuation, "type" to "next")))
 
+    /** YouTube Music's New releases page: albums and singles, then music videos. */
+    suspend fun newReleases(): HomePage = BrowseParsers.home(browse("FEmusic_new_releases")).copy(chips = emptyList())
+
     suspend fun album(browseId: String): AlbumPage = BrowseParsers.album(browse(browseId), browseId)
 
     suspend fun artist(browseId: String): ArtistPage = BrowseParsers.artist(browse(browseId), browseId)

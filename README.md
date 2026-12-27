@@ -15,7 +15,7 @@
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/home.webp" width="260" alt="Home in light mode: a Daily Mix, Jump back in and mixes, with the glowing mini player above the see-through tab bar"></td>
+    <td><img src="docs/screenshots/home.webp" width="260" alt="Home in light mode: the categories, a mix picked at random, Jump back in and Quick picks, with the glowing mini player above the see-through tab bar"></td>
     <td><img src="docs/screenshots/player.webp" width="260" alt="The full player in dark mode, with dots on the seek bar where comments mention a moment"></td>
     <td><img src="docs/screenshots/lyrics.webp" width="260" alt="Lyrics in dark mode, lighting up letter by letter as they are sung"></td>
   </tr>
@@ -46,7 +46,7 @@
 - Keep watching in a small window over other apps.
 
 **Finding music**
-- Home with mixes, new releases and suggestions based on what you play.
+- Home with a random mix to start with, songs, mixes, your artists, new releases and suggestions based on what you play.
 - Search with trending songs, moods and genres.
 - "Not interested" hides a song, album or artist from every suggestion.
 
