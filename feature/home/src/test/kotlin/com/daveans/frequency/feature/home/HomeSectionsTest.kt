@@ -139,6 +139,13 @@ class HomeSectionsTest {
     }
 
     @Test
+    fun `a new page without albums borrows them from for you`() {
+        assertEquals(listOf(new, videos), withAlbums(listOf(videos), feed = listOf(picks, new, albums("More", "a9"))))
+        assertEquals(listOf(new, videos), withAlbums(listOf(new, videos), feed = listOf(albums("More", "a9"))))
+        assertEquals(listOf(videos), withAlbums(listOf(videos), feed = listOf(picks)))
+    }
+
+    @Test
     fun `your artists are the ones played most, with their own picture or a song's cover`() {
         val plays = listOf("one" to "A", "two" to "B", "three" to "B", "four" to "A", "five" to "B", "six" to "once")
             .mapIndexed { i, (id, artist) -> HistoryEntry(i.toLong(), song(id, artist = artist), playedAt = -i.toLong()) }

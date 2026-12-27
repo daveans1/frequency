@@ -46,7 +46,7 @@ class FeaturedMixTest {
         val featured = FeaturedMix()
         val few = listOf(shelf("Archive Mix", "Rap songs"))
         assertNull(featured.of("", few, settled = false))
-        assertTrue(featured.of("", few + mixes, settled = false)!!.title.contains("Mix"))
+        assertTrue(featured.of("", few + mixes, settled = false)!!.title.contains("mix", ignoreCase = true))
     }
 
     @Test

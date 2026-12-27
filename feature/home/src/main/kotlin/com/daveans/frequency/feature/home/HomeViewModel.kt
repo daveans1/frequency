@@ -270,7 +270,9 @@ class HomeViewModel(
      */
     private suspend fun fetch(category: HomeCategory, onFirst: (HomePage) -> Unit = {}): HomePage? {
         val page = when (category) {
-            HomeCategory.New -> quietly { youTube.newReleases() }
+            HomeCategory.New -> quietly { youTube.newReleases() }?.let { new ->
+                new.copy(shelves = withAlbums(new.shelves, cache[HomeCategory.ForYou.key]?.second?.shelves.orEmpty()))
+            }
             else -> quietly { youTube.home((category as? HomeCategory.Mood)?.params) }?.let { first ->
                 onFirst(first)
                 var filled = first

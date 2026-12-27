@@ -145,7 +145,7 @@ internal fun forYouSections(
     add(next { it.look == SectionLook.Mixes })
     add(because)
     add(artists)
-    add(next { section -> section.shelf.items.count { it is AlbumItem } * 2 > section.shelf.items.size })
+    add(next { isAlbums(it.shelf) })
     if (quick != null) add(recommended)
     var others = 0
     while (first.isNotEmpty()) {
@@ -164,6 +164,15 @@ internal fun categorySections(shelves: List<Shelf>, grid: Boolean): List<HomeSec
     },
     seen = emptySet(),
 )
+
+/**
+ * The New page's shelves. YouTube Music sometimes sends it with music videos alone; then the albums
+ * on For you, [feed], go above them.
+ */
+internal fun withAlbums(new: List<Shelf>, feed: List<Shelf>): List<Shelf> =
+    if (new.any(::isAlbums)) new else listOfNotNull(feed.firstOrNull(::isAlbums)) + new
+
+private fun isAlbums(shelf: Shelf) = shelf.items.count { it is AlbumItem } * 2 > shelf.items.size
 
 private fun section(shelf: Shelf): HomeSection {
     val look = lookOf(shelf)
