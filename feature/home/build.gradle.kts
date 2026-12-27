@@ -9,4 +9,5 @@ android {
 dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:innertube"))
+    implementation(libs.androidx.lifecycle.process)
 }

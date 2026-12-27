@@ -1,5 +1,6 @@
 package com.daveans.frequency.feature.home
 
+import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,6 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -134,6 +137,8 @@ sealed interface HomeFeed {
 
 data class HomeUiState(
     val feed: HomeFeed = HomeFeed.Loading,
+    /** The mix or playlist on the card at the top, picked at random from the feed. */
+    val featured: PlaylistItem? = null,
     /** The chips YouTube offers, kept while a filtered Home loads. */
     val chips: List<HomeChip> = emptyList(),
     /** The selected chip's params, or null for All. */
@@ -176,13 +181,40 @@ class HomeViewModel(
     val personal: StateFlow<PersonalShelves> = _personal.asStateFlow()
 
     private var moreJob: Job? = null
+    private val featuredMix = FeaturedMix()
 
     init {
         load(null)
+        viewModelScope.launch { renewFeaturedOnReturn() }
         viewModelScope.launch {
             // Builds once there is something played; kept for the same 30 minutes as Home.
             if (_personal.value.recommended != null) return@launch
             buildPersonal(library.recentlyPlayed(RECENT_LIMIT).first { it.without(notInterested()).isNotEmpty() })
+        }
+    }
+
+    /**
+     * This state with [page] loaded, and the card at the top filled from it. The card keeps what
+     * it shows until there is a new pick; [settled] means the shelves Home starts with are all in.
+     */
+    private fun HomeUiState.showing(
+        page: HomePage,
+        settled: Boolean = page.continuation == null || page.shelves.size >= EAGER_SHELVES,
+    ) = copy(feed = HomeFeed.Loaded(page), featured = featuredMix.of(selected, page.shelves, settled) ?: featured)
+
+    /** Opening the app again picks another mix, unless it was only left for a moment. */
+    private suspend fun renewFeaturedOnReturn() {
+        var leftAt: Long? = null
+        ProcessLifecycleOwner.get().lifecycle.currentStateFlow.collect { app ->
+            if (!app.isAtLeast(Lifecycle.State.STARTED)) {
+                leftAt = leftAt ?: SystemClock.elapsedRealtime()
+                return@collect
+            }
+            val away = leftAt?.let { SystemClock.elapsedRealtime() - it } ?: return@collect
+            leftAt = null
+            if (away < AWAY_MS) return@collect
+            featuredMix.renewAll()
+            _state.update { now -> (now.feed as? HomeFeed.Loaded)?.let { now.showing(it.page, settled = !now.loadingMore) } ?: now }
         }
     }
 
@@ -248,7 +280,10 @@ class HomeViewModel(
                 val shown = (_state.value.feed as? HomeFeed.Loaded)?.page ?: break
                 if (shown.shelves.size >= EAGER_SHELVES) break
             }
-            _state.update { it.copy(loadingMore = false) }
+            _state.update { now ->
+                val done = now.copy(loadingMore = false)
+                (done.feed as? HomeFeed.Loaded)?.let { done.showing(it.page, settled = true) } ?: done
+            }
         }
     }
 
@@ -268,7 +303,7 @@ class HomeViewModel(
             // A failed or empty page ends the feed; pull to refresh starts over.
             val next = loaded.copy(shelves = shelves, continuation = more?.continuation?.takeIf { added })
             cache[params.orEmpty()] = (cache[params.orEmpty()]?.first ?: System.currentTimeMillis()) to next
-            now.copy(feed = HomeFeed.Loaded(next))
+            now.showing(next)
         }
         return added
     }
@@ -290,10 +325,13 @@ class HomeViewModel(
         viewModelScope.launch {
             val page = runCatching { youTube.home(params) }.getOrNull()
             page?.let { cache[params.orEmpty()] = System.currentTimeMillis() to it }
-            moreJob?.cancel()
+            if (page != null) {
+                moreJob?.cancel()
+                featuredMix.renew(params)
+            }
             _state.update {
                 if (page != null && it.selected == params) {
-                    it.copy(feed = HomeFeed.Loaded(page), chips = page.chips.ifEmpty { it.chips }, refreshing = false, loadingMore = false)
+                    it.showing(page).copy(chips = page.chips.ifEmpty { it.chips }, refreshing = false, loadingMore = false)
                 } else {
                     it.copy(refreshing = false)
                 }
@@ -307,18 +345,18 @@ class HomeViewModel(
         val cached = cache[params.orEmpty()]?.takeIf { !force && System.currentTimeMillis() - it.first < CACHE_MS }
         moreJob?.cancel()
         if (cached != null) {
-            _state.update { it.copy(feed = HomeFeed.Loaded(cached.second), selected = params, chips = it.chips.ifEmpty { cached.second.chips }, loadingMore = false) }
+            _state.update { it.copy(featured = null, selected = params, chips = it.chips.ifEmpty { cached.second.chips }, loadingMore = false).showing(cached.second) }
             loadMore()
             return
         }
-        _state.update { it.copy(feed = HomeFeed.Loading, selected = params, loadingMore = false) }
+        _state.update { it.copy(feed = HomeFeed.Loading, featured = null, selected = params, loadingMore = false) }
         viewModelScope.launch {
             val result = runCatching { youTube.home(params) }
             result.getOrNull()?.let { cache[params.orEmpty()] = System.currentTimeMillis() to it }
             _state.update { current ->
                 if (current.selected != params) return@update current
                 result.fold(
-                    onSuccess = { page -> current.copy(feed = HomeFeed.Loaded(page), chips = page.chips.ifEmpty { current.chips }) },
+                    onSuccess = { page -> current.showing(page).copy(chips = page.chips.ifEmpty { current.chips }) },
                     onFailure = { current.copy(feed = HomeFeed.Failed) },
                 )
             }
@@ -329,6 +367,9 @@ class HomeViewModel(
     private companion object {
         /** Home is cached for 30 minutes, so switching tabs never reloads it. */
         const val CACHE_MS = 30 * 60 * 1000L
+
+        /** Away from the app for less than this, the card at the top of Home stays as it was. */
+        const val AWAY_MS = 5 * 60 * 1000L
         val cache = ConcurrentHashMap<String, Pair<Long, HomePage>>()
 
         @Volatile
@@ -342,7 +383,7 @@ class HomeViewModel(
 }
 
 /**
- * Home: the brand, greeting, mood chips from YouTube Music, a Daily Mix card, Jump back in
+ * Home: the brand, greeting, mood chips from YouTube Music, a card with a random mix, Jump back in
  * (from this phone's history), then YouTube Music's shelves such as New releases.
  */
 @Composable
@@ -445,11 +486,11 @@ fun HomeScreen(
         }
 
         val feed = state.feed
-        val mix = shelves.flatMap { it.items }.filterIsInstance<PlaylistItem>()
-            .let { playlists -> playlists.firstOrNull { it.title.contains("mix", ignoreCase = true) } ?: playlists.firstOrNull() }
+        val mix = state.featured
 
         when {
-            feed is HomeFeed.Loading -> item(key = "hero-loading") {
+            // Also while the first shelves have too few mixes to choose from, and more are on the way.
+            feed is HomeFeed.Loading || (mix == null && state.loadingMore) -> item(key = "hero-loading") {
                 Placeholder(
                     Modifier.padding(horizontal = pad, vertical = 16.dp).fillMaxWidth().height(120.dp),
                     FrequencyShapes.Card,
@@ -570,7 +611,7 @@ fun HomeScreen(
     }
 }
 
-/** The Daily Mix hero card: cover, title, subtitle and a round play button. */
+/** The featured mix card: cover, title, subtitle and a round play button. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MixCard(item: PlaylistItem, onOpen: () -> Unit, onPlay: () -> Unit, modifier: Modifier = Modifier) {
